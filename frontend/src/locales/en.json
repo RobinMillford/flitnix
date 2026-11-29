@@ -321,5 +321,30 @@
     "guestRevoked": "Guest access revoked.",
     "guestUploadApproved": "Guest upload approved.",
     "guestUploadRejected": "Guest upload rejected."
+  },
+  "mobile": {
+    "tagline": "Fast local file transfer",
+    "sendTitle": "Send to desktop",
+    "sendDesc": "Select photos, videos, documents, or folders in original quality. Each transfer starts after desktop approval.",
+    "pickFiles": "Pick files",
+    "pickFolder": "Pick folder",
+    "pauseQueue": "Pause queue",
+    "resumeQueue": "Resume queue",
+    "filesTitle": "Files on the desktop",
+    "filesEmpty": "Nothing is shared with this session yet.",
+    "filesNoMatch": "No matching shared files.",
+    "refresh": "Refresh",
+    "searchPlaceholder": "Search shared files…",
+    "filterAll": "All",
+    "filterImages": "Images",
+    "filterVideos": "Videos",
+    "filterDocs": "Documents",
+    "downloadSelected": "Download selected",
+    "themeSystem": "Auto theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "guestTitle": "Guest Drop Box",
+    "guestTagline": "Local room · No cloud relays",
+    "footer": "Flitnix works entirely on your local network. No cloud. No accounts."
   }
 }

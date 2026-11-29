@@ -15,6 +15,41 @@
   var guestApprovalChecks = {};
   var guestEnded = false;
   var inviteSecret = null;
+
+  (function initGuestThemeAndLocale() {
+    var THEME_KEY = "flitnix_mobile_theme";
+    var sel = document.getElementById("guest-theme-select");
+    function applyTheme(pref, save) {
+      var mode = pref === "light" || pref === "dark" ? pref : "system";
+      var root = document.documentElement;
+      if (mode === "system") root.removeAttribute("data-theme");
+      else root.setAttribute("data-theme", mode);
+      if (sel && sel.value !== mode) sel.value = mode;
+      if (save) {
+        try { localStorage.setItem(THEME_KEY, mode); } catch (e) {}
+      }
+    }
+    var saved = "";
+    try { saved = localStorage.getItem(THEME_KEY) || ""; } catch (e) {}
+    applyTheme(saved || "system", false);
+    if (sel) {
+      sel.addEventListener("change", function () { applyTheme(sel.value, true); });
+    }
+    fetch("/static/locales/en.json", { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (dict) {
+        if (!dict || !dict.mobile) return;
+        var nodes = document.querySelectorAll("[data-i18n]");
+        for (var i = 0; i < nodes.length; i++) {
+          var key = nodes[i].getAttribute("data-i18n");
+          if (key && key.indexOf("mobile.") === 0) {
+            var sub = key.slice(7);
+            if (typeof dict.mobile[sub] === "string") nodes[i].textContent = dict.mobile[sub];
+          }
+        }
+      })
+      .catch(function () {});
+  })();
   // Guest authentication rides on the HttpOnly flitnix_guest_token cookie,
   // which the browser attaches automatically to same-origin requests. The
   // long-lived guest token is never handed to JavaScript.

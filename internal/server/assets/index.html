@@ -19,11 +19,18 @@
 <main class="app" data-app="phone-transfer">
 
   <header class="app__header">
-    <div class="brand">
-      <img class="brand__mark" src="/static/logo-mark.png" alt="Flitnix" width="42" height="27">
-      <h1 class="brand__name">Flitnix</h1>
+    <div class="header-bar">
+      <div class="brand">
+        <img class="brand__mark" src="/static/logo-mark.png" alt="Flitnix" width="42" height="27">
+        <h1 class="brand__name">Flitnix</h1>
+      </div>
+      <select id="mobile-theme-select" class="theme-select" aria-label="Color theme">
+        <option value="system" data-i18n="mobile.themeSystem">Auto theme</option>
+        <option value="light" data-i18n="mobile.themeLight">Light</option>
+        <option value="dark" data-i18n="mobile.themeDark">Dark</option>
+      </select>
     </div>
-    <p class="tagline">Fast local file transfer</p>
+    <p class="tagline" data-i18n="mobile.tagline">Fast local file transfer</p>
   </header>
 
   <noscript>
@@ -122,14 +129,14 @@
 
     <section class="panel" id="send-panel">
       <div class="panel__head">
-        <h2>Send to desktop</h2>
+        <h2 data-i18n="mobile.sendTitle">Send to desktop</h2>
         <div class="panel__actions">
-          <button type="button" class="btn btn--ghost" id="queue-pause-btn" hidden>Pause queue</button>
-          <button type="button" class="btn" id="pick-btn">Pick files</button>
-          <button type="button" class="btn btn--ghost" id="pick-folder-btn" hidden>Pick folder</button>
+          <button type="button" class="btn btn--ghost" id="queue-pause-btn" hidden data-i18n="mobile.pauseQueue">Pause queue</button>
+          <button type="button" class="btn" id="pick-btn" data-i18n="mobile.pickFiles">Pick files</button>
+          <button type="button" class="btn btn--ghost" id="pick-folder-btn" hidden data-i18n="mobile.pickFolder">Pick folder</button>
         </div>
       </div>
-      <p class="muted">Select photos, videos, documents, or folders in original quality. Each transfer starts after desktop approval.</p>
+      <p class="muted" data-i18n="mobile.sendDesc">Select photos, videos, documents, or folders in original quality. Each transfer starts after desktop approval.</p>
       <input id="file-input" type="file" multiple hidden>
       <input id="folder-input" type="file" webkitdirectory directory multiple hidden>
       <ul class="queue" id="queue" aria-live="polite"></ul>
@@ -165,13 +172,22 @@
 
     <section class="panel">
       <div class="panel__head">
-        <h2>Files on the desktop</h2>
-        <button type="button" class="btn btn--ghost" id="refresh-btn">Refresh</button>
+        <h2 data-i18n="mobile.filesTitle">Files on the desktop</h2>
+        <button type="button" class="btn btn--ghost" id="refresh-btn" data-i18n="mobile.refresh">Refresh</button>
       </div>
-      <p class="muted" id="files-empty">Nothing is shared with this session yet.</p>
+      <div class="files-toolbar" id="files-toolbar" hidden>
+        <input id="files-search" class="files-search-input" type="search" placeholder="Search shared files…" data-i18n-placeholder="mobile.searchPlaceholder" aria-label="Search shared files">
+        <div class="filter-pills" id="files-filter-pills" role="group" aria-label="Filter shared files by category">
+          <button type="button" class="filter-pill" data-filter="all" aria-pressed="true" data-i18n="mobile.filterAll">All</button>
+          <button type="button" class="filter-pill" data-filter="image" aria-pressed="false" data-i18n="mobile.filterImages">Images</button>
+          <button type="button" class="filter-pill" data-filter="video" aria-pressed="false" data-i18n="mobile.filterVideos">Videos</button>
+          <button type="button" class="filter-pill" data-filter="document" aria-pressed="false" data-i18n="mobile.filterDocs">Documents</button>
+        </div>
+      </div>
+      <p class="muted" id="files-empty" data-i18n="mobile.filesEmpty">Nothing is shared with this session yet.</p>
       <div class="folder-nav" id="folder-nav" hidden></div>
       <div class="file-actions" id="file-actions" hidden>
-        <button type="button" class="btn btn--small" id="download-selected-btn" disabled>Download selected</button>
+        <button type="button" class="btn btn--small" id="download-selected-btn" disabled data-i18n="mobile.downloadSelected">Download selected</button>
       </div>
       <ul class="file-list" id="files"></ul>
       <div class="download-integrity" id="download-integrity" hidden aria-live="polite"></div>
@@ -219,7 +235,7 @@
   </section>
 
   <footer class="app__footer">
-    <p>Flitnix works entirely on your local network. No cloud. No accounts.</p>
+    <p data-i18n="mobile.footer">Flitnix works entirely on your local network. No cloud. No accounts.</p>
   </footer>
 
 </main>

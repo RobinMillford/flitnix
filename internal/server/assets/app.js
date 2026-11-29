@@ -105,10 +105,17 @@
   var queueEl = document.getElementById("queue");
   var filesEl = document.getElementById("files");
   var filesEmptyEl = document.getElementById("files-empty");
+  var filesToolbarEl = document.getElementById("files-toolbar");
+  var filesSearchInput = document.getElementById("files-search");
+  var filesFilterPills = document.getElementById("files-filter-pills");
   var folderNavEl = document.getElementById("folder-nav");
   var refreshBtn = document.getElementById("refresh-btn");
   var downloadSelectedBtn = document.getElementById("download-selected-btn");
+  var themeSelectEl = document.getElementById("mobile-theme-select");
   var filesRefreshGeneration = 0;
+  var cachedSharedSources = [];
+  var filesSearchQuery = "";
+  var filesFilterCategory = "all";
   var browseState = {
     source: null,
     prefix: "",
@@ -171,11 +178,128 @@
     });
   }
 
+  var THEME_STORAGE_KEY = "flitnix_mobile_theme";
+  var localeCatalog = {};
+  var loadedLocaleCode = "";
+
+  function lookupI18nKey(obj, key) {
+    if (!obj || !key) return undefined;
+    var parts = String(key).split(".");
+    var cur = obj;
+    for (var i = 0; i < parts.length; i++) {
+      if (cur && typeof cur === "object" && Object.prototype.hasOwnProperty.call(cur, parts[i])) {
+        cur = cur[parts[i]];
+      } else {
+        return undefined;
+      }
+    }
+    return typeof cur === "string" ? cur : undefined;
+  }
+
+  function tr(key, fallback) {
+    var v = lookupI18nKey(localeCatalog, key);
+    return typeof v === "string" ? v : fallback;
+  }
+
+  function applyLocaleToDOM() {
+    if (typeof document === "undefined") return;
+    var nodes = document.querySelectorAll("[data-i18n]");
+    for (var i = 0; i < nodes.length; i++) {
+      var k = nodes[i].getAttribute("data-i18n");
+      var v = lookupI18nKey(localeCatalog, k);
+      if (v) nodes[i].textContent = v;
+    }
+    var pNodes = document.querySelectorAll("[data-i18n-placeholder]");
+    for (var j = 0; j < pNodes.length; j++) {
+      var pk = pNodes[j].getAttribute("data-i18n-placeholder");
+      var pv = lookupI18nKey(localeCatalog, pk);
+      if (pv) pNodes[j].setAttribute("placeholder", pv);
+    }
+  }
+
+  function resolveLocaleCode(pref) {
+    var lang = pref && pref !== "system" ? pref : (typeof navigator !== "undefined" ? (navigator.language || "en") : "en");
+    lang = String(lang).trim().toLowerCase().replace("_", "-");
+    if (!/^[a-z]{2}(-[a-z0-9]{1,8})?$/.test(lang)) return "en";
+    return lang.split("-")[0] || "en";
+  }
+
+  function loadMobileLocale(pref) {
+    var code = resolveLocaleCode(pref);
+    if (code === loadedLocaleCode) return Promise.resolve();
+    loadedLocaleCode = code;
+    return fetch("/static/locales/" + encodeURIComponent(code) + ".json", { cache: "no-store" })
+      .then(function (r) {
+        if (!r.ok && code !== "en") {
+          return fetch("/static/locales/en.json", { cache: "no-store" });
+        }
+        return r;
+      })
+      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (dict) {
+        if (dict && typeof dict === "object") {
+          localeCatalog = dict;
+          applyLocaleToDOM();
+        }
+      })
+      .catch(function () {});
+  }
+
+  function applyMobileTheme(pref, persistLocal) {
+    var mode = pref === "light" || pref === "dark" ? pref : "system";
+    var root = document.documentElement;
+    if (mode === "system") {
+      root.removeAttribute("data-theme");
+    } else {
+      root.setAttribute("data-theme", mode);
+    }
+    var metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      var isLight = mode === "light" || (mode === "system" && typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
+      metaTheme.setAttribute("content", isLight ? "#f4f7fb" : "#07111f");
+    }
+    if (themeSelectEl && themeSelectEl.value !== mode) {
+      themeSelectEl.value = mode;
+    }
+    if (persistLocal) {
+      try { localStorage.setItem(THEME_STORAGE_KEY, mode); } catch (e) {}
+    }
+  }
+
+  (function initMobileThemeAndLocale() {
+    var saved = "";
+    try { saved = localStorage.getItem(THEME_STORAGE_KEY) || ""; } catch (e) {}
+    applyMobileTheme(saved || "system", false);
+    if (themeSelectEl) {
+      themeSelectEl.addEventListener("change", function () {
+        applyMobileTheme(themeSelectEl.value, true);
+      });
+    }
+    if (typeof window !== "undefined" && window.matchMedia) {
+      try {
+        window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", function () {
+          var cur = "";
+          try { cur = localStorage.getItem(THEME_STORAGE_KEY) || ""; } catch (e) {}
+          if (!cur || cur === "system") applyMobileTheme("system", false);
+        });
+      } catch (e) {}
+    }
+    loadMobileLocale("system");
+  })();
+
   function fetchSessionInfo() {
     if (!token || appState.ended) return Promise.resolve(sessionHints);
     return api("/api/session-info").then(function (info) {
       if (info && typeof info === "object") {
         sessionHints = info;
+        var hasLocalTheme = false;
+        try { hasLocalTheme = !!localStorage.getItem(THEME_STORAGE_KEY); } catch (e) {}
+        if (!hasLocalTheme && info.theme) {
+          applyMobileTheme(info.theme, false);
+        }
+        if (info.locale) {
+          loadMobileLocale(info.locale);
+        }
       }
       return sessionHints;
     }).catch(function () {
@@ -2101,29 +2225,92 @@
     }
   }
 
-  function drawFiles(list) {
+  function classifySearchFilterCategory(name) {
+    var info = classifyMediaName(name);
+    if (info.category === "image") return "image";
+    if (info.category === "video") return "video";
+    if (info.category === "pdf" || info.category === "text") return "document";
+    var dot = String(name || "").lastIndexOf(".");
+    var ext = dot >= 0 ? String(name).slice(dot + 1).toLowerCase() : "";
+    if (ext === "md" || ext === "csv" || ext === "json" || ext === "doc" || ext === "docx" ||
+        ext === "xls" || ext === "xlsx" || ext === "ppt" || ext === "pptx" || ext === "rtf" ||
+        ext === "odt" || ext === "ods" || ext === "odp" || ext === "log") {
+      return "document";
+    }
+    return "other";
+  }
+
+  function matchesSharedFilter(f) {
+    if (filesSearchQuery) {
+      if (String(f.name || "").toLowerCase().indexOf(filesSearchQuery) === -1) {
+        return false;
+      }
+    }
+    if (filesFilterCategory !== "all") {
+      if (f.kind === "folder") return false;
+      return classifySearchFilterCategory(f.name) === filesFilterCategory;
+    }
+    return true;
+  }
+
+  function renderFilteredFiles() {
     revokeSharedThumbUrls();
     if (folderNavEl) {
       folderNavEl.hidden = true;
       folderNavEl.textContent = "";
     }
     filesEl.textContent = "";
-    var items = (Array.isArray(list) ? list : []).filter(function (f) {
-      return f && f.id && f.name && (f.kind === "file" || f.kind === "folder");
-    });
+    var allItems = cachedSharedSources;
+    if (filesToolbarEl) filesToolbarEl.hidden = allItems.length === 0;
+    var items = allItems.filter(matchesSharedFilter);
     filesEmptyEl.hidden = items.length > 0;
     var actions = document.getElementById("file-actions");
     if (actions) actions.hidden = items.length === 0;
     downloadSelectedBtn.hidden = items.length === 0;
     downloadSelectedBtn.disabled = items.length === 0;
+    if (!allItems.length) {
+      filesEmptyEl.textContent = tr("mobile.filesEmpty", "Nothing is shared with this session yet.");
+      return;
+    }
     if (!items.length) {
-      filesEmptyEl.textContent = "Nothing is shared with this session yet.";
+      filesEmptyEl.textContent = tr("mobile.filesNoMatch", "No matching shared files.");
       return;
     }
     items.forEach(function (f) {
       filesEl.appendChild(fileRow(f));
     });
     updateDownloadSelection();
+  }
+
+  if (filesSearchInput) {
+    filesSearchInput.addEventListener("input", function () {
+      filesSearchQuery = String(filesSearchInput.value || "").trim().toLowerCase();
+      if (!browseState.source) {
+        renderFilteredFiles();
+      }
+    });
+  }
+
+  if (filesFilterPills) {
+    filesFilterPills.addEventListener("click", function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest("[data-filter]") : null;
+      if (!btn) return;
+      filesFilterCategory = btn.getAttribute("data-filter") || "all";
+      var buttons = filesFilterPills.querySelectorAll("[data-filter]");
+      for (var i = 0; i < buttons.length; i++) {
+        buttons[i].setAttribute("aria-pressed", buttons[i] === btn ? "true" : "false");
+      }
+      if (!browseState.source) {
+        renderFilteredFiles();
+      }
+    });
+  }
+
+  function drawFiles(list) {
+    cachedSharedSources = (Array.isArray(list) ? list : []).filter(function (f) {
+      return f && f.id && f.name && (f.kind === "file" || f.kind === "folder");
+    });
+    renderFilteredFiles();
   }
 
   function fileRow(f) {
