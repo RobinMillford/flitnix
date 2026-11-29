@@ -192,19 +192,19 @@ type TextMessageView struct {
 // in flight or finished). Received file paths are deliberately not part of
 // the projection: the UI names uploads by their opaque ID and state.
 type UploadView struct {
-	ID              string    `json:"id"`
-	Name            string    `json:"name"`
-	Size            int64     `json:"size"`
-	Created         time.Time `json:"created"`
-	State           string    `json:"state"`
-	Uploaded        int64     `json:"uploaded"`
-	Speed           float64   `json:"speed"`
-	SHA256          string    `json:"sha256,omitempty"`
-	Reason          string    `json:"reason,omitempty"`
-	Resumable       bool      `json:"resumable,omitempty"`
-	CommittedOffset int64     `json:"committedOffset,omitempty"`
-	StorageFits     bool      `json:"storageFits"`
-	StorageWarning  string    `json:"storageWarning,omitempty"`
+	ID               string    `json:"id"`
+	Name             string    `json:"name"`
+	Size             int64     `json:"size"`
+	Created          time.Time `json:"created"`
+	State            string    `json:"state"`
+	Uploaded         int64     `json:"uploaded"`
+	Speed            float64   `json:"speed"`
+	SHA256           string    `json:"sha256,omitempty"`
+	Reason           string    `json:"reason,omitempty"`
+	Resumable        bool      `json:"resumable,omitempty"`
+	CommittedOffset  int64     `json:"committedOffset,omitempty"`
+	StorageFits      bool      `json:"storageFits"`
+	StorageWarning   string    `json:"storageWarning,omitempty"`
 	DeviceID         string    `json:"deviceId,omitempty"`
 	DeviceName       string    `json:"deviceName,omitempty"`
 	TrustedDevice    bool      `json:"trustedDevice,omitempty"`
@@ -307,36 +307,36 @@ type BatchView struct {
 
 // SettingsView is the UI projection of persistent user settings.
 type SettingsView struct {
-	Version                   int    `json:"version"`
-	Theme                     string `json:"theme"`
-	Locale                    string `json:"locale"`
-	DownloadDir               string `json:"downloadDir"`
-	EffectiveDir              string `json:"effectiveDir"`
-	AutoStartSession          bool   `json:"autoStartSession"`
-	PreserveModTimes          bool   `json:"preserveModTimes"`
-	PreferredInterface        string `json:"preferredInterface"`
-	VisibilityMode            string `json:"visibilityMode,omitempty"`
-	VisibilityPreviousMode    string `json:"visibilityPreviousMode,omitempty"`
-	VisibilityExpiresAt       string `json:"visibilityExpiresAt,omitempty"`
-	QRSharingPaused           bool   `json:"qrSharingPaused,omitempty"`
-	MinimizeToTray            bool   `json:"minimizeToTray"`
-	LaunchOnLogin             bool   `json:"launchOnLogin"`
-	TraySupported             bool   `json:"traySupported,omitempty"`
-	AutostartSupported        bool   `json:"autostartSupported,omitempty"`
-	NotificationsEnabled      bool   `json:"notificationsEnabled"`
-	QuietMode                 bool   `json:"quietMode"`
-	HideNotificationFilenames bool   `json:"hideNotificationFilenames"`
-	NotifyIncomingTransfers   bool   `json:"notifyIncomingTransfers"`
-	NotifyCompletedTransfers  bool   `json:"notifyCompletedTransfers"`
-	NotifyFailedTransfers     bool   `json:"notifyFailedTransfers"`
-	NotifyQuickText           bool   `json:"notifyQuickText"`
-	NotifyPairingRequests     bool   `json:"notifyPairingRequests"`
-	NotifyGuestRequests       bool   `json:"notifyGuestRequests"`
-	NotificationsSupported    bool   `json:"notificationsSupported,omitempty"`
-	HistoryRetentionDays      int    `json:"historyRetentionDays"`
-	HistoryMaxRecords         int    `json:"historyMaxRecords"`
-	RequireEncryptedTransport bool   `json:"requireEncryptedTransport"`
-	LocalHTTPSEnabled         bool   `json:"localHttpsEnabled"`
+	Version                    int                           `json:"version"`
+	Theme                      string                        `json:"theme"`
+	Locale                     string                        `json:"locale"`
+	DownloadDir                string                        `json:"downloadDir"`
+	EffectiveDir               string                        `json:"effectiveDir"`
+	AutoStartSession           bool                          `json:"autoStartSession"`
+	PreserveModTimes           bool                          `json:"preserveModTimes"`
+	PreferredInterface         string                        `json:"preferredInterface"`
+	VisibilityMode             string                        `json:"visibilityMode,omitempty"`
+	VisibilityPreviousMode     string                        `json:"visibilityPreviousMode,omitempty"`
+	VisibilityExpiresAt        string                        `json:"visibilityExpiresAt,omitempty"`
+	QRSharingPaused            bool                          `json:"qrSharingPaused,omitempty"`
+	MinimizeToTray             bool                          `json:"minimizeToTray"`
+	LaunchOnLogin              bool                          `json:"launchOnLogin"`
+	TraySupported              bool                          `json:"traySupported,omitempty"`
+	AutostartSupported         bool                          `json:"autostartSupported,omitempty"`
+	NotificationsEnabled       bool                          `json:"notificationsEnabled"`
+	QuietMode                  bool                          `json:"quietMode"`
+	HideNotificationFilenames  bool                          `json:"hideNotificationFilenames"`
+	NotifyIncomingTransfers    bool                          `json:"notifyIncomingTransfers"`
+	NotifyCompletedTransfers   bool                          `json:"notifyCompletedTransfers"`
+	NotifyFailedTransfers      bool                          `json:"notifyFailedTransfers"`
+	NotifyQuickText            bool                          `json:"notifyQuickText"`
+	NotifyPairingRequests      bool                          `json:"notifyPairingRequests"`
+	NotifyGuestRequests        bool                          `json:"notifyGuestRequests"`
+	NotificationsSupported     bool                          `json:"notificationsSupported,omitempty"`
+	HistoryRetentionDays       int                           `json:"historyRetentionDays"`
+	HistoryMaxRecords          int                           `json:"historyMaxRecords"`
+	RequireEncryptedTransport  bool                          `json:"requireEncryptedTransport"`
+	LocalHTTPSEnabled          bool                          `json:"localHttpsEnabled"`
 	AutoClipboardSync          bool                          `json:"autoClipboardSync"`
 	ConflictPolicy             string                        `json:"conflictPolicy"`
 	TransferConcurrencyMode    string                        `json:"transferConcurrencyMode"`
@@ -366,35 +366,35 @@ type LocalHTTPSStatus struct {
 type App struct {
 	ctx context.Context
 
-	store         *transfer.Store
-	quota         *transfer.QuotaManager
-	dataDir       string
-	recoveryDir   string
-	settingsStore *settings.Store
-	autostart     *autostart.Manager
-	tray          *tray.Service
-	notify        *notify.Manager
-	trayIcon      []byte
-	startHidden   bool
-	windowHidden  atomic.Bool
-	quitRequested atomic.Bool
-	sessions      *session.Manager
-	shortCodes    *session.ShortCodeManager
-	transfers     *transfer.Service
-	coordinator   *transfer.Coordinator
-	registry      *transfer.Registry
-	downloads     *transfer.DownloadRegistry
-	guestMgr      *guest.Manager
-	textStore     *textmsg.Store
-	clipboardMgr  *clipboard.Coordinator
-	auditStore    *audit.Store
-	historyStore  *history.Store
-	templateStore *guest.TemplateStore
-	devicesStore  *devices.Store
-	hostIdentity  *devices.HostIdentity
-	localHTTPS    *server.LocalHTTPSManager
-	pairing       *devices.PairingCoordinator
-	visibility    *devices.VisibilityManager
+	store          *transfer.Store
+	quota          *transfer.QuotaManager
+	dataDir        string
+	recoveryDir    string
+	settingsStore  *settings.Store
+	autostart      *autostart.Manager
+	tray           *tray.Service
+	notify         *notify.Manager
+	trayIcon       []byte
+	startHidden    bool
+	windowHidden   atomic.Bool
+	quitRequested  atomic.Bool
+	sessions       *session.Manager
+	shortCodes     *session.ShortCodeManager
+	transfers      *transfer.Service
+	coordinator    *transfer.Coordinator
+	registry       *transfer.Registry
+	downloads      *transfer.DownloadRegistry
+	guestMgr       *guest.Manager
+	textStore      *textmsg.Store
+	clipboardMgr   *clipboard.Coordinator
+	auditStore     *audit.Store
+	historyStore   *history.Store
+	templateStore  *guest.TemplateStore
+	devicesStore   *devices.Store
+	hostIdentity   *devices.HostIdentity
+	localHTTPS     *server.LocalHTTPSManager
+	pairing        *devices.PairingCoordinator
+	visibility     *devices.VisibilityManager
 	discovery      *discovery.Service
 	peerMgr        *peerTransferManager
 	bandwidth      *transfer.BandwidthController
@@ -402,12 +402,12 @@ type App struct {
 	scheduleWake   chan struct{}
 	shareCoalescer *shareBatchCoalescer
 	events         *events.Hub
-	thumbCache    *preview.ThumbCache
-	inhibitor     power.Inhibitor
-	updater       *update.Service
-	startupMu     sync.Mutex
-	startupDone   bool
-	initialShares []string
+	thumbCache     *preview.ThumbCache
+	inhibitor      power.Inhibitor
+	updater        *update.Service
+	startupMu      sync.Mutex
+	startupDone    bool
+	initialShares  []string
 
 	phoneContactMu   sync.Mutex
 	lastPhoneContact *time.Time
@@ -558,8 +558,15 @@ func NewApp() (*App, error) {
 		updater:       update.New(update.Config{RepoOwner: "RobinMillford", RepoName: "flitnix"}),
 	}
 	a.shareCoalescer = newShareBatchCoalescer(defaultShareCoalesceWindow, func(paths []string) {
-		if len(paths) > 0 && a.ctx != nil && a.ctx.Value("frontend") != nil {
-			runtime.EventsEmit(a.ctx, "shares:added", map[string]any{"count": len(paths)})
+		// Add all OS-provided paths as one batch only after the debounce, so a
+		// multi-select from Explorer/Finder produces a single shared folder root
+		// and a single notification rather than one per file.
+		views, err := a.AddDroppedSources(paths)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "flitnix: OS share integration partial error: %v\n", err)
+		}
+		if len(views) > 0 && a.ctx != nil && a.ctx.Value("frontend") != nil {
+			runtime.EventsEmit(a.ctx, "shares:added", map[string]any{"count": len(views)})
 		}
 		a.bringToFront()
 	})
@@ -866,6 +873,14 @@ fi
 }
 
 func (a *App) enqueueExternalSharePaths(normPaths []string) {
+	a.enqueueExternalSharePathsMode(normPaths, false)
+}
+
+// enqueueExternalSharePathsMode adds OS-provided paths to the shared registry.
+// Debounced mode is used for real per-file OS launches; explicit mode adds the
+// paths immediately for single-launch multi-file arguments (CLI/second-instance
+// delivery with a full batch in one call).
+func (a *App) enqueueExternalSharePathsMode(normPaths []string, immediate bool) {
 	if len(normPaths) == 0 {
 		a.bringToFront()
 		return
@@ -888,20 +903,20 @@ func (a *App) enqueueExternalSharePaths(normPaths []string) {
 	}
 	a.startupMu.Unlock()
 
+	// Let the coalescer own the actual insertion for per-file OS launches:
+	// Explorer/Finder commonly starts one instance per selected file, and
+	// adding each invocation separately would split one selection into many
+	// batches. A single launch carrying several paths is already one batch.
+	if a.shareCoalescer != nil && !immediate {
+		a.shareCoalescer.Enqueue(normPaths)
+		return
+	}
 	views, err := a.AddDroppedSources(normPaths)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "flitnix: OS share integration partial error: %v\n", err)
 	}
-	if a.shareCoalescer != nil {
-		addedPaths := make([]string, 0, len(views))
-		for _, v := range views {
-			addedPaths = append(addedPaths, v.ID)
-		}
-		if len(addedPaths) == 0 {
-			addedPaths = normPaths
-		}
-		a.shareCoalescer.Enqueue(addedPaths)
-		return
+	if len(views) > 0 && a.ctx != nil && a.ctx.Value("frontend") != nil {
+		runtime.EventsEmit(a.ctx, "shares:added", map[string]any{"count": len(views)})
 	}
 	a.bringToFront()
 }
@@ -915,7 +930,10 @@ func (a *App) onSecondInstanceLaunch(data options.SecondInstanceData) {
 	normPaths := ExtractSharePaths(cleanedArgs, data.WorkingDirectory, func(raw string, err error) {
 		fmt.Fprintf(os.Stderr, "flitnix: second-instance invalid path %q: %v\n", raw, err)
 	})
-	a.enqueueExternalSharePaths(normPaths)
+	// Multiple arguments in one second-instance invocation are already a
+	// batch, even when they normalize to one unique path (duplicates). Do not
+	// wait for the per-file debounce in that case.
+	a.enqueueExternalSharePathsMode(normPaths, len(cleanedArgs) > 1)
 }
 
 // onMacFileOpen is invoked when macOS opens files with the running application.
@@ -3265,36 +3283,36 @@ func (a *App) GetSettings() SettingsView {
 		expStr = vis.TemporaryExpiresAt.UTC().Format(time.RFC3339Nano)
 	}
 	return SettingsView{
-		Version:                   s.Version,
-		Theme:                     s.Theme,
-		Locale:                    s.Locale,
-		DownloadDir:               s.DownloadDir,
-		EffectiveDir:              a.store.Dir(),
-		AutoStartSession:          s.AutoStartSession,
-		PreserveModTimes:          s.PreserveModTimes,
-		PreferredInterface:        s.PreferredInterface,
-		VisibilityMode:            string(vis.Mode),
-		VisibilityPreviousMode:    string(vis.PreviousRestrictiveMode),
-		VisibilityExpiresAt:       expStr,
-		QRSharingPaused:           vis.QRSharingPaused,
-		MinimizeToTray:            s.MinimizeToTray,
-		LaunchOnLogin:             launchEnabled,
-		TraySupported:             traySup,
-		AutostartSupported:        autoSup,
-		NotificationsEnabled:      s.NotificationsEnabled,
-		QuietMode:                 s.QuietMode,
-		HideNotificationFilenames: s.HideNotificationFilenames,
-		NotifyIncomingTransfers:   s.NotifyIncomingTransfers,
-		NotifyCompletedTransfers:  s.NotifyCompletedTransfers,
-		NotifyFailedTransfers:     s.NotifyFailedTransfers,
-		NotifyQuickText:           s.NotifyQuickText,
-		NotifyPairingRequests:     s.NotifyPairingRequests,
-		NotifyGuestRequests:       s.NotifyGuestRequests,
-		NotificationsSupported:    notifySup,
-		HistoryRetentionDays:      s.HistoryRetentionDays,
-		HistoryMaxRecords:         s.HistoryMaxRecords,
-		RequireEncryptedTransport: s.RequireEncryptedTransport,
-		LocalHTTPSEnabled:         s.LocalHTTPSEnabled,
+		Version:                    s.Version,
+		Theme:                      s.Theme,
+		Locale:                     s.Locale,
+		DownloadDir:                s.DownloadDir,
+		EffectiveDir:               a.store.Dir(),
+		AutoStartSession:           s.AutoStartSession,
+		PreserveModTimes:           s.PreserveModTimes,
+		PreferredInterface:         s.PreferredInterface,
+		VisibilityMode:             string(vis.Mode),
+		VisibilityPreviousMode:     string(vis.PreviousRestrictiveMode),
+		VisibilityExpiresAt:        expStr,
+		QRSharingPaused:            vis.QRSharingPaused,
+		MinimizeToTray:             s.MinimizeToTray,
+		LaunchOnLogin:              launchEnabled,
+		TraySupported:              traySup,
+		AutostartSupported:         autoSup,
+		NotificationsEnabled:       s.NotificationsEnabled,
+		QuietMode:                  s.QuietMode,
+		HideNotificationFilenames:  s.HideNotificationFilenames,
+		NotifyIncomingTransfers:    s.NotifyIncomingTransfers,
+		NotifyCompletedTransfers:   s.NotifyCompletedTransfers,
+		NotifyFailedTransfers:      s.NotifyFailedTransfers,
+		NotifyQuickText:            s.NotifyQuickText,
+		NotifyPairingRequests:      s.NotifyPairingRequests,
+		NotifyGuestRequests:        s.NotifyGuestRequests,
+		NotificationsSupported:     notifySup,
+		HistoryRetentionDays:       s.HistoryRetentionDays,
+		HistoryMaxRecords:          s.HistoryMaxRecords,
+		RequireEncryptedTransport:  s.RequireEncryptedTransport,
+		LocalHTTPSEnabled:          s.LocalHTTPSEnabled,
 		AutoClipboardSync:          s.AutoClipboardSync,
 		ConflictPolicy:             s.ConflictPolicy,
 		TransferConcurrencyMode:    s.TransferConcurrencyMode,
@@ -3390,31 +3408,31 @@ func (a *App) SaveSettings(view SettingsView) error {
 		}
 	}
 	s := settings.Settings{
-		Version:                   view.Version,
-		Theme:                     view.Theme,
-		Locale:                    view.Locale,
-		DownloadDir:               view.DownloadDir,
-		AutoStartSession:          view.AutoStartSession,
-		PreserveModTimes:          view.PreserveModTimes,
-		PreferredInterface:        view.PreferredInterface,
-		VisibilityMode:            current.VisibilityMode,
-		VisibilityPreviousMode:    current.VisibilityPreviousMode,
-		VisibilityExpiresAt:       current.VisibilityExpiresAt,
-		MinimizeToTray:            view.MinimizeToTray,
-		LaunchOnLogin:             view.LaunchOnLogin,
-		NotificationsEnabled:      view.NotificationsEnabled,
-		QuietMode:                 view.QuietMode,
-		HideNotificationFilenames: view.HideNotificationFilenames,
-		NotifyIncomingTransfers:   view.NotifyIncomingTransfers,
-		NotifyCompletedTransfers:  view.NotifyCompletedTransfers,
-		NotifyFailedTransfers:     view.NotifyFailedTransfers,
-		NotifyQuickText:           view.NotifyQuickText,
-		NotifyPairingRequests:     view.NotifyPairingRequests,
-		NotifyGuestRequests:       view.NotifyGuestRequests,
-		HistoryRetentionDays:      view.HistoryRetentionDays,
-		HistoryMaxRecords:         view.HistoryMaxRecords,
-		RequireEncryptedTransport: view.RequireEncryptedTransport,
-		LocalHTTPSEnabled:         view.LocalHTTPSEnabled,
+		Version:                    view.Version,
+		Theme:                      view.Theme,
+		Locale:                     view.Locale,
+		DownloadDir:                view.DownloadDir,
+		AutoStartSession:           view.AutoStartSession,
+		PreserveModTimes:           view.PreserveModTimes,
+		PreferredInterface:         view.PreferredInterface,
+		VisibilityMode:             current.VisibilityMode,
+		VisibilityPreviousMode:     current.VisibilityPreviousMode,
+		VisibilityExpiresAt:        current.VisibilityExpiresAt,
+		MinimizeToTray:             view.MinimizeToTray,
+		LaunchOnLogin:              view.LaunchOnLogin,
+		NotificationsEnabled:       view.NotificationsEnabled,
+		QuietMode:                  view.QuietMode,
+		HideNotificationFilenames:  view.HideNotificationFilenames,
+		NotifyIncomingTransfers:    view.NotifyIncomingTransfers,
+		NotifyCompletedTransfers:   view.NotifyCompletedTransfers,
+		NotifyFailedTransfers:      view.NotifyFailedTransfers,
+		NotifyQuickText:            view.NotifyQuickText,
+		NotifyPairingRequests:      view.NotifyPairingRequests,
+		NotifyGuestRequests:        view.NotifyGuestRequests,
+		HistoryRetentionDays:       view.HistoryRetentionDays,
+		HistoryMaxRecords:          view.HistoryMaxRecords,
+		RequireEncryptedTransport:  view.RequireEncryptedTransport,
+		LocalHTTPSEnabled:          view.LocalHTTPSEnabled,
 		AutoClipboardSync:          view.AutoClipboardSync,
 		ConflictPolicy:             view.ConflictPolicy,
 		TransferConcurrencyMode:    view.TransferConcurrencyMode,

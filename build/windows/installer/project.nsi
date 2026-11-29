@@ -34,9 +34,15 @@ Unicode true
 ####
 !include "wails_tools.nsh"
 
-# The version information for this two must consist of 4 parts
-VIProductVersion "${INFO_PRODUCTVERSION}.0"
-VIFileVersion    "${INFO_PRODUCTVERSION}.0"
+# The version information for these two must consist of 4 parts
+!searchparse /noerrors "${INFO_PRODUCTVERSION}" "" _VER_1 "." _VER_2 "." _VER_3 "." _VER_4
+!if "${_VER_4}" == ""
+  VIProductVersion "${INFO_PRODUCTVERSION}.0"
+  VIFileVersion    "${INFO_PRODUCTVERSION}.0"
+!else
+  VIProductVersion "${INFO_PRODUCTVERSION}"
+  VIFileVersion    "${INFO_PRODUCTVERSION}"
+!endif
 
 VIAddVersionKey "CompanyName"     "${INFO_COMPANYNAME}"
 VIAddVersionKey "FileDescription" "${INFO_PRODUCTNAME} Installer"

@@ -299,13 +299,13 @@ type upload struct {
 	state      State
 	reason     string
 	resolution string
-	uploaded  atomic.Int64
-	sink      contentSink // non-nil while a content stream owns the record
-	published string
-	sha256    string
-	speed     float64
-	lastAt    time.Time
-	lastBytes int64
+	uploaded   atomic.Int64
+	sink       contentSink // non-nil while a content stream owns the record
+	published  string
+	sha256     string
+	speed      float64
+	lastAt     time.Time
+	lastBytes  int64
 
 	// Resumable chunked transfer state guarded by mu.
 	batchID         string

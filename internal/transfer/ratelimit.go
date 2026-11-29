@@ -234,7 +234,12 @@ func (t *throttledWriter) Write(p []byte) (int, error) {
 		if err != nil {
 			return written, err
 		}
-		p = p[chunk:]
+		if wn == 0 {
+			return written, io.ErrShortWrite
+		}
+		// Advance by the bytes the underlying writer actually accepted; a
+		// short write is legal for io.Writer and must not drop the remainder.
+		p = p[wn:]
 	}
 	return written, nil
 }

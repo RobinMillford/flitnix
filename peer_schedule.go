@@ -170,11 +170,17 @@ func (a *App) executeScheduledPeerTransfer(ctx context.Context, sjob schedule.Sc
 		Paths:          sjob.Paths,
 	})
 	if err != nil {
-		a.scheduler.MarkOutcome(sjob.ID, "", err.Error())
+		_ = a.scheduler.MarkOutcome(sjob.ID, "", err.Error())
 		a.emitScheduleUpdated()
 		return
 	}
-	a.scheduler.MarkOutcome(sjob.ID, peerJob.ID, "")
+	// Dispatch is not completion: record the peer job ID but keep the scheduled
+	// job running until the transfer reaches a terminal state.
+	if err := a.scheduler.MarkDispatched(sjob.ID, peerJob.ID); err != nil {
+		_ = a.scheduler.MarkOutcome(sjob.ID, peerJob.ID, "could not record dispatched transfer: "+err.Error())
+		a.emitScheduleUpdated()
+		return
+	}
 	a.emitScheduleUpdated()
 
 	// Also monitor peer transfer completion to reflect failures accurately if offline/rejected.
@@ -185,8 +191,12 @@ func (a *App) executeScheduledPeerTransfer(ctx context.Context, sjob schedule.Sc
 	for {
 		select {
 		case <-ctx.Done():
+			_ = a.scheduler.MarkOutcome(sjob.ID, peerJob.ID, "interrupted by application shutdown")
+			a.emitScheduleUpdated()
 			return
 		case <-deadline.C:
+			_ = a.scheduler.MarkOutcome(sjob.ID, peerJob.ID, "timed out waiting for peer transfer completion")
+			a.emitScheduleUpdated()
 			return
 		case <-t.C:
 			if a.peerMgr == nil {
@@ -202,14 +212,14 @@ func (a *App) executeScheduledPeerTransfer(ctx context.Context, sjob schedule.Sc
 			a.peerMgr.jobsMu.Unlock()
 			switch st {
 			case "completed":
-				a.scheduler.MarkOutcome(sjob.ID, peerJob.ID, "")
+				_ = a.scheduler.MarkOutcome(sjob.ID, peerJob.ID, "")
 				a.emitScheduleUpdated()
 				return
 			case "failed", "canceled":
 				if perr == "" {
 					perr = "peer transfer " + st
 				}
-				a.scheduler.MarkOutcome(sjob.ID, peerJob.ID, perr)
+				_ = a.scheduler.MarkOutcome(sjob.ID, peerJob.ID, perr)
 				a.emitScheduleUpdated()
 				return
 			}

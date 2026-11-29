@@ -52,6 +52,12 @@ func serveFileThumb(svcs *Services) http.HandlerFunc {
 			writeErrorCode(w, http.StatusForbidden, "QR sharing is currently paused by the host", "qr_sharing_paused")
 			return
 		}
+		limit, _, remaining := sess.DownloadQuotaStats()
+		if limit > 0 && remaining <= 0 {
+			writeErrorCode(w, http.StatusGone, "download limit reached for this session", "download_limit_reached")
+			return
+		}
+
 		id := r.PathValue("id")
 		itemID := strings.TrimSpace(r.URL.Query().Get("itemId"))
 		path, name, ok := resolveSharedPreviewTarget(svcs, id, itemID)

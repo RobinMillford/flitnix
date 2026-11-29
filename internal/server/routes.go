@@ -1856,8 +1856,13 @@ func writeBatchError(w http.ResponseWriter, err error) {
 	case errors.Is(err, transfer.ErrBatchNotFound), errors.Is(err, transfer.ErrItemNotFound),
 		errors.Is(err, transfer.ErrWrongSession):
 		writeError(w, http.StatusNotFound, "batch not found")
-	case errors.Is(err, transfer.ErrQueuePaused), errors.Is(err, transfer.ErrNoEligibleItem),
-		errors.Is(err, transfer.ErrInvalidTransition), errors.Is(err, transfer.ErrLeaseInvalid):
+	case errors.Is(err, transfer.ErrQueuePaused):
+		writeErrorCode(w, http.StatusConflict, "transfer queue is paused", "paused")
+	case errors.Is(err, transfer.ErrNoEligibleItem):
+		// Losing a concurrency claim is temporary; the mobile client retries
+		// from the saved offset instead of marking the file as failed.
+		writeErrorCode(w, http.StatusConflict, "no batch item is available yet", "queue_busy")
+	case errors.Is(err, transfer.ErrInvalidTransition), errors.Is(err, transfer.ErrLeaseInvalid):
 		writeError(w, http.StatusConflict, "batch item is not eligible")
 	case errors.Is(err, transfer.ErrInvalidBatch), errors.Is(err, transfer.ErrInvalidFilename),
 		errors.Is(err, transfer.ErrInvalidRelativePath):

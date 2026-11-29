@@ -1061,7 +1061,7 @@
           <h3>Flitnix</h3>
           <p>High-speed, private, offline-first local network file transfer.</p>
           <span class="version-tag monospace">
-            {appVersionInfo ? `Version ${appVersionInfo.version}` : 'Version 0.2.7.4'}
+            {appVersionInfo ? `Version ${appVersionInfo.version}` : 'Version 0.3.2.0'}
           </span>
         </div>
       </div>

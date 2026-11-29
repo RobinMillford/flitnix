@@ -92,3 +92,49 @@ func TestSchedulerPersistenceRescheduleCancelAndDueClaim(t *testing.T) {
 		t.Fatalf("final job2 state = %+v, ok=%v", got, ok)
 	}
 }
+
+func TestMarkDispatchedKeepsJobRunningUntilOutcome(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	st, err := NewStore(dir, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := st.Schedule(ScheduledTransfer{
+		Address:     "192.168.1.50",
+		Paths:       []string{"/tmp/report.pdf"},
+		ScheduledAt: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if due := st.ClaimDue(1); len(due) != 1 || due[0].ID != job.ID {
+		t.Fatalf("ClaimDue = %+v", due)
+	}
+	if err := st.MarkDispatched(job.ID, "peer-dispatch-1"); err != nil {
+		t.Fatalf("MarkDispatched: %v", err)
+	}
+	got, ok := st.Get(job.ID)
+	if !ok || got.State != StateRunning || got.TransferJobID != "peer-dispatch-1" {
+		t.Fatalf("state after dispatch = %+v, ok=%v; want running with transfer ID", got, ok)
+	}
+
+	// A restart must still treat an interrupted dispatch as failed, not completed.
+	restarted, err := NewStore(dir, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok = restarted.Get(job.ID)
+	if !ok || got.State != StateFailed {
+		t.Fatalf("state after restart = %+v, ok=%v; want failed", got, ok)
+	}
+
+	// Explicit outcomes still finalize the job.
+	if err := restarted.MarkOutcome(job.ID, "peer-dispatch-1", "transfer failed"); err != nil {
+		t.Fatalf("MarkOutcome: %v", err)
+	}
+	got, _ = restarted.Get(job.ID)
+	if got.State != StateFailed || got.Error != "transfer failed" {
+		t.Fatalf("final state = %+v", got)
+	}
+}

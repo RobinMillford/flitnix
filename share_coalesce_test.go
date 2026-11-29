@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/itsyamin/flitnix/internal/events"
 )
 
 func TestShareBatchCoalescerMergesRapidInvocationsIntoOneBatch(t *testing.T) {
@@ -82,6 +84,12 @@ func TestAppOnSecondInstanceCoalescesMultiFileSelection(t *testing.T) {
 		t.Fatalf("ExtractSharePaths returned %d paths, want 5", len(norm))
 	}
 
+	sub, err := app.events.SubscribeDesktop()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+
 	for _, fp := range files {
 		app.onMacFileOpen(fp)
 	}
@@ -91,5 +99,22 @@ func TestAppOnSecondInstanceCoalescesMultiFileSelection(t *testing.T) {
 	sources := app.ListSharedSources()
 	if len(shared)+len(sources) < 5 {
 		t.Fatalf("expected >=5 coalesced shared items, got shared=%d sources=%d", len(shared), len(sources))
+	}
+
+	// AddDroppedSources publishes one files.updated event per call. The five
+	// rapid OS launches must produce exactly one call, not five.
+	updates := 0
+	for {
+		select {
+		case ev := <-sub.C():
+			if ev.Type == events.TypeFilesUpdated {
+				updates++
+			}
+		default:
+			if updates != 1 {
+				t.Fatalf("files.updated emitted %d times for one coalesced batch; want 1", updates)
+			}
+			return
+		}
 	}
 }

@@ -414,11 +414,14 @@ func (s *Store) AllocateFolderRoot(raw string) (string, error) {
 // data cannot be harmed, and a missing root is already-discarded success.
 // The store owns receive paths, so the routes never join filesystem names.
 func (s *Store) DiscardFolderRoot(raw string) error {
-	root, err := sanitizeRootName(raw)
+	orgSubdir, root, err := SplitOrganizedRoot(raw)
 	if err != nil {
 		return err
 	}
 	path := filepath.Join(s.Dir(), root)
+	if orgSubdir != "" {
+		path = filepath.Join(s.Dir(), orgSubdir, root)
+	}
 	if !s.withinDir(path) {
 		return fmt.Errorf("transfer: refusing folder root outside receive directory")
 	}
@@ -452,6 +455,9 @@ func (s *Store) OpenPartPath(root, relativePath string) (*PartFile, error) {
 	if err := s.prepareDir(base, dirPerm); err != nil {
 		return nil, err
 	}
+	if err := s.ensureNoSymlinkBelowReceiveRoot(base); err != nil {
+		return nil, err
+	}
 	dir := base
 	if dirPart != "." {
 		parts := strings.Split(filepath.ToSlash(dirPart), "/")
@@ -461,6 +467,9 @@ func (s *Store) OpenPartPath(root, relativePath string) (*PartFile, error) {
 				return nil, fmt.Errorf("transfer: refusing path outside receive directory")
 			}
 			if err := s.prepareDir(dir, dirPerm); err != nil {
+				return nil, err
+			}
+			if err := s.ensureNoSymlinkBelowReceiveRoot(dir); err != nil {
 				return nil, err
 			}
 		}

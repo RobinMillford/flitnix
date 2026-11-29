@@ -39,6 +39,43 @@ func TestMobileLocalesSyncedWithFrontend(t *testing.T) {
 	}
 }
 
+func TestMobileLightThemeAccentContrast(t *testing.T) {
+	css, err := pageAssets.ReadFile("assets/styles.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(css)
+	// Light themes use white text on accent buttons and active filter pills.
+	// WCAG AA requires at least 4.5:1 for normal-size text.
+	for _, color := range []string{"#0e7490", "#0f766e"} {
+		if !strings.Contains(text, color) {
+			t.Errorf("light theme accent %q missing from styles.css", color)
+		}
+	}
+	if strings.Contains(text, "#0891b2") || strings.Contains(text, "#0d9488") {
+		t.Error("low-contrast light accent color still present")
+	}
+}
+
+func TestMobileFolderViewHidesIrrelevantToolbar(t *testing.T) {
+	js, err := pageAssets.ReadFile("assets/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(js)
+	start := strings.Index(body, "function renderFolderView()")
+	if start < 0 {
+		t.Fatal("renderFolderView not found")
+	}
+	block := body[start:]
+	if end := strings.Index(block, "\n  function "); end > 0 {
+		block = block[:end]
+	}
+	if !strings.Contains(block, "filesToolbarEl.hidden = true") {
+		t.Error("folder view leaves the top-level search/filter toolbar visible but inert")
+	}
+}
+
 func TestMobileThemeLocaleAndFilterAssetsServed(t *testing.T) {
 	env := newTestEnv(t)
 

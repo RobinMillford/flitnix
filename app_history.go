@@ -21,19 +21,19 @@ import (
 // HistoryRecordView projects persisted history safely to the desktop frontend
 // without exposing raw local filesystem paths.
 type HistoryRecordView struct {
-	ID          string    `json:"id"`
-	Timestamp   time.Time `json:"timestamp"`
-	Direction   string    `json:"direction"`
-	Kind        string    `json:"kind,omitempty"`
-	DisplayName string    `json:"displayName"`
-	ItemCount   int       `json:"itemCount"`
-	Size        int64     `json:"size"`
-	Transferred int64     `json:"transferred"`
-	Status      string    `json:"status"`
-	DeviceID    string    `json:"deviceId,omitempty"`
-	DeviceName  string    `json:"deviceName,omitempty"`
-	SHA256      string    `json:"sha256,omitempty"`
-	Error       string    `json:"error,omitempty"`
+	ID               string    `json:"id"`
+	Timestamp        time.Time `json:"timestamp"`
+	Direction        string    `json:"direction"`
+	Kind             string    `json:"kind,omitempty"`
+	DisplayName      string    `json:"displayName"`
+	ItemCount        int       `json:"itemCount"`
+	Size             int64     `json:"size"`
+	Transferred      int64     `json:"transferred"`
+	Status           string    `json:"status"`
+	DeviceID         string    `json:"deviceId,omitempty"`
+	DeviceName       string    `json:"deviceName,omitempty"`
+	SHA256           string    `json:"sha256,omitempty"`
+	Error            string    `json:"error,omitempty"`
 	BatchID          string    `json:"batchId,omitempty"`
 	CanOpen          bool      `json:"canOpen"`
 	CanReveal        bool      `json:"canReveal"`

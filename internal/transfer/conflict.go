@@ -142,6 +142,42 @@ func (s *Store) CheckDuplicateInSubdir(orgSubdir, root, relativePath, name, expe
 	return res, nil
 }
 
+// ensureNoSymlinkBelowReceiveRoot rejects symlink components beneath the
+// receive directory while leaving the configured receive root itself alone:
+// that root may be a deliberate user-selected symlink.
+func (s *Store) ensureNoSymlinkBelowReceiveRoot(dir string) error {
+	root := s.Dir()
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(root, absDir)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return errors.New("transfer: directory outside receive root")
+	}
+	if rel == "." {
+		return nil
+	}
+	cur := root
+	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+		if part == "" || part == "." {
+			continue
+		}
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return nil
+			}
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return ErrUnsafeOverwriteTarget
+		}
+	}
+	return nil
+}
+
 func (s *Store) ensureNoSymlinkParents(dir string) error {
 	root := s.Dir()
 	absDir, err := filepath.Abs(dir)

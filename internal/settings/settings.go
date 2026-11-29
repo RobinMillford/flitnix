@@ -69,33 +69,33 @@ var (
 
 // Settings represents persistent user preferences.
 type Settings struct {
-	Version                   int       `json:"version"`
-	Theme                     string    `json:"theme"`
-	Locale                    string    `json:"locale"`
-	DownloadDir               string    `json:"downloadDir"`
-	AutoStartSession          bool      `json:"autoStartSession"`
-	PreserveModTimes          bool      `json:"preserveModTimes"`
-	PreferredInterface        string    `json:"preferredInterface"`
-	VisibilityMode            string    `json:"visibilityMode"`
-	VisibilityPreviousMode    string    `json:"visibilityPreviousMode"`
-	VisibilityExpiresAt       time.Time `json:"visibilityExpiresAt,omitempty"`
-	MinimizeToTray            bool      `json:"minimizeToTray"`
-	LaunchOnLogin             bool      `json:"launchOnLogin"`
-	NotificationsEnabled      bool      `json:"notificationsEnabled"`
-	QuietMode                 bool      `json:"quietMode"`
-	HideNotificationFilenames bool      `json:"hideNotificationFilenames"`
-	NotifyIncomingTransfers   bool      `json:"notifyIncomingTransfers"`
-	NotifyCompletedTransfers  bool      `json:"notifyCompletedTransfers"`
-	NotifyFailedTransfers     bool      `json:"notifyFailedTransfers"`
-	NotifyQuickText           bool      `json:"notifyQuickText"`
-	NotifyPairingRequests     bool      `json:"notifyPairingRequests"`
-	NotifyGuestRequests       bool      `json:"notifyGuestRequests"`
-	HistoryRetentionDays      int       `json:"historyRetentionDays"`
-	HistoryMaxRecords         int       `json:"historyMaxRecords"`
-	RequireEncryptedTransport bool      `json:"requireEncryptedTransport"`
-	LocalHTTPSEnabled         bool      `json:"localHttpsEnabled"`
-	AutoClipboardSync         bool      `json:"autoClipboardSync"`
-	ConflictPolicy            string    `json:"conflictPolicy"`
+	Version                    int                  `json:"version"`
+	Theme                      string               `json:"theme"`
+	Locale                     string               `json:"locale"`
+	DownloadDir                string               `json:"downloadDir"`
+	AutoStartSession           bool                 `json:"autoStartSession"`
+	PreserveModTimes           bool                 `json:"preserveModTimes"`
+	PreferredInterface         string               `json:"preferredInterface"`
+	VisibilityMode             string               `json:"visibilityMode"`
+	VisibilityPreviousMode     string               `json:"visibilityPreviousMode"`
+	VisibilityExpiresAt        time.Time            `json:"visibilityExpiresAt,omitempty"`
+	MinimizeToTray             bool                 `json:"minimizeToTray"`
+	LaunchOnLogin              bool                 `json:"launchOnLogin"`
+	NotificationsEnabled       bool                 `json:"notificationsEnabled"`
+	QuietMode                  bool                 `json:"quietMode"`
+	HideNotificationFilenames  bool                 `json:"hideNotificationFilenames"`
+	NotifyIncomingTransfers    bool                 `json:"notifyIncomingTransfers"`
+	NotifyCompletedTransfers   bool                 `json:"notifyCompletedTransfers"`
+	NotifyFailedTransfers      bool                 `json:"notifyFailedTransfers"`
+	NotifyQuickText            bool                 `json:"notifyQuickText"`
+	NotifyPairingRequests      bool                 `json:"notifyPairingRequests"`
+	NotifyGuestRequests        bool                 `json:"notifyGuestRequests"`
+	HistoryRetentionDays       int                  `json:"historyRetentionDays"`
+	HistoryMaxRecords          int                  `json:"historyMaxRecords"`
+	RequireEncryptedTransport  bool                 `json:"requireEncryptedTransport"`
+	LocalHTTPSEnabled          bool                 `json:"localHttpsEnabled"`
+	AutoClipboardSync          bool                 `json:"autoClipboardSync"`
+	ConflictPolicy             string               `json:"conflictPolicy"`
 	TransferConcurrencyMode    string               `json:"transferConcurrencyMode"`
 	TransferConcurrency        int                  `json:"transferConcurrency"`
 	OrganizationRule           string               `json:"organizationRule"`
@@ -109,29 +109,29 @@ type Settings struct {
 // DefaultSettings returns the baseline configuration for Flitnix.
 func DefaultSettings() Settings {
 	return Settings{
-		Version:                   CurrentSchemaVersion,
-		Theme:                     ThemeSystem,
-		Locale:                    "system",
-		DownloadDir:               "", // empty indicates default (~/Downloads/Flitnix)
-		AutoStartSession:          false,
-		PreserveModTimes:          true,
-		PreferredInterface:        "",
-		VisibilityMode:            VisibilityTrustedOnly,
-		VisibilityPreviousMode:    VisibilityTrustedOnly,
-		MinimizeToTray:            true,
-		LaunchOnLogin:             false,
-		NotificationsEnabled:      true,
-		QuietMode:                 false,
-		HideNotificationFilenames: false,
-		NotifyIncomingTransfers:   true,
-		NotifyCompletedTransfers:  true,
-		NotifyFailedTransfers:     true,
-		NotifyQuickText:           true,
-		NotifyPairingRequests:     true,
-		NotifyGuestRequests:       true,
-		HistoryRetentionDays:      DefaultHistoryRetentionDays,
-		HistoryMaxRecords:         DefaultHistoryMaxRecords,
-		ConflictPolicy:            ConflictKeepBoth,
+		Version:                    CurrentSchemaVersion,
+		Theme:                      ThemeSystem,
+		Locale:                     "system",
+		DownloadDir:                "", // empty indicates default (~/Downloads/Flitnix)
+		AutoStartSession:           false,
+		PreserveModTimes:           true,
+		PreferredInterface:         "",
+		VisibilityMode:             VisibilityTrustedOnly,
+		VisibilityPreviousMode:     VisibilityTrustedOnly,
+		MinimizeToTray:             true,
+		LaunchOnLogin:              false,
+		NotificationsEnabled:       true,
+		QuietMode:                  false,
+		HideNotificationFilenames:  false,
+		NotifyIncomingTransfers:    true,
+		NotifyCompletedTransfers:   true,
+		NotifyFailedTransfers:      true,
+		NotifyQuickText:            true,
+		NotifyPairingRequests:      true,
+		NotifyGuestRequests:        true,
+		HistoryRetentionDays:       DefaultHistoryRetentionDays,
+		HistoryMaxRecords:          DefaultHistoryMaxRecords,
+		ConflictPolicy:             ConflictKeepBoth,
 		TransferConcurrencyMode:    ConcurrencyAuto,
 		TransferConcurrency:        DefaultStreams,
 		OrganizationRule:           OrgFlat,

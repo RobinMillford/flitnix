@@ -339,13 +339,30 @@ func (s *Store) ClaimDue(limit int) []ScheduledTransfer {
 	return claimed
 }
 
-// MarkOutcome records final completion or failure for a running scheduled job.
-func (s *Store) MarkOutcome(id, transferJobID, errMsg string) {
+// MarkDispatched records the peer transfer job ID for a running scheduled job.
+// The job stays running until the transfer itself reaches a terminal state.
+func (s *Store) MarkDispatched(id, transferJobID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	j, ok := s.jobs[id]
 	if !ok {
-		return
+		return ErrJobNotFound
+	}
+	if j.State != StateRunning {
+		return ErrInvalidState
+	}
+	j.TransferJobID = transferJobID
+	j.UpdatedAt = s.now().UTC()
+	return s.persistLocked()
+}
+
+// MarkOutcome records final completion or failure for a running scheduled job.
+func (s *Store) MarkOutcome(id, transferJobID, errMsg string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	j, ok := s.jobs[id]
+	if !ok {
+		return ErrJobNotFound
 	}
 	j.UpdatedAt = s.now().UTC()
 	if transferJobID != "" {
@@ -358,5 +375,5 @@ func (s *Store) MarkOutcome(id, transferJobID, errMsg string) {
 		j.State = StateCompleted
 		j.Error = ""
 	}
-	_ = s.persistLocked()
+	return s.persistLocked()
 }

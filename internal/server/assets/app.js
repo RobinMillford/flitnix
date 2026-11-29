@@ -2138,6 +2138,14 @@
         pauseErr.offset = typeof res.offset === "number" ? res.offset : job.uploaded;
         throw pauseErr;
       }
+      if (code === "queue_busy") {
+        var busyErr = new Error("Desktop is busy with other transfers — waiting to continue.");
+        busyErr.resumable = true;
+        busyErr.transient = true;
+        busyErr.offset = typeof res.offset === "number" ? res.offset : job.uploaded;
+        busyErr.retryAfterMs = 1000;
+        throw busyErr;
+      }
       if (code === "chunk_interrupted" || code === "stall" ||
           res.status === 408 || res.status === 429 ||
           res.status === 502 || res.status === 503 || res.status === 504) {
@@ -2442,6 +2450,9 @@
     revokeSharedThumbUrls();
     renderFolderBreadcrumbs();
     filesEl.textContent = "";
+    // Top-level search/filter apply to shared sources only. Hide them inside
+    // a browsed folder so visible controls always do something.
+    if (filesToolbarEl) filesToolbarEl.hidden = true;
     var entries = browseState.items || [];
     filesEmptyEl.hidden = entries.length > 0;
     if (!entries.length) {

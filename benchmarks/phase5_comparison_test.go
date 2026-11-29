@@ -366,6 +366,7 @@ func TestPhase5PerformanceComparison(t *testing.T) {
 		}
 		var grantRes struct {
 			DownloadURL string `json:"downloadUrl"`
+			ProgressID  string `json:"progressId"`
 		}
 		_ = json.NewDecoder(resp.Body).Decode(&grantRes)
 		cookies := resp.Cookies()
@@ -383,11 +384,34 @@ func TestPhase5PerformanceComparison(t *testing.T) {
 			t.Fatal(err)
 		}
 		buf := make([]byte, 256*1024)
-		nRead, err := io.CopyBuffer(io.Discard, getResp.Body, buf)
+		hasher := sha256.New()
+		nRead, err := io.CopyBuffer(hasher, getResp.Body, buf)
 		getResp.Body.Close()
 		if err != nil {
 			t.Fatal(err)
 		}
+		actualSHA := hex.EncodeToString(hasher.Sum(nil))
+		// Single-file downloads deliberately use Content-Length, so HTTP/1.1
+		// cannot deliver trailers. The server records the verified digest on
+		// the progress resource; verify against that authoritative value.
+		claimedSHA := ""
+		if grantRes.ProgressID != "" {
+			progReq, _ := http.NewRequest("GET", serverURL+"/api/download-progress/"+grantRes.ProgressID, nil)
+			progReq.Header.Set("Authorization", "Bearer "+token)
+			progResp, progErr := client.Do(progReq)
+			if progErr == nil {
+				var prog struct {
+					State  string `json:"state"`
+					SHA256 string `json:"sha256"`
+				}
+				_ = json.NewDecoder(progResp.Body).Decode(&prog)
+				progResp.Body.Close()
+				if prog.State == "completed" {
+					claimedSHA = prog.SHA256
+				}
+			}
+		}
+		integrityPass := nRead >= int64(count)*fileSize && claimedSHA != "" && strings.EqualFold(claimedSHA, actualSHA)
 
 		elapsed := time.Since(start)
 		cpuAfter := processCPUTime()
@@ -416,7 +440,7 @@ func TestPhase5PerformanceComparison(t *testing.T) {
 			VmHWMMB:       readProcVmHWMMB(),
 			DiskReadMB:    float64(ioReadAfter-ioReadBefore) / (1024 * 1024),
 			DiskWriteMB:   float64(ioWriteAfter-ioWriteBefore) / (1024 * 1024),
-			IntegrityPass: nRead >= int64(count)*fileSize,
+			IntegrityPass: integrityPass,
 		}
 	}
 

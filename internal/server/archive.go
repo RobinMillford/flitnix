@@ -1142,6 +1142,12 @@ func streamAuthorizedGrant(svcs *Services, grants *DownloadGrantStore, stall tim
 			contentType = "application/octet-stream"
 		}
 		h.Set("Content-Type", contentType)
+		// The digest is known up front on immutable files, so expose it as a
+		// regular header rather than a trailer (Content-Length is present).
+		if digestHdr := transfer.FormatContentDigest(grant.SHA256); digestHdr != "" {
+			h.Set("Content-Digest", digestHdr)
+		}
+		h.Set("X-Content-SHA256", grant.SHA256)
 
 		seeker := &progressSeeker{
 			r:           f,
@@ -1150,6 +1156,7 @@ func streamAuthorizedGrant(svcs *Services, grants *DownloadGrantStore, stall tim
 			activeCheck: activeCheck,
 			p:           progress,
 			total:       info.Size(),
+			bw:          svcs.Bandwidth,
 		}
 		http.ServeContent(w, r, grant.Filename, info.ModTime(), seeker)
 		seeker.flush()
@@ -1208,6 +1215,7 @@ type progressSeeker struct {
 	sess        *session.Session
 	activeCheck func() bool
 	p           *archiveProgress
+	bw          *transfer.BandwidthController
 	total       int64
 	read        int64
 	last        time.Time
@@ -1224,6 +1232,11 @@ func (s *progressSeeker) Read(p []byte) (n int, err error) {
 		return 0, errDownloadSession
 	}
 	n, err = s.r.Read(p)
+	if n > 0 && s.bw != nil {
+		if werr := s.bw.WaitDownload(s.ctx, n); werr != nil {
+			return 0, werr
+		}
+	}
 	if n > 0 {
 		s.read += int64(n)
 		now := time.Now()
@@ -1288,7 +1301,19 @@ func streamSingleFileWithSnapshot(ctx context.Context, method string, w http.Res
 		w.WriteHeader(http.StatusOK)
 		return true, nil
 	}
-	h.Set("Trailer", "Content-Digest, X-Content-SHA256")
+	// Small files can expose Content-Digest as a regular header with one extra
+	// cached read. Large files stay single-pass and record their verified
+	// digest on the progress resource after streaming.
+	if size > 0 && size <= 1<<20 {
+		pre := sha256.New()
+		if _, err := io.Copy(pre, io.NewSectionReader(f, 0, size)); err == nil {
+			if _, err := f.Seek(0, io.SeekStart); err == nil {
+				if digestHdr := transfer.FormatContentDigest(hex.EncodeToString(pre.Sum(nil))); digestHdr != "" {
+					h.Set("Content-Digest", digestHdr)
+				}
+			}
+		}
+	}
 	w.WriteHeader(http.StatusOK)
 
 	streamHasher := sha256.New()
@@ -1316,11 +1341,9 @@ func streamSingleFileWithSnapshot(ctx context.Context, method string, w http.Res
 	}
 
 	actualSHA256 := hex.EncodeToString(streamHasher.Sum(nil))
-	if digestHdr := transfer.FormatContentDigest(actualSHA256); digestHdr != "" {
-		w.Header().Set("Content-Digest", digestHdr)
-	}
-	w.Header().Set("X-Content-SHA256", actualSHA256)
-
+	// Content-Length is required on single-file downloads, so HTTP/1.1 cannot
+	// also deliver trailers. The verified digest is recorded on the progress
+	// resource instead; see /api/download-progress/{id}.
 	finishProgressWithDigest(progress, nil, actualSHA256)
 	return true, flushResponse(w)
 }

@@ -146,6 +146,32 @@ func (s *Store) OpenPartOrganized(orgSubdir, name string) (*PartFile, error) {
 	return nil, errors.New("transfer: could not allocate a unique temporary organized file after 64 attempts")
 }
 
+// SplitOrganizedRoot separates a durable folder root that may include one
+// organization subdirectory prefix (for example "Phone/ProjectBundle") into
+// its two validated components. Storage callers that receive an already
+// resolved root must use this instead of sanitizing the whole value as a
+// single name, which would reject the separator.
+func SplitOrganizedRoot(root string) (orgSubdir, folderRoot string, err error) {
+	clean := strings.Trim(filepath.ToSlash(root), "/")
+	if clean == "" {
+		return "", "", ErrInvalidRelativePath
+	}
+	parts := strings.SplitN(clean, "/", 2)
+	if len(parts) == 1 {
+		folderRoot, err = sanitizeRootName(parts[0])
+		return "", folderRoot, err
+	}
+	orgSubdir, err = SanitizeName(parts[0])
+	if err != nil {
+		return "", "", err
+	}
+	folderRoot, err = sanitizeRootName(parts[1])
+	if err != nil {
+		return "", "", err
+	}
+	return orgSubdir, folderRoot, nil
+}
+
 // AllocateFolderRootOrganized reserves a collision-safe folder root inside an
 // optional sanitized organization subdirectory (e.g. DeviceName/Photos).
 func (s *Store) AllocateFolderRootOrganized(orgSubdir, raw string) (string, error) {

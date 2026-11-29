@@ -37,6 +37,27 @@ func TestOrganizationSubdirAndSafeConfinement(t *testing.T) {
 	}
 }
 
+func TestDiscardOrganizedFolderRoot(t *testing.T) {
+	dir := t.TempDir()
+	st, err := NewStore(StoreConfig{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := st.AllocateFolderRootOrganized("Phone", "ProjectBundle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root != "Phone/ProjectBundle" {
+		t.Fatalf("allocated root = %q", root)
+	}
+	if err := st.DiscardFolderRoot(root); err != nil {
+		t.Fatalf("DiscardFolderRoot(%q): %v", root, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Phone", "ProjectBundle")); !os.IsNotExist(err) {
+		t.Fatalf("organized folder root still exists: %v", err)
+	}
+}
+
 func TestStoreOpenPartOrganizedDirectWriteAndSymlinkRefusal(t *testing.T) {
 	dir := t.TempDir()
 	st, err := NewStore(StoreConfig{Dir: dir})

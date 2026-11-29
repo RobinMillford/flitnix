@@ -120,7 +120,9 @@ func (s *guardedRangeSeeker) Read(p []byte) (int, error) {
 	n, err := s.f.Read(p)
 	if n > 0 {
 		if s.bw != nil {
-			_ = s.bw.WaitDownload(s.ctx, n)
+			if werr := s.bw.WaitDownload(s.ctx, n); werr != nil {
+				return 0, werr
+			}
 		}
 		s.read += int64(n)
 		s.curOffset += int64(n)
