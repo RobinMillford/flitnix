@@ -135,6 +135,71 @@
   var textPollTimer = null;
 
   var appState = { ended: false };
+  var sessionHints = {
+    theme: "system",
+    locale: "system",
+    conflictPolicy: "keep_both",
+    concurrency: 0,
+    concurrencyMode: "auto"
+  };
+
+  function fetchSessionInfo() {
+    if (!token || appState.ended) return Promise.resolve(sessionHints);
+    return api("/api/session-info").then(function (info) {
+      if (info && typeof info === "object") {
+        sessionHints = info;
+      }
+      return sessionHints;
+    }).catch(function () {
+      return sessionHints;
+    });
+  }
+
+  function computeFileSHA256Hex(file) {
+    if (!file) return Promise.resolve("");
+    var chunkSize = 2 * 1024 * 1024;
+    if (file.size <= 16 * 1024 * 1024 && typeof crypto !== "undefined" && crypto.subtle && typeof crypto.subtle.digest === "function" && typeof file.arrayBuffer === "function") {
+      return file.arrayBuffer().then(function (buf) {
+        return crypto.subtle.digest("SHA-256", buf);
+      }).then(function (hashBuf) {
+        var arr = new Uint8Array(hashBuf);
+        var hex = "";
+        for (var i = 0; i < arr.length; i++) {
+          hex += (arr[i] < 16 ? "0" : "") + arr[i].toString(16);
+        }
+        return hex;
+      }).catch(function () { return ""; });
+    }
+    if (typeof sha256 === "undefined" || typeof sha256.create !== "function" || typeof file.slice !== "function") {
+      return Promise.resolve("");
+    }
+    var hasher = sha256.create();
+    var offset = 0;
+    function nextSlice() {
+      if (offset >= file.size) {
+        return Promise.resolve(hasher.hex());
+      }
+      var end = Math.min(file.size, offset + chunkSize);
+      var blob = file.slice(offset, end);
+      offset = end;
+      if (typeof blob.arrayBuffer === "function") {
+        return blob.arrayBuffer().then(function (buf) {
+          hasher.update(new Uint8Array(buf));
+          return nextSlice();
+        });
+      }
+      return new Promise(function (resolve) {
+        var reader = new FileReader();
+        reader.onload = function () {
+          hasher.update(new Uint8Array(reader.result));
+          resolve(nextSlice());
+        };
+        reader.onerror = function () { resolve(""); };
+        reader.readAsArrayBuffer(blob);
+      });
+    }
+    return nextSlice().catch(function () { return ""; });
+  }
   var queue = [];      // upload jobs, FIFO
   var pumpBusy = false; // one upload in flight at a time
   var activeBatch = null;
@@ -1022,7 +1087,11 @@
       case "paused": return "Paused";
       case "verifying": return "Verifying…";
       case "canceling": return "Canceling…";
-      case "done": return "Completed";
+      case "skipped": return "Skipped (Already on desktop)";
+      case "done":
+        if (job.resolution === "replaced") return "Completed (Replaced)";
+        if (job.resolution === "renamed") return "Completed (Renamed)";
+        return "Completed";
       case "canceled": return "Canceled";
       case "discarded": return "Discarded";
       case "failed": return "Failed";
@@ -1067,7 +1136,7 @@
     if (job.err) r.err.textContent = job.err;
     // Terminal jobs release their File object cleanly. Interrupted / paused /
     // retryable jobs keep the File reference so Resume can slice from Upload-Offset.
-    if (job.file && (job.phase === "done" || job.phase === "canceled" || job.phase === "discarded" ||
+    if (job.file && (job.phase === "done" || job.phase === "skipped" || job.phase === "canceled" || job.phase === "discarded" ||
                      (job.phase === "failed" && !job.retryable))) {
       job.file = null;
       revokeJobThumb(job);
@@ -1079,7 +1148,7 @@
       label = "Cancel"; action = function () { requestCancel(job); };
     } else if (job.phase === "canceling") {
       label = "Canceling…"; action = function () { /* in flight */ };
-    } else if (job.phase === "done" || job.phase === "discarded") {
+    } else if (job.phase === "done" || job.phase === "skipped" || job.phase === "discarded") {
       label = "Dismiss"; action = function () { removeJob(job); };
     } else if (job.phase === "interrupted" || job.phase === "paused" || job.resumable) {
       label = "Resume";
@@ -1388,21 +1457,33 @@
     if (!jobs.length) return;
     pumpBusy = true;
     jobs.forEach(function (job) { job.phase = "declaring"; paint(job); });
-    api("/api/batches", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        direction: "phone_to_desktop",
-        kind: jobs[0].rootName ? "folder" : "files",
-        rootName: jobs[0].rootName || undefined,
-        items: jobs.map(function (job) {
-          return {
-            relativePath: jobs[0].rootName ? job.relativePath : job.name,
-            size: job.size,
-            lastModifiedMs: job.lastModifiedMs || undefined
-          };
+    fetchSessionInfo().then(function (hints) {
+      var needHash = hints && (hints.conflictPolicy === "skip_identical" || hints.conflictPolicy === "ask");
+      if (!needHash) return Promise.resolve();
+      return Promise.all(jobs.map(function (job) {
+        if (job.sha256 || !job.file || job.removed || job.cancelRequested) return Promise.resolve();
+        return computeFileSHA256Hex(job.file).then(function (h) {
+          if (h) job.sha256 = h;
+        });
+      }));
+    }).then(function () {
+      return api("/api/batches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          direction: "phone_to_desktop",
+          kind: jobs[0].rootName ? "folder" : "files",
+          rootName: jobs[0].rootName || undefined,
+          items: jobs.map(function (job) {
+            return {
+              relativePath: jobs[0].rootName ? job.relativePath : job.name,
+              size: job.size,
+              lastModifiedMs: job.lastModifiedMs || undefined,
+              sha256: job.sha256 || undefined
+            };
+          })
         })
-      })
+      });
     }).then(function (batch) {
       if (appState.ended) { pumpBusy = false; return; }
       if (!batch || !batch.id || !Array.isArray(batch.items) ||
@@ -1417,7 +1498,12 @@
         if (job.removed) return;
         job.batchID = batch.id;
         job.itemID = item.id;
-        if (job.cancelRequested) {
+        if (item.resolution) job.resolution = item.resolution;
+        if (item.state === "skipped") {
+          job.phase = "skipped";
+          job.resolution = "skipped";
+          paint(job);
+        } else if (job.cancelRequested) {
           // Withdrawn while the declaration was in flight: now that the item
           // has an ID, withdraw it on the desktop instead of uploading it.
           job.phase = "canceling";
@@ -1432,11 +1518,14 @@
       cancels.forEach(function (job) { cancelDeclaredItem(job, 1); });
       var thumbBudget = 8;
       jobs.forEach(function (job) {
-        if (!job.removed && !job.cancelRequested && thumbBudget > 0 && classifyMediaName(job.name).category === "image") {
+        if (!job.removed && !job.cancelRequested && job.phase !== "skipped" && thumbBudget > 0 && classifyMediaName(job.name).category === "image") {
           thumbBudget--;
           generateAndUploadThumb(job);
         }
       });
+      if (batch.state === "completed") {
+        activeBatch = null; syncWakeLock(); pump(); return;
+      }
       watchBatch();
     }).catch(function (err) {
       jobs.forEach(function (job) {
@@ -1497,7 +1586,12 @@
       var decided = true;
       switch (item.state) {
         case "completed":
-          phase = "done"; err = null; retryable = false; job.resumable = false; break;
+          phase = "done"; err = null; retryable = false; job.resumable = false;
+          if (item.resolution) job.resolution = item.resolution;
+          break;
+        case "skipped":
+          phase = "skipped"; err = null; retryable = false; job.resumable = false; job.resolution = "skipped";
+          break;
         case "canceled":
           phase = "canceled"; err = "Upload canceled."; retryable = false; job.resumable = false; break;
         case "discarded":
@@ -1809,7 +1903,14 @@
       job.xhr = null;
       if (job.removed || appState.ended) throw { aborted: true };
       if (res.status === 401) { endUnauthorized(errorCode(res)); throw { aborted: true }; }
-      if (res.status >= 200 && res.status < 300) { diagnoseUpload("completed", job); return; }
+      if (res.status >= 200 && res.status < 300) {
+        try {
+          var okBody = JSON.parse(res.responseText);
+          if (okBody && okBody.resolution) job.resolution = okBody.resolution;
+        } catch (ignore) {}
+        diagnoseUpload("completed", job);
+        return;
+      }
       var code = errorCode(res);
       if (res.status === 507) {
         var lowErr = new Error("Desktop storage is low. Free up disk space before resuming.");

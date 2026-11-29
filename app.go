@@ -211,6 +211,7 @@ type UploadView struct {
 	Category         string    `json:"category,omitempty"`
 	ThumbSupported   bool      `json:"thumbSupported,omitempty"`
 	PreviewSupported bool      `json:"previewSupported,omitempty"`
+	Resolution       string    `json:"resolution,omitempty"`
 }
 
 type DownloadView struct {
@@ -273,6 +274,8 @@ type BatchItemView struct {
 	Category         string `json:"category,omitempty"`
 	ThumbSupported   bool   `json:"thumbSupported,omitempty"`
 	PreviewSupported bool   `json:"previewSupported,omitempty"`
+	DuplicateMatch   bool   `json:"duplicateMatch,omitempty"`
+	Resolution       string `json:"resolution,omitempty"`
 }
 
 type BatchView struct {
@@ -296,6 +299,9 @@ type BatchView struct {
 	DeviceName         string          `json:"deviceName,omitempty"`
 	TrustedDevice      bool            `json:"trustedDevice,omitempty"`
 	ApprovalReason     string          `json:"approvalReason,omitempty"`
+	ConflictPolicy     string          `json:"conflictPolicy,omitempty"`
+	DuplicateCount     int             `json:"duplicateCount,omitempty"`
+	SkippedCount       int             `json:"skippedCount,omitempty"`
 }
 
 // SettingsView is the UI projection of persistent user settings.
@@ -331,6 +337,7 @@ type SettingsView struct {
 	RequireEncryptedTransport bool   `json:"requireEncryptedTransport"`
 	LocalHTTPSEnabled         bool   `json:"localHttpsEnabled"`
 	AutoClipboardSync         bool   `json:"autoClipboardSync"`
+	ConflictPolicy            string `json:"conflictPolicy"`
 }
 
 // LocalHTTPSStatus describes the opt-in Local CA HTTPS state for browser & PWA sharing.
@@ -551,6 +558,7 @@ func NewApp() (*App, error) {
 	})
 	if settingsStore != nil {
 		a.clipboardMgr.SetEnabled(settingsStore.Get().AutoClipboardSync)
+		a.transfers.SetConflictPolicy(transfer.NormalizeConflictPolicy(settingsStore.Get().ConflictPolicy))
 	}
 	a.downloads.SetEventHook(func(d transfer.Download, isProgress bool) {
 		if a.events == nil {
@@ -1636,6 +1644,7 @@ func (a *App) startServerLocked(listen string) error {
 			Thumbs:         a.thumbCache,
 			OnPhoneContact: a.recordPhoneContact,
 			Diagnose:       a.logTransferDiagnostics,
+			SessionHints:   a.sessionHints,
 		},
 	})
 	serveCtx, cancel := context.WithCancel(context.Background())
@@ -2515,6 +2524,93 @@ func (a *App) discardEmptyRoots(key string) {
 	}
 }
 
+// ApproveBatchWithPolicy approves a pending batch using an explicit conflict
+// policy override ("keep_both", "skip_identical", or "overwrite").
+func (a *App) ApproveBatchWithPolicy(id, policy string) (BatchView, error) {
+	normPolicy := transfer.NormalizeConflictPolicy(policy)
+	if normPolicy == transfer.ConflictAsk {
+		normPolicy = transfer.ConflictKeepBoth
+	}
+	a.batchMu.Lock()
+	defer a.batchMu.Unlock()
+	key, err := a.findBatchSession(id)
+	if err != nil {
+		return BatchView{}, err
+	}
+	v, err := a.coordinator.GetBatch(key, id)
+	if err != nil {
+		return BatchView{}, err
+	}
+	switch {
+	case v.ApprovalState == transfer.ApprovalApproved &&
+		v.State != transfer.BatchStateCanceled && v.State != transfer.BatchStateRejected:
+		return batchView(v), nil
+	case v.ApprovalState != transfer.ApprovalPending || v.State != transfer.BatchStatePending:
+		return BatchView{}, fmt.Errorf("%w: the batch is %s and can no longer be approved",
+			transfer.ErrInvalidTransition, v.State)
+	}
+	if updated, perr := a.coordinator.SetBatchConflictPolicy(key, id, normPolicy); perr == nil {
+		v = updated
+	}
+
+	var skipCoordIDs []string
+	var skipContentIDs []string
+	for _, item := range v.Items {
+		if item.State != transfer.ItemStatePending {
+			continue
+		}
+		cid, cerr := a.coordinator.ItemContentID(key, id, item.ID)
+		if cerr != nil {
+			continue
+		}
+		_ = a.transfers.SetUploadConflictPolicy(cid, normPolicy)
+		if normPolicy == transfer.ConflictSkipIdentical && item.DuplicateMatch {
+			skipCoordIDs = append(skipCoordIDs, item.ID)
+			skipContentIDs = append(skipContentIDs, cid)
+		}
+	}
+	if len(skipCoordIDs) > 0 {
+		_ = a.transfers.SkipBatchItems(skipContentIDs, nil)
+		if skipped, serr := a.coordinator.SkipDuplicateItems(key, id, skipCoordIDs); serr == nil {
+			v = skipped
+		}
+		if v.State == transfer.BatchStateCompleted {
+			bv := batchView(v)
+			if a.events != nil {
+				a.events.PublishPersonal(key, events.TypeBatchUpdated, bv)
+			}
+			return bv, nil
+		}
+	}
+
+	ids, err := a.batchApprovableContentIDs(key, v)
+	if err != nil {
+		return BatchView{}, err
+	}
+	if len(ids) == 0 {
+		return BatchView{}, fmt.Errorf("%w: the batch has no items left to approve",
+			transfer.ErrInvalidTransition)
+	}
+	if err := a.transfers.DecideBatchItems(ids, true); err != nil {
+		if errors.Is(err, transfer.ErrInsufficientStorage) {
+			return BatchView{}, err
+		}
+		a.cancelContent(ids)
+		_, _ = a.coordinator.CancelBatch(key, id)
+		return BatchView{}, err
+	}
+	if _, err := a.coordinator.ApproveBatch(key, id); err != nil {
+		a.cancelContent(ids)
+		return BatchView{}, err
+	}
+	v, err = a.coordinator.GetBatch(key, id)
+	bv := batchView(v)
+	if err == nil && a.events != nil {
+		a.events.PublishPersonal(key, events.TypeBatchUpdated, bv)
+	}
+	return bv, err
+}
+
 // ApproveBatch approves a pending batch exactly once. The batch is the only
 // approval authority for its items: their upload records are decided together,
 // atomically, and only then does the coordinator release the batch to the
@@ -2960,6 +3056,7 @@ func (a *App) GetSettings() SettingsView {
 			NotifyGuestRequests:      true,
 			HistoryRetentionDays:     settings.DefaultHistoryRetentionDays,
 			HistoryMaxRecords:        settings.DefaultHistoryMaxRecords,
+			ConflictPolicy:           settings.ConflictKeepBoth,
 			TraySupported:            traySup,
 			AutostartSupported:       autoSup,
 			NotificationsSupported:   notifySup,
@@ -3009,6 +3106,25 @@ func (a *App) GetSettings() SettingsView {
 		RequireEncryptedTransport: s.RequireEncryptedTransport,
 		LocalHTTPSEnabled:         s.LocalHTTPSEnabled,
 		AutoClipboardSync:         s.AutoClipboardSync,
+		ConflictPolicy:            s.ConflictPolicy,
+	}
+}
+
+func (a *App) sessionHints() server.SessionHints {
+	if a.settingsStore == nil {
+		return server.SessionHints{
+			Theme:           settings.ThemeSystem,
+			Locale:          "system",
+			ConflictPolicy:  settings.ConflictKeepBoth,
+			ConcurrencyMode: "auto",
+		}
+	}
+	s := a.settingsStore.Get()
+	return server.SessionHints{
+		Theme:           s.Theme,
+		Locale:          s.Locale,
+		ConflictPolicy:  s.ConflictPolicy,
+		ConcurrencyMode: "auto",
 	}
 }
 
@@ -3100,10 +3216,14 @@ func (a *App) SaveSettings(view SettingsView) error {
 		RequireEncryptedTransport: view.RequireEncryptedTransport,
 		LocalHTTPSEnabled:         view.LocalHTTPSEnabled,
 		AutoClipboardSync:         view.AutoClipboardSync,
+		ConflictPolicy:            view.ConflictPolicy,
 	}
 	prevLocalHTTPS := current.LocalHTTPSEnabled
 	if err := a.settingsStore.Save(s); err != nil {
 		return err
+	}
+	if a.transfers != nil {
+		a.transfers.SetConflictPolicy(transfer.NormalizeConflictPolicy(a.settingsStore.Get().ConflictPolicy))
 	}
 	if a.clipboardMgr != nil {
 		a.clipboardMgr.SetEnabled(view.AutoClipboardSync)
@@ -3151,6 +3271,9 @@ func (a *App) ResetSettings() (SettingsView, error) {
 	}
 	if prevLaunch && a.autostart != nil {
 		_ = a.autostart.SetEnabled(false)
+	}
+	if a.transfers != nil {
+		a.transfers.SetConflictPolicy(transfer.ConflictKeepBoth)
 	}
 	if a.notify != nil {
 		a.notify.SetPolicy(a.notifyPolicyFromSettings())
@@ -3300,6 +3423,7 @@ func uploadView(u transfer.Upload) UploadView {
 		Category:         info.Category,
 		ThumbSupported:   info.ThumbSupported,
 		PreviewSupported: info.SafePreview,
+		Resolution:       u.Resolution,
 	}
 }
 
@@ -3358,6 +3482,7 @@ func batchView(b transfer.BatchView) BatchView {
 			Transferred: item.Transferred, State: string(item.State),
 			Resumable: item.Resumable, SHA256: item.SHA256, Error: item.Error,
 			Category: info.Category, ThumbSupported: info.ThumbSupported, PreviewSupported: info.SafePreview,
+			DuplicateMatch: item.DuplicateMatch, Resolution: item.Resolution,
 		})
 	}
 	return BatchView{
@@ -3367,6 +3492,7 @@ func batchView(b transfer.BatchView) BatchView {
 		State: string(b.State), ApprovalState: string(b.ApprovalState),
 		CreatedAt: b.CreatedAt, StartedAt: b.StartedAt, CompletedAt: b.CompletedAt,
 		Error: b.Error, StorageFits: true,
+		ConflictPolicy: string(b.ConflictPolicy), DuplicateCount: b.DuplicateCount, SkippedCount: b.SkippedCount,
 	}
 }
 

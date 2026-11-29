@@ -191,6 +191,20 @@ type Services struct {
 	// Now, when non-nil, provides current time for time-sensitive logic
 	// such as progress throttling. Defaults to time.Now.
 	Now func() time.Time
+
+	// SessionHints, when non-nil, supplies non-secret host preferences
+	// (theme, locale, conflictPolicy, concurrency, bandwidthLimitBps) to /api/session-info.
+	SessionHints func() SessionHints
+}
+
+// SessionHints exposes non-secret host UX/transfer preferences to authenticated mobile clients.
+type SessionHints struct {
+	Theme             string `json:"theme"`
+	Locale            string `json:"locale"`
+	ConflictPolicy    string `json:"conflictPolicy"`
+	Concurrency       int    `json:"concurrency"`
+	ConcurrencyMode   string `json:"concurrencyMode"`
+	BandwidthLimitBps int64  `json:"bandwidthLimitBps"`
 }
 
 func (s *Services) now() time.Time {

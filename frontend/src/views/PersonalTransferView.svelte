@@ -47,6 +47,7 @@
   export let clearAllShared: () => void = () => {}
   export let decide: (u: main.UploadView, approve: boolean) => void = () => {}
   export let decideBatch: (b: main.BatchView, approve: boolean) => void = () => {}
+  export let decideBatchWithPolicy: (b: main.BatchView, policy: string) => void = () => {}
   export let cancelUpload: (id: string) => void = () => {}
   export let cancelBatch: (b: main.BatchView) => void = () => {}
   export let pauseBatch: (b: main.BatchView) => void = () => {}
@@ -194,6 +195,9 @@
     const item = currentItem(b)
     if (b.state === 'paused') return 'Paused — partial bytes saved'
     if (b.state === 'interrupted') return item ? `Interrupted on ${item.displayName} — ready to resume` : 'Interrupted — ready to resume'
+    if (b.state === 'completed' && b.skippedCount && b.skippedCount > 0) {
+      return `Completed (${b.skippedCount} duplicate${b.skippedCount === 1 ? '' : 's'} skipped)`
+    }
     if (item && item.resumable && item.state === 'transferring') return `Resuming ${item.displayName}`
     if (item && item.state === 'transferring') return `Uploading ${item.displayName}`
     return 'Queued'
@@ -1031,6 +1035,11 @@
                     · Fits on disk
                   {/if}
                 </span>
+                {#if b.duplicateCount && b.duplicateCount > 0}
+                  <span class="approval-reason-hint">
+                    {b.duplicateCount} {b.duplicateCount === 1 ? 'file already exists' : 'files already exist'} identically on disk
+                  </span>
+                {/if}
                 {#if b.approvalReason}
                   <span class="approval-reason-hint">{b.approvalReason}</span>
                 {/if}
@@ -1039,14 +1048,41 @@
                 {/if}
               </div>
               <div class="request-actions">
-                <button
-                  type="button"
-                  class="button success small"
-                  on:click={() => decideBatch(b, true)}
-                  disabled={isBusy(`approve-batch:${b.id}`) || b.storageFits === false}
-                >
-                  Approve
-                </button>
+                {#if (b.duplicateCount && b.duplicateCount > 0) || b.conflictPolicy === 'ask'}
+                  <button
+                    type="button"
+                    class="button success small"
+                    on:click={() => decideBatchWithPolicy(b, 'skip_identical')}
+                    disabled={isBusy(`approve-batch:${b.id}`) || b.storageFits === false}
+                  >
+                    Skip Duplicates
+                  </button>
+                  <button
+                    type="button"
+                    class="button secondary small"
+                    on:click={() => decideBatchWithPolicy(b, 'keep_both')}
+                    disabled={isBusy(`approve-batch:${b.id}`) || b.storageFits === false}
+                  >
+                    Keep Both
+                  </button>
+                  <button
+                    type="button"
+                    class="button ghost small"
+                    on:click={() => decideBatchWithPolicy(b, 'overwrite')}
+                    disabled={isBusy(`approve-batch:${b.id}`) || b.storageFits === false}
+                  >
+                    Overwrite
+                  </button>
+                {:else}
+                  <button
+                    type="button"
+                    class="button success small"
+                    on:click={() => decideBatch(b, true)}
+                    disabled={isBusy(`approve-batch:${b.id}`) || b.storageFits === false}
+                  >
+                    Approve
+                  </button>
+                {/if}
                 <button
                   type="button"
                   class="button danger small"

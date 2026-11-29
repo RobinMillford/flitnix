@@ -364,6 +364,7 @@ func newAPIMux(services *Services, stall time.Duration, grants *DownloadGrantSto
 	// The event stream exposes transfer metadata, so it is subject to the same
 	// PIN gate as the file and grant endpoints. Status/verify stay outside it.
 	mux.Handle("GET /api/events", gate(handlePersonalEvents(services, shutdownCh)))
+	mux.Handle("GET /api/session-info", gate(handleSessionInfo(services)))
 	mux.HandleFunc("GET /api/pin/status", handleSessionPINStatus(services))
 	mux.HandleFunc("POST /api/pin/verify", handleSessionPINVerify(services, pinLimiter))
 	mux.Handle("POST /api/uploads", gate(handleUploadDeclare(services, stall)))
@@ -373,6 +374,7 @@ func newAPIMux(services *Services, stall time.Duration, grants *DownloadGrantSto
 	mux.Handle("PUT /api/uploads/{id}/content", gate(handleUploadContent(services, stall)))
 	mux.Handle("PUT /api/uploads/{id}/thumb", gate(handleUploadThumbUpload(services)))
 	mux.Handle("GET /api/uploads/{id}/thumb", gate(handleUploadThumbGet(services)))
+	mux.Handle("POST /api/batches/preflight", gate(handleBatchPreflight(services)))
 	mux.Handle("POST /api/batches", gate(handleBatchCreate(services)))
 	mux.Handle("GET /api/batches/{id}", gate(handleBatchStatus(services)))
 	mux.Handle("DELETE /api/batches/{id}/items/{itemID}", gate(handleBatchItemCancel(services)))
@@ -454,6 +456,94 @@ func handleSessionPINStatus(svcs *Services) http.HandlerFunc {
 			resp["hardExpiresAt"] = hard
 		}
 		writeJSON(w, http.StatusOK, resp)
+	}
+}
+
+func handleSessionInfo(svcs *Services) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		hints := SessionHints{
+			Theme:           "system",
+			Locale:          "system",
+			ConflictPolicy:  string(transfer.ConflictKeepBoth),
+			Concurrency:     0,
+			ConcurrencyMode: "auto",
+		}
+		if svcs != nil && svcs.SessionHints != nil {
+			hints = svcs.SessionHints()
+		} else if svcs != nil && svcs.Transfers != nil {
+			hints.ConflictPolicy = string(svcs.Transfers.ConflictPolicy())
+		}
+		writeJSON(w, http.StatusOK, hints)
+	}
+}
+
+func handleBatchPreflight(svcs *Services) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		sess := sessionFrom(r)
+		if sess == nil || svcs.Transfers == nil {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		policy := svcs.Transfers.ConflictPolicy()
+		if policy == transfer.ConflictKeepBoth || policy == transfer.ConflictOverwrite {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"policy":     string(policy),
+				"duplicates": []any{},
+			})
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBatchMetadataBytes))
+		if err != nil || len(body) > maxBatchMetadataBytes {
+			writeError(w, http.StatusRequestEntityTooLarge, "preflight payload too large")
+			return
+		}
+		var req struct {
+			Kind     transfer.BatchKind `json:"kind"`
+			RootName string             `json:"rootName"`
+			Items    []struct {
+				DisplayName  string `json:"displayName"`
+				RelativePath string `json:"relativePath"`
+				Size         int64  `json:"size"`
+				SHA256       string `json:"sha256"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(body, &req); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid preflight JSON")
+			return
+		}
+		type dupEntry struct {
+			Index       int    `json:"index"`
+			DisplayName string `json:"displayName"`
+			Exists      bool   `json:"exists"`
+			Identical   bool   `json:"identical"`
+		}
+		var dups []dupEntry
+		store := svcs.Transfers.Store()
+		for i, it := range req.Items {
+			root := ""
+			rel := ""
+			name := it.DisplayName
+			if req.Kind == transfer.BatchKindFolder {
+				root = req.RootName
+				rel = it.RelativePath
+			}
+			res, derr := store.CheckDuplicate(root, rel, name, it.SHA256, it.Size)
+			if derr == nil && res.Exists && !res.UnsafeTarget {
+				dups = append(dups, dupEntry{
+					Index:       i,
+					DisplayName: name,
+					Exists:      res.Exists,
+					Identical:   res.Identical,
+				})
+			}
+		}
+		if dups == nil {
+			dups = []dupEntry{}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"policy":     string(policy),
+			"duplicates": dups,
+		})
 	}
 }
 
@@ -1134,6 +1224,9 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 			return
 		}
 		manifest = validated.BatchManifest
+		activePolicy := svcs.Transfers.ConflictPolicy()
+		// Host policy is authoritative; clients cannot silently escalate to overwrite.
+		manifest.ConflictPolicy = string(activePolicy)
 
 		authDeviceID := r.Header.Get("X-Flitnix-Device-ID")
 		authNonce := r.Header.Get("X-Flitnix-Nonce")
@@ -1334,7 +1427,62 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 			svcs.Transfers.Quota().Replace(quotaTempID, sess.Key(), svcs.Transfers.Store().Dir(), quotaItems)
 			quotaTempID = ""
 		}
-		if autoApproveBatch {
+
+		// Preflight duplicate detection (G18): only executed when skip_identical or ask is enabled,
+		// so default keep_both transfers incur zero extra disk stat or hashing overhead.
+		if activePolicy == transfer.ConflictSkipIdentical || activePolicy == transfer.ConflictAsk {
+			store := svcs.Transfers.Store()
+			dupCoordIDs := make(map[string]bool)
+			var skipCoordIDs []string
+			var skipContentIDs []string
+			skipPaths := make(map[string]string)
+			for i, item := range view.Items {
+				if item.SHA256 == "" {
+					continue
+				}
+				var root, rel string
+				if manifest.Kind == transfer.BatchKindFolder {
+					root, rel = manifest.RootName, item.RelativePath
+				}
+				dres, derr := store.CheckDuplicate(root, rel, item.DisplayName, item.SHA256, item.DeclaredSize)
+				if derr == nil && dres.Identical && !dres.UnsafeTarget {
+					dupCoordIDs[item.ID] = true
+					if activePolicy == transfer.ConflictSkipIdentical {
+						skipCoordIDs = append(skipCoordIDs, item.ID)
+						if i < len(declared) {
+							cid := declared[i]
+							skipContentIDs = append(skipContentIDs, cid)
+							skipPaths[cid] = dres.ExistingPath
+						}
+					}
+				}
+			}
+			if len(dupCoordIDs) > 0 {
+				if marked, mErr := svcs.Coordinator.MarkDuplicateItems(sess.Key(), view.ID, dupCoordIDs); mErr == nil {
+					view = marked
+				}
+			}
+			if activePolicy == transfer.ConflictSkipIdentical && len(skipCoordIDs) > 0 {
+				_ = svcs.Transfers.SkipBatchItems(skipContentIDs, skipPaths)
+				if skippedView, sErr := svcs.Coordinator.SkipDuplicateItems(sess.Key(), view.ID, skipCoordIDs); sErr == nil {
+					view = skippedView
+				}
+				// Filter remaining non-skipped items for auto-approval
+				skipSet := make(map[string]bool, len(skipContentIDs))
+				for _, cid := range skipContentIDs {
+					skipSet[cid] = true
+				}
+				remDeclared := declared[:0]
+				for _, cid := range declared {
+					if !skipSet[cid] {
+						remDeclared = append(remDeclared, cid)
+					}
+				}
+				declared = remDeclared
+			}
+		}
+
+		if autoApproveBatch && len(declared) > 0 {
 			if decErr := svcs.Transfers.DecideBatchItems(declared, true); decErr != nil {
 				abort(decErr)
 				return
@@ -1566,15 +1714,8 @@ func handleBatchContent(svcs *Services, stall time.Duration) http.HandlerFunc {
 		}
 		diagnose(svcs, "batch item done session=%s item=%s bytes=%d elapsed=%s",
 			shortKey(sess.Key()), shortID(itemID), res.Written, time.Since(start))
-		var (
-			view        transfer.BatchView
-			completeErr error
-		)
-		if r.Header.Get("X-Flitnix-Compact-Ack") == "1" {
-			view, completeErr = svcs.Coordinator.CompleteItemCompact(sess.Key(), lease, res.SHA256)
-		} else {
-			view, completeErr = svcs.Coordinator.CompleteItem(sess.Key(), lease, res.SHA256)
-		}
+		compact := r.Header.Get("X-Flitnix-Compact-Ack") == "1"
+		view, completeErr := svcs.Coordinator.CompleteItemWithResolution(sess.Key(), lease, res.SHA256, res.Resolution, compact)
 		if completeErr != nil {
 			writeBatchError(w, completeErr)
 			return
@@ -1585,10 +1726,11 @@ func handleBatchContent(svcs *Services, stall time.Duration) http.HandlerFunc {
 			svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, view)
 		}
 		writeJSON(w, http.StatusOK, struct {
-			Written int64              `json:"written"`
-			SHA256  string             `json:"sha256"`
-			Batch   transfer.BatchView `json:"batch"`
-		}{res.Written, res.SHA256, view})
+			Written    int64              `json:"written"`
+			SHA256     string             `json:"sha256"`
+			Resolution string             `json:"resolution,omitempty"`
+			Batch      transfer.BatchView `json:"batch"`
+		}{res.Written, res.SHA256, res.Resolution, view})
 	}
 }
 

@@ -27,6 +27,8 @@ export function ApplyUpdate():Promise<void>;
 
 export function ApproveBatch(arg1:string):Promise<main.BatchView>;
 
+export function ApproveBatchWithPolicy(arg1:string,arg2:string):Promise<main.BatchView>;
+
 export function ApproveGuest(arg1:string):Promise<void>;
 
 export function ApproveGuestUpload(arg1:string):Promise<void>;

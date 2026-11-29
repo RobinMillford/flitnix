@@ -572,6 +572,25 @@
           </select>
         </div>
       </div>
+
+      <div class="card-section-head" style="margin-top: 22px;">
+        <h4>File Conflict Policy (Personal Transfers)</h4>
+        <p>Choose how Flitnix handles incoming files whose names already exist in the receive directory.</p>
+      </div>
+      <div class="setting-row">
+        <label for="conflict-policy-select" class="info-label" style="display: block; margin-bottom: 6px;">When a filename already exists</label>
+        <select id="conflict-policy-select" class="text-input" bind:value={settingsState.conflictPolicy}>
+          <option value="keep_both">Keep Both — rename incoming duplicates safely (Default)</option>
+          <option value="skip_identical">Skip Identical — preflight size + SHA-256 check skips identical files</option>
+          <option value="ask">Ask — highlight duplicates in Approval Inbox before accepting</option>
+          <option value="overwrite">Overwrite Existing — replace matching regular files (Opt-in)</option>
+        </select>
+        {#if settingsState.conflictPolicy === 'overwrite'}
+          <span class="setting-hint" style="display: block; margin-top: 6px; color: var(--warning-text);">
+            Overwrite replaces existing regular files atomically inside the receive folder. Symlinks and directories are always refused.
+          </span>
+        {/if}
+      </div>
       <div class="setting-row" style="margin-top: 8px;">
         <span class="setting-hint">
           Currently tracking {historyTotalRecords} record(s) ({formatBytes(historyStoreSizeBytes)}).

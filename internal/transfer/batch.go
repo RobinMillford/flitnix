@@ -61,6 +61,7 @@ const (
 	ItemStateInterrupted  ItemState = "interrupted"
 	ItemStatePaused       ItemState = "paused"
 	ItemStateCompleted    ItemState = "completed"
+	ItemStateSkipped      ItemState = "skipped"
 	ItemStateFailed       ItemState = "failed"
 	ItemStateCanceled     ItemState = "canceled"
 	ItemStateRejected     ItemState = "rejected"
@@ -85,6 +86,7 @@ type TransferBatch struct {
 	StartedAt          time.Time
 	CompletedAt        time.Time
 	Error              string
+	ConflictPolicy     ConflictPolicy
 }
 
 // TransferItem is the internal ordered item record.
@@ -102,16 +104,19 @@ type TransferItem struct {
 	Error          string
 	SourcePath     string
 	ContentID      string
+	DuplicateMatch bool
+	Resolution     string
 }
 
 // BatchManifest is the pure control-plane input validated before a batch is
 // accepted. IDs and sequences are optional for client manifests and can be
 // checked once the server assigns them.
 type BatchManifest struct {
-	Direction BatchDirection `json:"direction"`
-	Kind      BatchKind      `json:"kind"`
-	RootName  string         `json:"rootName,omitempty"`
-	Items     []ManifestItem `json:"items"`
+	Direction      BatchDirection `json:"direction"`
+	Kind           BatchKind      `json:"kind"`
+	RootName       string         `json:"rootName,omitempty"`
+	ConflictPolicy string         `json:"conflictPolicy,omitempty"`
+	Items          []ManifestItem `json:"items"`
 }
 
 type ManifestItem struct {
@@ -289,6 +294,9 @@ type BatchView struct {
 	StartedAt          time.Time      `json:"startedAt,omitempty"`
 	CompletedAt        time.Time      `json:"completedAt,omitempty"`
 	Error              string         `json:"error,omitempty"`
+	ConflictPolicy     ConflictPolicy `json:"conflictPolicy,omitempty"`
+	DuplicateCount     int            `json:"duplicateCount,omitempty"`
+	SkippedCount       int            `json:"skippedCount,omitempty"`
 }
 
 type ItemView struct {
@@ -304,6 +312,8 @@ type ItemView struct {
 	Resumable      bool      `json:"resumable,omitempty"`
 	SHA256         string    `json:"sha256,omitempty"`
 	Error          string    `json:"error,omitempty"`
+	DuplicateMatch bool      `json:"duplicateMatch,omitempty"`
+	Resolution     string    `json:"resolution,omitempty"`
 }
 
 func (b TransferBatch) View() BatchView {
@@ -321,12 +331,23 @@ func (b TransferBatch) CompactView() BatchView {
 }
 
 func (b TransferBatch) summaryView(items []ItemView) BatchView {
+	dupCount := 0
+	skipCount := 0
+	for _, it := range b.Items {
+		if it.DuplicateMatch {
+			dupCount++
+		}
+		if it.State == ItemStateSkipped {
+			skipCount++
+		}
+	}
 	return BatchView{
 		ID: b.ID, Direction: b.Direction, Kind: b.Kind, RootName: b.RootName,
 		Items: items, TotalItemCount: b.TotalItemCount,
 		DeclaredTotalBytes: b.DeclaredTotalBytes, TransferredBytes: b.TransferredBytes,
 		State: b.State, ApprovalState: b.ApprovalState, CreatedAt: b.CreatedAt,
 		StartedAt: b.StartedAt, CompletedAt: b.CompletedAt, Error: b.Error,
+		ConflictPolicy: b.ConflictPolicy, DuplicateCount: dupCount, SkippedCount: skipCount,
 	}
 }
 
@@ -338,6 +359,7 @@ func (i TransferItem) View() ItemView {
 		DeclaredSize: i.DeclaredSize, LastModifiedMs: i.LastModifiedMs,
 		Transferred: i.Transferred, State: i.State, Resumable: resumable,
 		SHA256: i.SHA256, Error: i.Error,
+		DuplicateMatch: i.DuplicateMatch, Resolution: i.Resolution,
 	}
 }
 

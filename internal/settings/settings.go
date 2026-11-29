@@ -13,7 +13,7 @@ import (
 
 const (
 	// CurrentSchemaVersion is the current version of the settings file schema.
-	CurrentSchemaVersion = 8
+	CurrentSchemaVersion = 9
 
 	DefaultHistoryRetentionDays = 90
 	DefaultHistoryMaxRecords    = 5000
@@ -24,6 +24,12 @@ const (
 	ThemeSystem = "system"
 	ThemeDark   = "dark"
 	ThemeLight  = "light"
+
+	// Allowed conflict resolution policies (G18)
+	ConflictKeepBoth      = "keep_both"
+	ConflictSkipIdentical = "skip_identical"
+	ConflictOverwrite     = "overwrite"
+	ConflictAsk           = "ask"
 
 	// Allowed visibility modes (matching devices.VisibilityMode)
 	VisibilityHidden            = "hidden"
@@ -64,6 +70,7 @@ type Settings struct {
 	RequireEncryptedTransport bool      `json:"requireEncryptedTransport"`
 	LocalHTTPSEnabled         bool      `json:"localHttpsEnabled"`
 	AutoClipboardSync         bool      `json:"autoClipboardSync"`
+	ConflictPolicy            string    `json:"conflictPolicy"`
 	UpdatedAt                 time.Time `json:"updatedAt"`
 }
 
@@ -92,6 +99,7 @@ func DefaultSettings() Settings {
 		NotifyGuestRequests:       true,
 		HistoryRetentionDays:      DefaultHistoryRetentionDays,
 		HistoryMaxRecords:         DefaultHistoryMaxRecords,
+		ConflictPolicy:            ConflictKeepBoth,
 		UpdatedAt:                 time.Now().UTC(),
 	}
 }
@@ -215,6 +223,14 @@ func ValidateAndNormalize(s Settings) Settings {
 		s.HistoryMaxRecords = MaxHistoryMaxRecords
 	}
 
+	cp := strings.ToLower(strings.TrimSpace(s.ConflictPolicy))
+	switch cp {
+	case ConflictSkipIdentical, ConflictOverwrite, ConflictAsk:
+		s.ConflictPolicy = cp
+	default:
+		s.ConflictPolicy = ConflictKeepBoth
+	}
+
 	return s
 }
 
@@ -254,6 +270,9 @@ func migrateSettings(old Settings) Settings {
 		if migrated.HistoryMaxRecords < 0 {
 			migrated.HistoryMaxRecords = DefaultHistoryMaxRecords
 		}
+	}
+	if old.Version < 9 && strings.TrimSpace(migrated.ConflictPolicy) == "" {
+		migrated.ConflictPolicy = ConflictKeepBoth
 	}
 	migrated.Version = CurrentSchemaVersion
 	return migrated

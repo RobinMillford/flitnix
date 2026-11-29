@@ -316,7 +316,7 @@ func (c *Coordinator) ReconcileItemFromStaging(sessionKey, batchID, itemID strin
 		return ErrItemNotFound
 	}
 	switch item.State {
-	case ItemStateCompleted, ItemStateCanceled, ItemStateRejected, ItemStateFailed, ItemStateDiscarded:
+	case ItemStateCompleted, ItemStateSkipped, ItemStateCanceled, ItemStateRejected, ItemStateFailed, ItemStateDiscarded:
 		return nil
 	}
 	if quarantined {
@@ -409,6 +409,7 @@ func (c *Coordinator) CreateBatch(sessionKey string, manifest BatchManifest) (Ba
 		Kind: manifest.Kind, RootName: validated.RootName,
 		TotalItemCount: len(validated.Items), DeclaredTotalBytes: validated.TotalBytes,
 		State: state, ApprovalState: approval, CreatedAt: now,
+		ConflictPolicy: NormalizeConflictPolicy(manifest.ConflictPolicy),
 	}
 	batch.Items = make([]TransferItem, 0, len(validated.Items))
 	for sequence, item := range validated.Items {
@@ -472,6 +473,79 @@ func batchFinished(state BatchState, queuePaused bool) bool {
 		return !queuePaused
 	}
 	return false
+}
+
+// MarkDuplicateItems flags items whose destination file already exists identically.
+func (c *Coordinator) MarkDuplicateItems(sessionKey, batchID string, dupIDs map[string]bool) (BatchView, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	batch, err := c.ownedBatchLocked(sessionKey, batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	for i := range batch.batch.Items {
+		if dupIDs[batch.batch.Items[i].ID] {
+			batch.batch.Items[i].DuplicateMatch = true
+		}
+	}
+	return batch.batch.View(), nil
+}
+
+// SetBatchConflictPolicy updates the batch's conflict policy before or at approval.
+func (c *Coordinator) SetBatchConflictPolicy(sessionKey, batchID string, policy ConflictPolicy) (BatchView, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	batch, err := c.ownedBatchLocked(sessionKey, batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	batch.batch.ConflictPolicy = NormalizeConflictPolicy(string(policy))
+	return batch.batch.View(), nil
+}
+
+// SkipDuplicateItems marks duplicate items as skipped without transferring bytes.
+func (c *Coordinator) SkipDuplicateItems(sessionKey, batchID string, itemIDs []string) (BatchView, error) {
+	if len(itemIDs) == 0 {
+		return c.GetBatch(sessionKey, batchID)
+	}
+	skipSet := make(map[string]bool, len(itemIDs))
+	for _, id := range itemIDs {
+		skipSet[id] = true
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	batch, err := c.ownedBatchLocked(sessionKey, batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	for i := range batch.batch.Items {
+		it := &batch.batch.Items[i]
+		if !skipSet[it.ID] {
+			continue
+		}
+		if it.State == ItemStatePending || it.State == ItemStateQueued || it.State == ItemStateApproved {
+			it.State = ItemStateSkipped
+			it.DuplicateMatch = true
+			it.Resolution = ResolutionSkipped
+			if err := c.commitLocked(LifecycleEvent{
+				Kind: LifecycleItemTransition, BatchID: batch.batch.ID, Item: it,
+				BatchState: batch.batch.State, Transferred: batch.batch.TransferredBytes,
+			}); err != nil {
+				return BatchView{}, err
+			}
+		}
+	}
+	if allItemsTerminal(batch.batch.Items) {
+		if batch.batch.ApprovalState == ApprovalPending {
+			batch.batch.ApprovalState = ApprovalApproved
+		}
+		c.finishBatchLocked(batch)
+		if err := c.commitBatchLocked(batch); err != nil {
+			return BatchView{}, err
+		}
+	}
+	c.notifyLocked()
+	return batch.batch.View(), nil
 }
 
 // ApproveBatch moves a pending incoming batch into its session queue.
@@ -1017,16 +1091,21 @@ func (c *Coordinator) MarkItemPublishing(sessionKey string, lease TransferLease)
 // CompleteItem finalizes a successful lease. A stream must have reported the
 // complete declared size first.
 func (c *Coordinator) CompleteItem(sessionKey string, lease TransferLease, sha256 string) (BatchView, error) {
-	return c.completeItem(sessionKey, lease, sha256, false)
+	return c.completeItem(sessionKey, lease, sha256, "", false)
 }
 
 // CompleteItemCompact finalizes a successful lease and returns a compact BatchView
 // omitting the full item slice to avoid O(N^2) copying on large multi-file batches.
 func (c *Coordinator) CompleteItemCompact(sessionKey string, lease TransferLease, sha256 string) (BatchView, error) {
-	return c.completeItem(sessionKey, lease, sha256, true)
+	return c.completeItem(sessionKey, lease, sha256, "", true)
 }
 
-func (c *Coordinator) completeItem(sessionKey string, lease TransferLease, sha256 string, compact bool) (BatchView, error) {
+// CompleteItemWithResolution finalizes a successful lease and records the conflict resolution outcome.
+func (c *Coordinator) CompleteItemWithResolution(sessionKey string, lease TransferLease, sha256, resolution string, compact bool) (BatchView, error) {
+	return c.completeItem(sessionKey, lease, sha256, resolution, compact)
+}
+
+func (c *Coordinator) completeItem(sessionKey string, lease TransferLease, sha256, resolution string, compact bool) (BatchView, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	session := c.sessions[sessionKey]
@@ -1051,7 +1130,17 @@ func (c *Coordinator) completeItem(sessionKey string, lease TransferLease, sha25
 	if item.Transferred != item.DeclaredSize {
 		return BatchView{}, ErrProgressInvalid
 	}
-	item.State = ItemStateCompleted
+	if resolution == ResolutionSkipped {
+		item.State = ItemStateSkipped
+		item.Resolution = ResolutionSkipped
+	} else {
+		item.State = ItemStateCompleted
+		if resolution != "" {
+			item.Resolution = resolution
+		} else {
+			item.Resolution = ResolutionTransferred
+		}
+	}
 	item.SHA256 = sha256
 	session.active = nil
 	if allItemsTerminal(batch.batch.Items) {
@@ -1722,7 +1811,7 @@ func sameLease(active *activeLease, lease TransferLease) bool {
 
 func allItemsCompleted(items []TransferItem) bool {
 	for _, item := range items {
-		if item.State != ItemStateCompleted {
+		if item.State != ItemStateCompleted && item.State != ItemStateSkipped {
 			return false
 		}
 	}
@@ -1730,12 +1819,12 @@ func allItemsCompleted(items []TransferItem) bool {
 }
 
 // allItemsTerminal reports whether no item still has work to do. Canceled,
-// rejected and failed items are terminal too: an intentional cancellation must
-// not keep a batch alive forever.
+// rejected, skipped and failed items are terminal too: an intentional
+// cancellation or duplicate skip must not keep a batch alive forever.
 func allItemsTerminal(items []TransferItem) bool {
 	for _, item := range items {
 		switch item.State {
-		case ItemStateCompleted, ItemStateCanceled, ItemStateRejected, ItemStateFailed, ItemStateDiscarded:
+		case ItemStateCompleted, ItemStateSkipped, ItemStateCanceled, ItemStateRejected, ItemStateFailed, ItemStateDiscarded:
 		default:
 			return false
 		}

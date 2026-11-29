@@ -777,6 +777,8 @@ export namespace main {
 	    category?: string;
 	    thumbSupported?: boolean;
 	    previewSupported?: boolean;
+	    duplicateMatch?: boolean;
+	    resolution?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new BatchItemView(source);
@@ -799,6 +801,8 @@ export namespace main {
 	        this.category = source["category"];
 	        this.thumbSupported = source["thumbSupported"];
 	        this.previewSupported = source["previewSupported"];
+	        this.duplicateMatch = source["duplicateMatch"];
+	        this.resolution = source["resolution"];
 	    }
 	}
 	export class BatchView {
@@ -825,6 +829,9 @@ export namespace main {
 	    deviceName?: string;
 	    trustedDevice?: boolean;
 	    approvalReason?: string;
+	    conflictPolicy?: string;
+	    duplicateCount?: number;
+	    skippedCount?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new BatchView(source);
@@ -852,6 +859,9 @@ export namespace main {
 	        this.deviceName = source["deviceName"];
 	        this.trustedDevice = source["trustedDevice"];
 	        this.approvalReason = source["approvalReason"];
+	        this.conflictPolicy = source["conflictPolicy"];
+	        this.duplicateCount = source["duplicateCount"];
+	        this.skippedCount = source["skippedCount"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1692,6 +1702,7 @@ export namespace main {
 	    requireEncryptedTransport: boolean;
 	    localHttpsEnabled: boolean;
 	    autoClipboardSync: boolean;
+	    conflictPolicy: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new SettingsView(source);
@@ -1730,6 +1741,7 @@ export namespace main {
 	        this.requireEncryptedTransport = source["requireEncryptedTransport"];
 	        this.localHttpsEnabled = source["localHttpsEnabled"];
 	        this.autoClipboardSync = source["autoClipboardSync"];
+	        this.conflictPolicy = source["conflictPolicy"];
 	    }
 	}
 	export class FilePreviewView {
@@ -1871,6 +1883,7 @@ export namespace main {
 	    category?: string;
 	    thumbSupported?: boolean;
 	    previewSupported?: boolean;
+	    resolution?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new UploadView(source);
@@ -1898,6 +1911,7 @@ export namespace main {
 	        this.category = source["category"];
 	        this.thumbSupported = source["thumbSupported"];
 	        this.previewSupported = source["previewSupported"];
+	        this.resolution = source["resolution"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

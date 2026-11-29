@@ -87,6 +87,7 @@ type ChunkResult struct {
 	Completed       bool   // true when CommittedOffset == DeclaredSize and file published
 	SHA256          string // full-file SHA-256 hex digest once Completed is true
 	Path            string // final published path once Completed is true
+	Resolution      string // outcome: transferred, skipped, replaced, renamed
 }
 
 // HeadResult describes authoritative resumable upload offset metadata for HEAD.
@@ -307,38 +308,27 @@ func (s *Store) CommitResumablePart(partPath, metaPath, finalDir, finalName stri
 // CommitResumablePartWithModTime atomically publishes partPath while preserving an
 // optional Unix-millisecond modification timestamp when enabled on the Store.
 func (s *Store) CommitResumablePartWithModTime(partPath, metaPath, finalDir, finalName string, modTimeMs int64) (string, error) {
+	final, _, err := s.CommitResumablePartWithPolicy(partPath, metaPath, finalDir, finalName, modTimeMs, ConflictKeepBoth, "")
+	return final, err
+}
+
+// CommitResumablePartWithPolicy atomically publishes partPath honoring policy and
+// optional modification timestamp preservation.
+func (s *Store) CommitResumablePartWithPolicy(partPath, metaPath, finalDir, finalName string, modTimeMs int64, policy ConflictPolicy, partSHA256 string) (string, string, error) {
 	if !s.withinDir(partPath) || !s.withinDir(finalDir) {
-		return "", fmt.Errorf("transfer: refusing to commit outside receive directory")
+		return "", ResolutionFailed, fmt.Errorf("transfer: refusing to commit outside receive directory")
 	}
 	if modTimeMs > 0 && s.PreserveModTimes() {
 		modTime := time.UnixMilli(modTimeMs)
 		_ = os.Chtimes(partPath, modTime, modTime)
 	}
-	for n := 0; n < commitVariants; n++ {
-		final := filepath.Join(finalDir, variantName(finalName, n))
-		if !s.withinDir(final) {
-			return "", fmt.Errorf("transfer: refusing to write outside receive directory: %s", final)
-		}
-		err := s.linkFile(partPath, final)
-		if err == nil {
-			_ = os.Remove(partPath)
-			removeMetaFiles(metaPath)
-			_ = syncDir(finalDir)
-			return final, nil
-		}
-		switch {
-		case os.IsExist(err):
-			continue
-		case isLinkUnsupported(err):
-			return "", fmt.Errorf("transfer: atomic commit failed: the filesystem rejected hard links; the completed data is kept at %s", partPath)
-		default:
-			if IsNoSpaceError(err) {
-				return "", fmt.Errorf("%w: %v", ErrInsufficientStorage, err)
-			}
-			return "", fmt.Errorf("transfer: committing resumable file: %w", err)
-		}
+	final, resolution, err := s.publishPartWithPolicy(partPath, finalDir, finalName, policy, partSHA256)
+	if err != nil {
+		return "", resolution, err
 	}
-	return "", fmt.Errorf("transfer: could not find a free filename for %q after %d variants", finalName, commitVariants)
+	removeMetaFiles(metaPath)
+	_ = syncDir(finalDir)
+	return final, resolution, nil
 }
 
 func removeMetaFiles(metaPath string) {
@@ -1207,13 +1197,18 @@ func (s *Service) SubmitChunk(
 			return ChunkResult{}, fmt.Errorf("%w: canceled before publication: %v", ErrCanceled, err)
 		}
 	}
+	effPolicy := u.conflictPolicy
+	if effPolicy == "" {
+		effPolicy = s.ConflictPolicy()
+	}
 	u.pub = pubPublishing
 	u.mu.Unlock()
 
-	finalPath, cerr := s.store.CommitResumablePartWithModTime(partPath, metaPath, finalDir, name, lastModMs)
+	finalPath, resolution, cerr := s.store.CommitResumablePartWithPolicy(partPath, metaPath, finalDir, name, lastModMs, effPolicy, sumHex)
 	u.mu.Lock()
 	if cerr != nil {
 		u.reason = cerr.Error()
+		u.resolution = ResolutionFailed
 		if s.quota != nil {
 			s.quota.Release(id)
 		}
@@ -1230,6 +1225,7 @@ func (s *Service) SubmitChunk(
 	}
 	u.state = StateCompleted
 	u.published = finalPath
+	u.resolution = resolution
 	u.sha256 = sumHex
 	u.partPath, u.metaPath, u.hashState = "", "", nil
 	if s.quota != nil {
@@ -1244,5 +1240,6 @@ func (s *Service) SubmitChunk(
 		Completed:       true,
 		SHA256:          sumHex,
 		Path:            finalPath,
+		Resolution:      resolution,
 	}, nil
 }

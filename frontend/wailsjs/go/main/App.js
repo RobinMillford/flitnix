@@ -26,6 +26,10 @@ export function ApproveBatch(arg1) {
   return window['go']['main']['App']['ApproveBatch'](arg1);
 }
 
+export function ApproveBatchWithPolicy(arg1, arg2) {
+  return window['go']['main']['App']['ApproveBatchWithPolicy'](arg1, arg2);
+}
+
 export function ApproveGuest(arg1) {
   return window['go']['main']['App']['ApproveGuest'](arg1);
 }

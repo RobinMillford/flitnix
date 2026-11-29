@@ -373,15 +373,8 @@ func handleBatchPatch(svcs *Services, stall time.Duration) http.HandlerFunc {
 
 		diagnose(svcs, "batch item done (resumable) session=%s item=%s bytes=%d",
 			shortKey(sess.Key()), shortID(itemID), res.Written)
-		var (
-			view        transfer.BatchView
-			completeErr error
-		)
-		if r.Header.Get("X-Flitnix-Compact-Ack") == "1" {
-			view, completeErr = svcs.Coordinator.CompleteItemCompact(sess.Key(), lease, res.SHA256)
-		} else {
-			view, completeErr = svcs.Coordinator.CompleteItem(sess.Key(), lease, res.SHA256)
-		}
+		compact := r.Header.Get("X-Flitnix-Compact-Ack") == "1"
+		view, completeErr := svcs.Coordinator.CompleteItemWithResolution(sess.Key(), lease, res.SHA256, res.Resolution, compact)
 		if completeErr != nil {
 			writeBatchError(w, completeErr)
 			return
@@ -393,10 +386,11 @@ func handleBatchPatch(svcs *Services, stall time.Duration) http.HandlerFunc {
 		}
 		setResumableHeaders(w, res.CommittedOffset, lease.DeclaredSize, transfer.DefaultChunkSize, string(transfer.ItemStateCompleted))
 		writeJSON(w, http.StatusOK, struct {
-			Written int64              `json:"written"`
-			SHA256  string             `json:"sha256"`
-			Batch   transfer.BatchView `json:"batch"`
-		}{res.Written, res.SHA256, view})
+			Written    int64              `json:"written"`
+			SHA256     string             `json:"sha256"`
+			Resolution string             `json:"resolution,omitempty"`
+			Batch      transfer.BatchView `json:"batch"`
+		}{res.Written, res.SHA256, res.Resolution, view})
 	}
 }
 

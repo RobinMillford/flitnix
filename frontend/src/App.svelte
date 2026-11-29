@@ -25,7 +25,7 @@
     StartSession, StartSessionWithConfig, EndSession, ListSessions, ListPendingUploads, RecentUploads,
     RecentDownloads, ApproveUpload, RejectUpload, CancelUpload, DiscardUpload,
     ListPendingBatches, ListBatches, ApproveBatch, RejectBatch, CancelBatch,
-    PauseBatch, ResumeBatch, DiscardBatch,
+    PauseBatch, ResumeBatch, DiscardBatch, ApproveBatchWithPolicy,
     PickFilesForSharing, PickFolderForSharing, AddDroppedSources,
     ListSharedFiles, ListSharedSources, RevokeSharedFile, RevokeSharedSource, ReceiveDirectory,
     ListNetworkInterfaces, SessionQR, SessionHTTPSQR, ServerAddress, GetNetworkState, RefreshNetwork,
@@ -131,7 +131,8 @@
     historyMaxRecords: 5000,
     requireEncryptedTransport: false,
     localHttpsEnabled: false,
-    autoClipboardSync: false
+    autoClipboardSync: false,
+    conflictPolicy: 'keep_both'
   }
   let settingsSavedAlert = ''
   let settingsError = ''
@@ -517,6 +518,15 @@
     const call = approve ? ApproveBatch(batch.id) : RejectBatch(batch.id)
     call.then(() => {
       liveAnnouncement = approve ? tFn('announcements.batchApproved', { name: batch.rootName || 'batch' }) : tFn('announcements.batchRejected', { name: batch.rootName || 'batch' })
+      refresh()
+    }).catch((e) => report(e, k)).finally(() => setBusy(k, false))
+  }
+
+  function decideBatchWithPolicy(batch: main.BatchView, policy: string): void {
+    const k = `approve-batch:${batch.id}`; if (isBusy(k)) return
+    setBusy(k, true)
+    ApproveBatchWithPolicy(batch.id, policy).then(() => {
+      liveAnnouncement = tFn('announcements.batchApproved', { name: batch.rootName || 'batch' })
       refresh()
     }).catch((e) => report(e, k)).finally(() => setBusy(k, false))
   }
@@ -1823,6 +1833,7 @@
               {clearAllShared}
               {decide}
               {decideBatch}
+              {decideBatchWithPolicy}
               {cancelUpload}
               {cancelBatch}
               {pauseBatch}
