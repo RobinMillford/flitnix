@@ -8,7 +8,11 @@ import (
 )
 
 func TestCoordinatorFIFOAndSessionIsolation(t *testing.T) {
-	c := NewCoordinator(CoordinatorConfig{Now: func() time.Time { return time.Unix(100, 0) }})
+	c := NewCoordinator(CoordinatorConfig{
+		Now:                  func() time.Time { return time.Unix(100, 0) },
+		ConcurrencyMode:      ConcurrencyManual,
+		MaxConcurrentStreams: 1,
+	})
 	first := createCoordinatorBatch(t, c, "session-a", DirectionDesktopToPhone, "a-1", "a-2")
 	second := createCoordinatorBatch(t, c, "session-a", DirectionDesktopToPhone, "b-1")
 	other := createCoordinatorBatch(t, c, "session-b", DirectionDesktopToPhone, "other")

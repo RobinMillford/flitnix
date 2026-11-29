@@ -357,15 +357,12 @@ func handleBatchPatch(svcs *Services, stall time.Duration) http.HandlerFunc {
 
 		if !res.Completed {
 			_ = svcs.Coordinator.ReleaseChunkLease(sess.Key(), lease, res.CommittedOffset)
-			if v, vErr := svcs.Coordinator.GetBatch(sess.Key(), batchID); vErr == nil {
-				svcs.EmitPersonalProgress(sess.Key(), "batch:"+batchID+":"+itemID, events.TypeBatchProgress, map[string]any{
-					"batchId":      batchID,
-					"itemId":       itemID,
-					"transferred":  res.CommittedOffset,
-					"declaredSize": lease.DeclaredSize,
-				})
-				_ = v
-			}
+			svcs.EmitPersonalProgress(sess.Key(), "batch:"+batchID+":"+itemID, events.TypeBatchProgress, map[string]any{
+				"batchId":      batchID,
+				"itemId":       itemID,
+				"transferred":  res.CommittedOffset,
+				"declaredSize": lease.DeclaredSize,
+			})
 			setResumableHeaders(w, res.CommittedOffset, lease.DeclaredSize, transfer.DefaultChunkSize, string(transfer.ItemStateTransferring))
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -379,10 +376,17 @@ func handleBatchPatch(svcs *Services, stall time.Duration) http.HandlerFunc {
 			writeBatchError(w, completeErr)
 			return
 		}
-		if fullView, vErr := svcs.Coordinator.GetBatch(sess.Key(), batchID); vErr == nil {
-			svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, fullView)
+		isTerminal := view.State == transfer.BatchStateCompleted ||
+			view.State == transfer.BatchStateFailed ||
+			view.State == transfer.BatchStateCanceled
+		if !compact || isTerminal {
+			if fullView, vErr := svcs.Coordinator.GetBatch(sess.Key(), batchID); vErr == nil {
+				svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, fullView)
+			} else {
+				svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, view)
+			}
 		} else {
-			svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, view)
+			svcs.EmitPersonalProgress(sess.Key(), "batch-state:"+batchID, events.TypeBatchUpdated, view)
 		}
 		setResumableHeaders(w, res.CommittedOffset, lease.DeclaredSize, transfer.DefaultChunkSize, string(transfer.ItemStateCompleted))
 		writeJSON(w, http.StatusOK, struct {

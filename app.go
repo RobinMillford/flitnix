@@ -338,6 +338,8 @@ type SettingsView struct {
 	LocalHTTPSEnabled         bool   `json:"localHttpsEnabled"`
 	AutoClipboardSync         bool   `json:"autoClipboardSync"`
 	ConflictPolicy            string `json:"conflictPolicy"`
+	TransferConcurrencyMode   string `json:"transferConcurrencyMode"`
+	TransferConcurrency       int    `json:"transferConcurrency"`
 }
 
 // LocalHTTPSStatus describes the opt-in Local CA HTTPS state for browser & PWA sharing.
@@ -557,8 +559,10 @@ func NewApp() (*App, error) {
 		},
 	})
 	if settingsStore != nil {
-		a.clipboardMgr.SetEnabled(settingsStore.Get().AutoClipboardSync)
-		a.transfers.SetConflictPolicy(transfer.NormalizeConflictPolicy(settingsStore.Get().ConflictPolicy))
+		cfg := settingsStore.Get()
+		a.clipboardMgr.SetEnabled(cfg.AutoClipboardSync)
+		a.transfers.SetConflictPolicy(transfer.NormalizeConflictPolicy(cfg.ConflictPolicy))
+		a.coordinator.SetConcurrency(cfg.TransferConcurrencyMode, cfg.TransferConcurrency)
 	}
 	a.downloads.SetEventHook(func(d transfer.Download, isProgress bool) {
 		if a.events == nil {
@@ -2795,6 +2799,136 @@ func (a *App) ResumeBatch(id string) (BatchView, error) {
 	return bv, nil
 }
 
+// PauseQueue pauses new item claims across all active personal sessions without
+// canceling in-flight transfers.
+func (a *App) PauseQueue() error {
+	keys := a.coordinator.SessionKeys()
+	for _, k := range keys {
+		_ = a.coordinator.PauseSession(k)
+	}
+	return nil
+}
+
+// ResumeQueue resumes queue claiming across all active personal sessions.
+func (a *App) ResumeQueue() error {
+	keys := a.coordinator.SessionKeys()
+	for _, k := range keys {
+		_ = a.coordinator.ResumeSession(k)
+	}
+	return nil
+}
+
+// IsQueuePaused reports whether any active personal session queue is paused.
+func (a *App) IsQueuePaused() bool {
+	for _, k := range a.coordinator.SessionKeys() {
+		if snap, err := a.coordinator.QueueStatus(k); err == nil && snap.Paused {
+			return true
+		}
+	}
+	return false
+}
+
+// PauseBatchItem pauses a single item in a batch without stalling siblings.
+func (a *App) PauseBatchItem(batchID, itemID string) (BatchView, error) {
+	a.batchMu.Lock()
+	defer a.batchMu.Unlock()
+	key, err := a.findBatchSession(batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	v, cid, err := a.coordinator.PauseItem(key, batchID, itemID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	if cid != "" {
+		_ = a.transfers.Pause(cid)
+	}
+	bv := batchView(v)
+	if a.events != nil {
+		a.events.PublishPersonal(key, events.TypeBatchUpdated, bv)
+	}
+	return bv, nil
+}
+
+// ResumeBatchItem resumes a single paused item in a batch.
+func (a *App) ResumeBatchItem(batchID, itemID string) (BatchView, error) {
+	a.batchMu.Lock()
+	defer a.batchMu.Unlock()
+	key, err := a.findBatchSession(batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	v, cid, err := a.coordinator.ResumeItem(key, batchID, itemID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	if cid != "" {
+		_ = a.transfers.Resume(cid)
+	}
+	bv := batchView(v)
+	if a.events != nil {
+		a.events.PublishPersonal(key, events.TypeBatchUpdated, bv)
+	}
+	return bv, nil
+}
+
+// PrioritizeBatchItemNext moves an item to the front of queued work.
+func (a *App) PrioritizeBatchItemNext(batchID, itemID string) (BatchView, error) {
+	a.batchMu.Lock()
+	defer a.batchMu.Unlock()
+	key, err := a.findBatchSession(batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	v, err := a.coordinator.PrioritizeItemNext(key, batchID, itemID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	bv := batchView(v)
+	if a.events != nil {
+		a.events.PublishPersonal(key, events.TypeBatchUpdated, bv)
+	}
+	return bv, nil
+}
+
+// PrioritizeBatchNext moves an entire batch to the head of unstarted work.
+func (a *App) PrioritizeBatchNext(batchID string) (BatchView, error) {
+	a.batchMu.Lock()
+	defer a.batchMu.Unlock()
+	key, err := a.findBatchSession(batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	v, err := a.coordinator.PrioritizeBatchNext(key, batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	bv := batchView(v)
+	if a.events != nil {
+		a.events.PublishPersonal(key, events.TypeBatchUpdated, bv)
+	}
+	return bv, nil
+}
+
+// ReorderBatchItems updates item transfer order within a batch.
+func (a *App) ReorderBatchItems(batchID string, itemIDs []string) (BatchView, error) {
+	a.batchMu.Lock()
+	defer a.batchMu.Unlock()
+	key, err := a.findBatchSession(batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	v, err := a.coordinator.ReorderBatchItems(key, batchID, itemIDs)
+	if err != nil {
+		return BatchView{}, err
+	}
+	bv := batchView(v)
+	if a.events != nil {
+		a.events.PublishPersonal(key, events.TypeBatchUpdated, bv)
+	}
+	return bv, nil
+}
+
 // DiscardBatch explicitly discards unfinished partial uploads in a batch,
 // deleting .part/.meta files and releasing storage quota reservations.
 func (a *App) DiscardBatch(id string) error {
@@ -3057,6 +3191,8 @@ func (a *App) GetSettings() SettingsView {
 			HistoryRetentionDays:     settings.DefaultHistoryRetentionDays,
 			HistoryMaxRecords:        settings.DefaultHistoryMaxRecords,
 			ConflictPolicy:           settings.ConflictKeepBoth,
+			TransferConcurrencyMode:  settings.ConcurrencyAuto,
+			TransferConcurrency:      settings.DefaultStreams,
 			TraySupported:            traySup,
 			AutostartSupported:       autoSup,
 			NotificationsSupported:   notifySup,
@@ -3107,6 +3243,8 @@ func (a *App) GetSettings() SettingsView {
 		LocalHTTPSEnabled:         s.LocalHTTPSEnabled,
 		AutoClipboardSync:         s.AutoClipboardSync,
 		ConflictPolicy:            s.ConflictPolicy,
+		TransferConcurrencyMode:   s.TransferConcurrencyMode,
+		TransferConcurrency:       s.TransferConcurrency,
 	}
 }
 
@@ -3116,7 +3254,8 @@ func (a *App) sessionHints() server.SessionHints {
 			Theme:           settings.ThemeSystem,
 			Locale:          "system",
 			ConflictPolicy:  settings.ConflictKeepBoth,
-			ConcurrencyMode: "auto",
+			ConcurrencyMode: settings.ConcurrencyAuto,
+			Concurrency:     settings.DefaultStreams,
 		}
 	}
 	s := a.settingsStore.Get()
@@ -3124,7 +3263,8 @@ func (a *App) sessionHints() server.SessionHints {
 		Theme:           s.Theme,
 		Locale:          s.Locale,
 		ConflictPolicy:  s.ConflictPolicy,
-		ConcurrencyMode: "auto",
+		ConcurrencyMode: s.TransferConcurrencyMode,
+		Concurrency:     s.TransferConcurrency,
 	}
 }
 
@@ -3217,13 +3357,19 @@ func (a *App) SaveSettings(view SettingsView) error {
 		LocalHTTPSEnabled:         view.LocalHTTPSEnabled,
 		AutoClipboardSync:         view.AutoClipboardSync,
 		ConflictPolicy:            view.ConflictPolicy,
+		TransferConcurrencyMode:   view.TransferConcurrencyMode,
+		TransferConcurrency:       view.TransferConcurrency,
 	}
 	prevLocalHTTPS := current.LocalHTTPSEnabled
 	if err := a.settingsStore.Save(s); err != nil {
 		return err
 	}
+	savedCfg := a.settingsStore.Get()
 	if a.transfers != nil {
-		a.transfers.SetConflictPolicy(transfer.NormalizeConflictPolicy(a.settingsStore.Get().ConflictPolicy))
+		a.transfers.SetConflictPolicy(transfer.NormalizeConflictPolicy(savedCfg.ConflictPolicy))
+	}
+	if a.coordinator != nil {
+		a.coordinator.SetConcurrency(savedCfg.TransferConcurrencyMode, savedCfg.TransferConcurrency)
 	}
 	if a.clipboardMgr != nil {
 		a.clipboardMgr.SetEnabled(view.AutoClipboardSync)
@@ -3274,6 +3420,9 @@ func (a *App) ResetSettings() (SettingsView, error) {
 	}
 	if a.transfers != nil {
 		a.transfers.SetConflictPolicy(transfer.ConflictKeepBoth)
+	}
+	if a.coordinator != nil {
+		a.coordinator.SetConcurrency(transfer.ConcurrencyAuto, transfer.DefaultConcurrentStreams)
 	}
 	if a.notify != nil {
 		a.notify.SetPolicy(a.notifyPolicyFromSettings())

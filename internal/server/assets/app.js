@@ -134,14 +134,42 @@
   var textMessagesCache = [];
   var textPollTimer = null;
 
-  var appState = { ended: false };
+  var appState = { ended: false, queuePaused: false };
   var sessionHints = {
     theme: "system",
     locale: "system",
     conflictPolicy: "keep_both",
-    concurrency: 0,
+    concurrency: 4,
     concurrencyMode: "auto"
   };
+
+  var SMALL_FILE_THRESHOLD = 10 * 1024 * 1024;
+  var LARGE_FILE_THRESHOLD = 100 * 1024 * 1024;
+  var queuePauseBtn = document.getElementById("queue-pause-btn");
+
+  function syncQueuePauseBtn() {
+    if (!queuePauseBtn) return;
+    var hasWork = activeBatch || queue.some(function (j) { return !j.removed && (j.phase === "queued" || j.phase === "waiting" || j.phase === "sending" || j.phase === "paused"); });
+    queuePauseBtn.hidden = !hasWork;
+    queuePauseBtn.textContent = appState.queuePaused ? "Resume queue" : "Pause queue";
+  }
+
+  if (queuePauseBtn) {
+    queuePauseBtn.addEventListener("click", function () {
+      if (!token || appState.ended) return;
+      var endpoint = appState.queuePaused ? "/api/queue/resume" : "/api/queue/pause";
+      queuePauseBtn.disabled = true;
+      api(endpoint, { method: "POST" }).then(function (snap) {
+        appState.queuePaused = !!(snap && snap.paused);
+        syncQueuePauseBtn();
+        if (!appState.queuePaused && activeBatch) {
+          watchBatch();
+        }
+      }).catch(function () {}).finally(function () {
+        queuePauseBtn.disabled = false;
+      });
+    });
+  }
 
   function fetchSessionInfo() {
     if (!token || appState.ended) return Promise.resolve(sessionHints);
@@ -1663,30 +1691,10 @@
       if (batch.approvalState === "rejected" || batch.state === "rejected") {
         activeBatch = null; pumpBusy = false; syncWakeLock(); pump(); return;
       }
-      // Uploads are strictly FIFO across the batch. The head job — the first
-      // row that is not terminal — decides what happens next: a canceling
-      // head blocks later items until its DELETE is acknowledged (claiming a
-      // later item would be refused by the desktop), a waiting head uploads
-      // once approved, and no head at all means the batch is settled.
-      var head = null;
-      for (var i = 0; i < activeBatch.jobs.length; i++) {
-        var job = activeBatch.jobs[i];
-        if (job.removed || job.phase === "done" || job.phase === "canceled" ||
-            job.phase === "discarded" || job.phase === "failed") continue;
-        head = job;
-        break;
-      }
-      if (!head) {
-        activeBatch = null; pumpBusy = false; syncWakeLock(); pump(); return;
-      }
-      if (head.phase === "canceling" || head.phase === "interrupted" || head.phase === "paused" || head.phase === "reconnecting") {
-        watchBatch(); return;
-      }
-      if (head.phase === "waiting" &&
-          (batch.approvalState === "approved" || batch.state === "queued" || batch.state === "interrupted")) {
-        head.phase = head.uploaded > 0 ? "resuming" : "sending";
-        paint(head);
-        sendBatchItem(head);
+      // Allow adaptive concurrency across waiting items: up to 3–4 small files (<10 MiB)
+      // in Auto mode, <=2 medium files (<100 MiB), sequential for large files (>=100 MiB).
+      if (batch.approvalState === "approved" || batch.state === "queued" || batch.state === "interrupted" || batch.state === "transferring") {
+        dispatchWaitingJobs(batch);
         return;
       }
       watchBatch();
@@ -1789,6 +1797,72 @@
     });
   }
 
+  function effectiveStreamBudget(activeJobs, candidateJob) {
+    var cap = Math.max(1, Math.min(4, Number(sessionHints && sessionHints.concurrency) || 4));
+    var mode = (sessionHints && sessionHints.concurrencyMode) || "auto";
+    if (mode === "manual") return cap;
+    if (candidateJob && candidateJob.size >= LARGE_FILE_THRESHOLD) return 1;
+    for (var i = 0; i < activeJobs.length; i++) {
+      if (activeJobs[i].size >= LARGE_FILE_THRESHOLD) return 1;
+    }
+    var hasMedium = candidateJob && candidateJob.size >= SMALL_FILE_THRESHOLD;
+    if (!hasMedium) {
+      for (var j = 0; j < activeJobs.length; j++) {
+        if (activeJobs[j].size >= SMALL_FILE_THRESHOLD) { hasMedium = true; break; }
+      }
+    }
+    return hasMedium ? Math.min(cap, 2) : Math.min(cap, 3);
+  }
+
+  function dispatchWaitingJobs(batchSnapshot) {
+    if (!activeBatch || appState.ended) return;
+    syncQueuePauseBtn();
+    if (appState.queuePaused) {
+      watchBatch();
+      return;
+    }
+    var activeJobs = [];
+    var nonTerminal = 0;
+    var waitingJobs = [];
+    var blockingCount = 0;
+    for (var i = 0; i < activeBatch.jobs.length; i++) {
+      var job = activeBatch.jobs[i];
+      if (job.removed || job.phase === "done" || job.phase === "skipped" ||
+          job.phase === "canceled" || job.phase === "discarded" || job.phase === "failed") continue;
+      nonTerminal++;
+      if (job.phase === "sending" || job.phase === "resuming" || job.phase === "reconnecting") {
+        activeJobs.push(job);
+      } else if (job.phase === "canceling" || job.phase === "interrupted") {
+        blockingCount++;
+      } else if (job.phase === "waiting") {
+        waitingJobs.push(job);
+      }
+    }
+    if (nonTerminal === 0) {
+      activeBatch = null; pumpBusy = false; syncQueuePauseBtn(); syncWakeLock(); pump(); return;
+    }
+    if (waitingJobs.length === 0) {
+      watchBatch();
+      return;
+    }
+    var dispatchedAny = false;
+    var useParallel = waitingJobs.length > 1 || activeJobs.length > 0;
+    for (var w = 0; w < waitingJobs.length; w++) {
+      var cand = waitingJobs[w];
+      var limit = effectiveStreamBudget(activeJobs, cand);
+      if (activeJobs.length >= limit) break;
+      cand.phase = cand.uploaded > 0 ? "resuming" : "sending";
+      cand.useParallel = useParallel && limit > 1;
+      activeJobs.push(cand);
+      paint(cand);
+      sendBatchItem(cand);
+      dispatchedAny = true;
+    }
+    if (!dispatchedAny && blockingCount > 0 && activeJobs.length === 0) {
+      watchBatch();
+    }
+  }
+
   function sendBatchItem(job) {
     putBatchContent(job).then(function () {
       if (job.phase === "done" || job.phase === "canceled" || job.phase === "discarded") return;
@@ -1796,10 +1870,19 @@
       job.autoRetries = 0;
       job.phase = "done"; job.err = null; job.resumable = false; paint(job);
       if (activeBatch) {
+        var stillPending = false;
         activeBatch.jobs.forEach(function (other) {
           if (other !== job && other.phase === "queued") other.phase = "waiting";
+          if (!other.removed && other.phase !== "done" && other.phase !== "skipped" &&
+              other.phase !== "canceled" && other.phase !== "discarded" && other.phase !== "failed") {
+            stillPending = true;
+          }
           if (other !== job) paint(other);
         });
+        if (stillPending) {
+          dispatchWaitingJobs(null);
+          return;
+        }
       }
       watchBatch();
     }).catch(function (e) {
@@ -1870,13 +1953,17 @@
     var lastTime = Date.now();
     var currentSpeed = 0;
 
+    var putHeaders = {
+      "Authorization": "Bearer " + token,
+      "X-Flitnix-Compact-Ack": "1"
+    };
+    if (job.useParallel) {
+      putHeaders["X-Flitnix-Stream"] = "parallel";
+    }
     var stream = FlitnixUpload.streamResumable({
       url: "/api/batches/" + encodeURIComponent(job.batchID) +
         "/items/" + encodeURIComponent(job.itemID) + "/content",
-      headers: {
-        "Authorization": "Bearer " + token,
-        "X-Flitnix-Compact-Ack": "1"
-      },
+      headers: putHeaders,
       skipInitialHead: job.uploaded === 0 && job.phase !== "resuming",
       file: job.file,
       onProgress: function (loaded, total) {

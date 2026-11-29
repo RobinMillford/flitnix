@@ -270,6 +270,38 @@ export function PauseBatch(arg1) {
   return window['go']['main']['App']['PauseBatch'](arg1);
 }
 
+export function PauseBatchItem(arg1, arg2) {
+  return window['go']['main']['App']['PauseBatchItem'](arg1, arg2);
+}
+
+export function PauseQueue() {
+  return window['go']['main']['App']['PauseQueue']();
+}
+
+export function PrioritizeBatchItemNext(arg1, arg2) {
+  return window['go']['main']['App']['PrioritizeBatchItemNext'](arg1, arg2);
+}
+
+export function PrioritizeBatchNext(arg1) {
+  return window['go']['main']['App']['PrioritizeBatchNext'](arg1);
+}
+
+export function ReorderBatchItems(arg1, arg2) {
+  return window['go']['main']['App']['ReorderBatchItems'](arg1, arg2);
+}
+
+export function ResumeBatchItem(arg1, arg2) {
+  return window['go']['main']['App']['ResumeBatchItem'](arg1, arg2);
+}
+
+export function ResumeQueue() {
+  return window['go']['main']['App']['ResumeQueue']();
+}
+
+export function IsQueuePaused() {
+  return window['go']['main']['App']['IsQueuePaused']();
+}
+
 export function PickExportDestination() {
   return window['go']['main']['App']['PickExportDestination']();
 }

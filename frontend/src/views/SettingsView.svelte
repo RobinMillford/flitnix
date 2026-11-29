@@ -591,6 +591,29 @@
           </span>
         {/if}
       </div>
+
+      <div class="card-section-head" style="margin-top: 22px;">
+        <h4>Adaptive Transfer Concurrency</h4>
+        <p>Optimize small-file batch speed with bounded parallel streams while keeping large files sequential.</p>
+      </div>
+      <div class="setting-row" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
+        <div>
+          <label for="concurrency-mode-select" class="info-label" style="display: block; margin-bottom: 6px;">Concurrency mode</label>
+          <select id="concurrency-mode-select" class="text-input" bind:value={settingsState.transferConcurrencyMode}>
+            <option value="auto">Auto (Recommended) — parallel small files, sequential large files</option>
+            <option value="manual">Manual — fixed upper stream count</option>
+          </select>
+        </div>
+        <div>
+          <label for="concurrency-streams-select" class="info-label" style="display: block; margin-bottom: 6px;">Concurrent streams (1–4)</label>
+          <select id="concurrency-streams-select" class="text-input" bind:value={settingsState.transferConcurrency}>
+            <option value={1}>1 stream (Sequential)</option>
+            <option value={2}>2 streams</option>
+            <option value={3}>3 streams</option>
+            <option value={4}>4 streams (Default cap)</option>
+          </select>
+        </div>
+      </div>
       <div class="setting-row" style="margin-top: 8px;">
         <span class="setting-hint">
           Currently tracking {historyTotalRecords} record(s) ({formatBytes(historyStoreSizeBytes)}).

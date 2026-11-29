@@ -16,7 +16,10 @@ func approvedBatch(t *testing.T, c *Coordinator, session string, names ...string
 }
 
 func TestClaimItemOnlyLeasesTheNextItem(t *testing.T) {
-	c := NewCoordinator(CoordinatorConfig{})
+	c := NewCoordinator(CoordinatorConfig{
+		ConcurrencyMode:      ConcurrencyManual,
+		MaxConcurrentStreams: 1,
+	})
 	b := approvedBatch(t, c, "s", "a.txt", "b.txt")
 
 	// Naming the second item first must not lease anything.

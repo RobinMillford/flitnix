@@ -1703,6 +1703,8 @@ export namespace main {
 	    localHttpsEnabled: boolean;
 	    autoClipboardSync: boolean;
 	    conflictPolicy: string;
+	    transferConcurrencyMode: string;
+	    transferConcurrency: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new SettingsView(source);
@@ -1742,6 +1744,8 @@ export namespace main {
 	        this.localHttpsEnabled = source["localHttpsEnabled"];
 	        this.autoClipboardSync = source["autoClipboardSync"];
 	        this.conflictPolicy = source["conflictPolicy"];
+	        this.transferConcurrencyMode = source["transferConcurrencyMode"];
+	        this.transferConcurrency = source["transferConcurrency"];
 	    }
 	}
 	export class FilePreviewView {

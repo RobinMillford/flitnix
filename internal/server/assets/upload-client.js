@@ -16,10 +16,11 @@
 
   var WORKER_URL = "/static/upload-worker.js";
   var DEFAULT_CHUNK_SIZE = 16 * 1024 * 1024;
+  var MAX_POOL_WORKERS = 3;
 
-  var worker = null;
-  var workerBroken = false;
-  var pending = Object.create(null);
+  var workerPool = [];
+  var poolBroken = false;
+  var roundRobin = 0;
   var nextId = 1;
 
   function parseRetryAfterMs(value, now) {
@@ -41,7 +42,7 @@
   }
 
   function workerAvailable() {
-    return !workerBroken && typeof Worker !== "undefined";
+    return !poolBroken && typeof Worker !== "undefined";
   }
 
   function transportError(kind, message, offset) {
@@ -63,28 +64,29 @@
     return failed;
   }
 
-  function failAllPending() {
-    var ids = Object.keys(pending);
+  function failSlotPending(slot) {
+    var ids = Object.keys(slot.pending);
     for (var i = 0; i < ids.length; i++) {
-      var entry = pending[ids[i]];
-      delete pending[ids[i]];
+      var entry = slot.pending[ids[i]];
+      delete slot.pending[ids[i]];
       entry.reject(transportError("network", ""));
     }
   }
 
-  function ensureWorker() {
-    if (worker) return worker;
-    worker = new Worker(WORKER_URL);
-    worker.onmessage = function (ev) {
+  function createPoolSlot() {
+    var w = new Worker(WORKER_URL);
+    var slot = { worker: w, activeCount: 0, pending: Object.create(null), broken: false };
+    w.onmessage = function (ev) {
       var msg = ev.data;
       if (!msg || !msg.uploadId) return;
-      var entry = pending[msg.uploadId];
+      var entry = slot.pending[msg.uploadId];
       if (!entry) return;
       if (msg.type === "progress") {
         if (entry.onProgress) entry.onProgress(msg.loaded, msg.total);
         return;
       }
-      delete pending[msg.uploadId];
+      delete slot.pending[msg.uploadId];
+      slot.activeCount = Math.max(0, slot.activeCount - 1);
       if (msg.type === "done") {
         entry.resolve({
           status: msg.status,
@@ -96,20 +98,44 @@
         entry.reject(transportError(msg.kind, msg.message, msg.offset));
       }
     };
-    worker.onerror = function () {
-      workerBroken = true;
-      worker = null;
-      failAllPending();
+    w.onerror = function () {
+      slot.broken = true;
+      var idx = workerPool.indexOf(slot);
+      if (idx !== -1) workerPool.splice(idx, 1);
+      if (workerPool.length === 0) poolBroken = true;
+      failSlotPending(slot);
     };
-    return worker;
+    workerPool.push(slot);
+    return slot;
+  }
+
+  function pickWorkerSlot() {
+    if (workerPool.length === 0) {
+      return createPoolSlot();
+    }
+    var best = null;
+    for (var i = 0; i < workerPool.length; i++) {
+      var idx = (roundRobin + i) % workerPool.length;
+      var candidate = workerPool[idx];
+      if (candidate.broken) continue;
+      if (!best || candidate.activeCount < best.activeCount) {
+        best = candidate;
+      }
+    }
+    if ((!best || best.activeCount > 0) && workerPool.length < MAX_POOL_WORKERS) {
+      return createPoolSlot();
+    }
+    roundRobin = (roundRobin + 1) % Math.max(1, workerPool.length);
+    return best || createPoolSlot();
   }
 
   function runInWorker(type, opts) {
-    var w = ensureWorker();
+    var slot = pickWorkerSlot();
     var id = nextId++;
+    slot.activeCount++;
     var promise = new Promise(function (resolve, reject) {
-      pending[id] = { onProgress: opts.onProgress, resolve: resolve, reject: reject };
-      w.postMessage({
+      slot.pending[id] = { onProgress: opts.onProgress, resolve: resolve, reject: reject };
+      slot.worker.postMessage({
         type: type,
         uploadId: id,
         url: opts.url,
@@ -122,12 +148,13 @@
     return {
       promise: promise,
       abort: function () {
-        var entry = pending[id];
+        var entry = slot.pending[id];
         if (!entry) return;
         try {
-          w.postMessage({ type: "abort", uploadId: id });
+          slot.worker.postMessage({ type: "abort", uploadId: id });
         } catch (e) {
-          delete pending[id];
+          delete slot.pending[id];
+          slot.activeCount = Math.max(0, slot.activeCount - 1);
           entry.reject(transportError("abort", ""));
         }
       }
@@ -339,8 +366,7 @@
       try {
         return runInWorker("start", opts);
       } catch (err) {
-        workerBroken = true;
-        worker = null;
+        poolBroken = true;
       }
     }
     return streamOnMainThread(opts);
@@ -351,8 +377,7 @@
       try {
         return runInWorker("startResumable", opts);
       } catch (err) {
-        workerBroken = true;
-        worker = null;
+        poolBroken = true;
       }
     }
     return streamResumableOnMainThread(opts);
@@ -361,6 +386,8 @@
   global.FlitnixUpload = {
     stream: stream,
     streamResumable: streamResumable,
-    parseRetryAfterMs: parseRetryAfterMs
+    parseRetryAfterMs: parseRetryAfterMs,
+    poolSize: function () { return workerPool.length; },
+    maxPoolSize: MAX_POOL_WORKERS
   };
 })(typeof self !== "undefined" ? self : this);

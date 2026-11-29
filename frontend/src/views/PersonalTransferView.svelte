@@ -54,6 +54,40 @@
   export let resumeBatch: (b: main.BatchView) => void = () => {}
   export let discardBatch: (b: main.BatchView) => void = () => {}
   export let discardUpload: (id: string) => void = () => {}
+  export let queuePaused: boolean = false
+  export let toggleQueuePaused: () => void = () => {}
+  export let pauseBatchItem: (batchId: string, itemId: string) => void = () => {}
+  export let resumeBatchItem: (batchId: string, itemId: string) => void = () => {}
+  export let prioritizeBatchItem: (batchId: string, itemId: string) => void = () => {}
+  export let prioritizeBatch: (b: main.BatchView) => void = () => {}
+  export let reorderBatchItems: (batchId: string, itemIds: string[]) => void = () => {}
+
+  let expandedBatchQueueIds: Record<string, boolean> = {}
+  let dragItemState: { batchId: string; itemId: string } | null = null
+
+  function toggleBatchQueueDetails(batchId: string) {
+    expandedBatchQueueIds = { ...expandedBatchQueueIds, [batchId]: !expandedBatchQueueIds[batchId] }
+  }
+
+  function onQueueItemDragStart(batchId: string, itemId: string) {
+    dragItemState = { batchId, itemId }
+  }
+
+  function onQueueItemDrop(batch: main.BatchView, targetItemId: string) {
+    if (!dragItemState || dragItemState.batchId !== batch.id || dragItemState.itemId === targetItemId) {
+      dragItemState = null
+      return
+    }
+    const ids = batch.items.map((it) => it.id)
+    const fromIdx = ids.indexOf(dragItemState.itemId)
+    const toIdx = ids.indexOf(targetItemId)
+    dragItemState = null
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return
+    const nextIds = [...ids]
+    const [moved] = nextIds.splice(fromIdx, 1)
+    nextIds.splice(toIdx, 0, moved)
+    reorderBatchItems(batch.id, nextIds)
+  }
   export let sendTextAction: () => void = () => {}
   export let clearTextAction: () => void = () => {}
   export let copyTextToClipboard: (text: string) => void = () => {}
@@ -656,10 +690,18 @@
         <div class="dock-title-group">
           <span class="dock-pulse"></span>
           <h4>Active Transfers</h4>
+          {#if queuePaused}
+            <span class="badge warn">Queue Paused</span>
+          {/if}
         </div>
-        <span class="dock-badge">
-          {uploads.filter(activeUpload).length + downloads.filter(activeDownload).length + batches.filter(activeBatch).length} in progress
-        </span>
+        <div class="header-right-actions">
+          <button type="button" class="button ghost small" on:click={toggleQueuePaused} disabled={isBusy('queue-toggle')}>
+            {queuePaused ? 'Resume Queue' : 'Pause Queue'}
+          </button>
+          <span class="dock-badge">
+            {uploads.filter(activeUpload).length + downloads.filter(activeDownload).length + batches.filter(activeBatch).length} in progress
+          </span>
+        </div>
       </div>
 
       <div class="dock-cards-list">
@@ -700,6 +742,14 @@
                 <span>↙ Receiving Batch from Phone</span>
               </div>
               <div class="header-right-actions">
+                {#if b.items.length > 1}
+                  <button type="button" class="button ghost small" on:click={() => toggleBatchQueueDetails(b.id)}>
+                    {expandedBatchQueueIds[b.id] ? 'Hide Queue' : `Queue (${b.items.length})`}
+                  </button>
+                {/if}
+                {#if batches.filter(activeBatch).length > 1}
+                  <button type="button" class="button ghost small" on:click={() => prioritizeBatch(b)} disabled={isBusy(`prio-batch:${b.id}`)}>Prioritize Batch</button>
+                {/if}
                 {#if b.state === 'paused'}
                   <button type="button" class="button primary small" on:click={() => resumeBatch(b)} disabled={isBusy(`resume-batch:${b.id}`)}>Resume</button>
                   <button type="button" class="cancel-text-btn" on:click={() => discardBatch(b)} disabled={isBusy(`discard-batch:${b.id}`)}>Discard Partial Upload</button>
@@ -728,6 +778,35 @@
                 {batchStateLabel(b)}
               </span>
             </div>
+
+            {#if expandedBatchQueueIds[b.id] && b.items.length > 0}
+              <div class="batch-queue-items" role="list" aria-label="Batch queue items">
+                {#each b.items as it (it.id)}
+                  <div
+                    class="batch-queue-row"
+                    role="listitem"
+                    draggable={it.state === 'queued' || it.state === 'interrupted' || it.state === 'paused'}
+                    on:dragstart={() => onQueueItemDragStart(b.id, it.id)}
+                    on:dragover={(e) => e.preventDefault()}
+                    on:drop={() => onQueueItemDrop(b, it.id)}
+                  >
+                    <span class="queue-drag-handle" title="Drag to reorder">⋮⋮</span>
+                    <span class="queue-item-name" title={it.displayName}>{it.displayName}</span>
+                    <span class="queue-item-meta tabular">{formatBytes(it.transferred)}/{formatBytes(it.declaredSize)} · {it.state}</span>
+                    <div class="queue-item-actions">
+                      {#if it.state === 'queued' || it.state === 'interrupted'}
+                        <button type="button" class="button ghost small" on:click={() => prioritizeBatchItem(b.id, it.id)} disabled={isBusy(`prio-item:${b.id}:${it.id}`)}>Next</button>
+                        <button type="button" class="button ghost small" on:click={() => pauseBatchItem(b.id, it.id)} disabled={isBusy(`pause-item:${b.id}:${it.id}`)}>Pause</button>
+                      {:else if it.state === 'paused'}
+                        <button type="button" class="button primary small" on:click={() => resumeBatchItem(b.id, it.id)} disabled={isBusy(`resume-item:${b.id}:${it.id}`)}>Resume</button>
+                      {:else if it.state === 'transferring'}
+                        <button type="button" class="button ghost small" on:click={() => pauseBatchItem(b.id, it.id)} disabled={isBusy(`pause-item:${b.id}:${it.id}`)}>Pause</button>
+                      {/if}
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            {/if}
           </div>
         {/each}
 
@@ -2551,6 +2630,53 @@
     object-fit: cover;
     border-radius: 5px;
     border: 1px solid var(--border-subtle);
+  }
+
+  .batch-queue-items {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+
+  .batch-queue-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: var(--surface-subtle, rgba(127, 127, 127, 0.06));
+    font-size: 12px;
+  }
+
+  .queue-drag-handle {
+    cursor: grab;
+    opacity: 0.55;
+    user-select: none;
+  }
+
+  .queue-item-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+
+  .queue-item-meta {
+    opacity: 0.72;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .queue-item-actions {
+    display: inline-flex;
+    gap: 4px;
   }
 
   @keyframes fadeIn {

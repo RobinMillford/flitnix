@@ -377,6 +377,16 @@ func newAPIMux(services *Services, stall time.Duration, grants *DownloadGrantSto
 	mux.Handle("POST /api/batches/preflight", gate(handleBatchPreflight(services)))
 	mux.Handle("POST /api/batches", gate(handleBatchCreate(services)))
 	mux.Handle("GET /api/batches/{id}", gate(handleBatchStatus(services)))
+	mux.Handle("GET /api/queue", gate(handleQueueStatus(services)))
+	mux.Handle("POST /api/queue/pause", gate(handleQueuePause(services)))
+	mux.Handle("POST /api/queue/resume", gate(handleQueueResume(services)))
+	mux.Handle("POST /api/batches/{id}/pause", gate(handleBatchPause(services)))
+	mux.Handle("POST /api/batches/{id}/resume", gate(handleBatchResume(services)))
+	mux.Handle("POST /api/batches/{id}/prioritize", gate(handleBatchPrioritize(services)))
+	mux.Handle("POST /api/batches/{id}/reorder", gate(handleBatchReorder(services)))
+	mux.Handle("POST /api/batches/{id}/items/{itemID}/pause", gate(handleBatchItemPause(services)))
+	mux.Handle("POST /api/batches/{id}/items/{itemID}/resume", gate(handleBatchItemResume(services)))
+	mux.Handle("POST /api/batches/{id}/items/{itemID}/prioritize", gate(handleBatchItemPrioritize(services)))
 	mux.Handle("DELETE /api/batches/{id}/items/{itemID}", gate(handleBatchItemCancel(services)))
 	mux.Handle("HEAD /api/batches/{batchID}/items/{itemID}/content", gate(handleBatchHead(services)))
 	mux.Handle("PATCH /api/batches/{batchID}/items/{itemID}/content", gate(handleBatchPatch(services, stall)))
@@ -465,13 +475,18 @@ func handleSessionInfo(svcs *Services) http.HandlerFunc {
 			Theme:           "system",
 			Locale:          "system",
 			ConflictPolicy:  string(transfer.ConflictKeepBoth),
-			Concurrency:     0,
-			ConcurrencyMode: "auto",
+			Concurrency:     transfer.DefaultConcurrentStreams,
+			ConcurrencyMode: transfer.ConcurrencyAuto,
 		}
 		if svcs != nil && svcs.SessionHints != nil {
 			hints = svcs.SessionHints()
-		} else if svcs != nil && svcs.Transfers != nil {
-			hints.ConflictPolicy = string(svcs.Transfers.ConflictPolicy())
+		} else if svcs != nil {
+			if svcs.Transfers != nil {
+				hints.ConflictPolicy = string(svcs.Transfers.ConflictPolicy())
+			}
+			if svcs.Coordinator != nil {
+				hints.ConcurrencyMode, hints.Concurrency = svcs.Coordinator.ConcurrencyConfig()
+			}
 		}
 		writeJSON(w, http.StatusOK, hints)
 	}
@@ -1610,9 +1625,16 @@ func handleBatchContent(svcs *Services, stall time.Duration) http.HandlerFunc {
 		batchID, itemID := r.PathValue("batchID"), r.PathValue("itemID")
 		sess.Begin()
 		defer sess.End()
-		// Claim exactly the named item, and only if it is the queue's next
-		// one. A stray request therefore never leaves another item leased.
-		lease, err := svcs.Coordinator.ClaimItem(sess.Key(), batchID, itemID)
+		// Claim the named item. Parallel workers opt into bounded concurrent claiming
+		// via X-Flitnix-Stream: parallel; standard requests preserve strict FIFO
+		// next-item verification.
+		var lease transfer.TransferLease
+		var err error
+		if r.Header.Get("X-Flitnix-Stream") == "parallel" {
+			lease, err = svcs.Coordinator.ClaimItemConcurrent(sess.Key(), batchID, itemID)
+		} else {
+			lease, err = svcs.Coordinator.ClaimItem(sess.Key(), batchID, itemID)
+		}
 		if err != nil {
 			writeBatchError(w, err)
 			return
@@ -1720,10 +1742,17 @@ func handleBatchContent(svcs *Services, stall time.Duration) http.HandlerFunc {
 			writeBatchError(w, completeErr)
 			return
 		}
-		if fullView, vErr := svcs.Coordinator.GetBatch(sess.Key(), batchID); vErr == nil {
-			svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, fullView)
+		isTerminal := view.State == transfer.BatchStateCompleted ||
+			view.State == transfer.BatchStateFailed ||
+			view.State == transfer.BatchStateCanceled
+		if !compact || isTerminal {
+			if fullView, vErr := svcs.Coordinator.GetBatch(sess.Key(), batchID); vErr == nil {
+				svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, fullView)
+			} else {
+				svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, view)
+			}
 		} else {
-			svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, view)
+			svcs.EmitPersonalProgress(sess.Key(), "batch-state:"+batchID, events.TypeBatchUpdated, view)
 		}
 		writeJSON(w, http.StatusOK, struct {
 			Written    int64              `json:"written"`

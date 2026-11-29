@@ -149,6 +149,22 @@ export function PairWithPeer(arg1:main.PeerPairRequest):Promise<client.PairResul
 
 export function PauseBatch(arg1:string):Promise<main.BatchView>;
 
+export function PauseBatchItem(arg1:string,arg2:string):Promise<main.BatchView>;
+
+export function PauseQueue():Promise<void>;
+
+export function PrioritizeBatchItemNext(arg1:string,arg2:string):Promise<main.BatchView>;
+
+export function PrioritizeBatchNext(arg1:string):Promise<main.BatchView>;
+
+export function ReorderBatchItems(arg1:string,arg2:Array<string>):Promise<main.BatchView>;
+
+export function ResumeBatchItem(arg1:string,arg2:string):Promise<main.BatchView>;
+
+export function ResumeQueue():Promise<void>;
+
+export function IsQueuePaused():Promise<boolean>;
+
 export function PickExportDestination():Promise<string>;
 
 export function PickFilesForPeer():Promise<Array<string>>;

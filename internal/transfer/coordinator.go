@@ -75,6 +75,16 @@ type LifecycleEvent struct {
 	Batches []TransferBatch
 }
 
+const (
+	ConcurrencyAuto   = "auto"
+	ConcurrencyManual = "manual"
+
+	SmallFileThresholdBytes  int64 = 10 << 20  // 10 MiB
+	LargeFileThresholdBytes  int64 = 100 << 20 // 100 MiB
+	DefaultConcurrentStreams int   = 4
+	MaxConcurrentStreamsCap  int   = 4
+)
+
 // CoordinatorConfig configures the in-memory batch coordinator.
 type CoordinatorConfig struct {
 	// Now is injectable so lifecycle timestamps can be deterministic in tests.
@@ -82,6 +92,12 @@ type CoordinatorConfig struct {
 	Now func() time.Time
 
 	OnChange func(CoordinatorState)
+
+	// ConcurrencyMode controls adaptive transfer parallelism ("auto" default or "manual").
+	ConcurrencyMode string
+
+	// MaxConcurrentStreams sets the upper stream limit (1..4; defaults to 4).
+	MaxConcurrentStreams int
 }
 
 type CoordinatorState struct {
@@ -102,16 +118,20 @@ type TransferLease struct {
 
 // QueueSnapshot is an immutable session-scoped queue projection.
 type QueueSnapshot struct {
-	Closed        bool
-	Paused        bool
-	ActiveLeaseID string
-	Batches       []BatchView
+	Closed          bool
+	Paused          bool
+	ActiveLeaseID   string
+	ActiveLeaseIDs  []string
+	ActiveCount     int
+	ConcurrencyMode string
+	MaxConcurrency  int
+	Batches         []BatchView
 }
 
 type coordinatorSession struct {
 	closed  bool
 	paused  bool
-	active  *activeLease
+	active  map[string]*activeLease
 	batches []string
 }
 
@@ -128,19 +148,35 @@ type coordinatorBatch struct {
 // Coordinator owns in-memory batch state. It does not perform file or network
 // I/O and is independent of Wails, HTTP, the frontend, and the OS.
 type Coordinator struct {
-	mu       sync.Mutex
-	now      func() time.Time
-	onChange func(CoordinatorState)
-	persist  func(LifecycleEvent) error
-	closed   bool
-	batches  map[string]*coordinatorBatch
-	sessions map[string]*coordinatorSession
+	mu                   sync.Mutex
+	now                  func() time.Time
+	onChange             func(CoordinatorState)
+	persist              func(LifecycleEvent) error
+	closed               bool
+	batches              map[string]*coordinatorBatch
+	sessions             map[string]*coordinatorSession
+	concurrencyMode      string
+	maxConcurrentStreams int
 
 	// durableErr latches the first failed durable transition so no later
 	// mutation can be acknowledged as durable when the journal is suspect.
 	durableErr error
 
 	onProgressHook func(sessionKey string, lease TransferLease, transferred int64)
+}
+
+func normalizeCoordinatorConcurrency(mode string, streams int) (string, int) {
+	switch mode {
+	case ConcurrencyManual:
+	default:
+		mode = ConcurrencyAuto
+	}
+	if streams <= 0 {
+		streams = DefaultConcurrentStreams
+	} else if streams > MaxConcurrentStreamsCap {
+		streams = MaxConcurrentStreamsCap
+	}
+	return mode, streams
 }
 
 // SetProgressHook registers an optional hook invoked upon every valid UpdateItemProgress call.
@@ -156,13 +192,31 @@ func NewCoordinator(cfg CoordinatorConfig) *Coordinator {
 	if now == nil {
 		now = time.Now
 	}
+	mode, streams := normalizeCoordinatorConcurrency(cfg.ConcurrencyMode, cfg.MaxConcurrentStreams)
 
 	return &Coordinator{
-		now:      now,
-		onChange: cfg.OnChange,
-		batches:  make(map[string]*coordinatorBatch),
-		sessions: make(map[string]*coordinatorSession),
+		now:                  now,
+		onChange:             cfg.OnChange,
+		batches:              make(map[string]*coordinatorBatch),
+		sessions:             make(map[string]*coordinatorSession),
+		concurrencyMode:      mode,
+		maxConcurrentStreams: streams,
 	}
+}
+
+// SetConcurrency updates the adaptive concurrency mode and stream cap (1..4).
+func (c *Coordinator) SetConcurrency(mode string, streams int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.concurrencyMode, c.maxConcurrentStreams = normalizeCoordinatorConcurrency(mode, streams)
+	c.notifyLocked()
+}
+
+// ConcurrencyConfig returns the active concurrency mode and stream cap.
+func (c *Coordinator) ConcurrencyConfig() (string, int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.concurrencyMode, c.maxConcurrentStreams
 }
 
 func (c *Coordinator) SetChangeHook(hook func(CoordinatorState)) {
@@ -643,12 +697,12 @@ func (c *Coordinator) PeekNext(sessionKey string) (ItemView, error) {
 	if session.paused {
 		return ItemView{}, ErrQueuePaused
 	}
-	if session.active != nil {
-		return ItemView{}, ErrNoEligibleItem
-	}
-	item, _, err := c.nextItemLocked(session)
+	item, _, err := c.nextUnclaimedItemLocked(session)
 	if err != nil {
 		return ItemView{}, err
+	}
+	if !c.canClaimLocked(session, item) {
+		return ItemView{}, ErrNoEligibleItem
 	}
 	return item.View(), nil
 }
@@ -661,23 +715,21 @@ func (c *Coordinator) ClaimNext(sessionKey string) (TransferLease, error) {
 	if err != nil {
 		return TransferLease{}, err
 	}
-	if session.active != nil {
-		return TransferLease{}, ErrNoEligibleItem
-	}
 	if session.paused {
 		return TransferLease{}, ErrQueuePaused
 	}
-	item, batch, err := c.nextItemLocked(session)
+	item, batch, err := c.nextUnclaimedItemLocked(session)
 	if err != nil {
 		return TransferLease{}, err
+	}
+	if !c.canClaimLocked(session, item) {
+		return TransferLease{}, ErrNoEligibleItem
 	}
 	return c.claimLocked(session, item, batch)
 }
 
-// ClaimItem leases one specific item, but only if it is exactly the item
-// ClaimNext would hand out. A request naming any other item is refused
-// without side effects, so a stray or out-of-order content request can never
-// leave an unrelated item leased (and the session queue stuck behind it).
+// ClaimItem leases one specific item, but only if it is the next unclaimed
+// eligible item in FIFO queue order and within the session's concurrency budget.
 func (c *Coordinator) ClaimItem(sessionKey, batchID, itemID string) (TransferLease, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -685,26 +737,62 @@ func (c *Coordinator) ClaimItem(sessionKey, batchID, itemID string) (TransferLea
 	if err != nil {
 		return TransferLease{}, err
 	}
-	if session.active != nil {
-		return TransferLease{}, ErrNoEligibleItem
-	}
 	if session.paused {
 		return TransferLease{}, ErrQueuePaused
 	}
-	item, batch, err := c.nextItemLocked(session)
+	item, batch, err := c.nextUnclaimedItemLocked(session)
 	if err != nil {
 		return TransferLease{}, err
 	}
 	if batch.batch.ID != batchID || item.ID != itemID || item.State != ItemStateQueued {
 		return TransferLease{}, ErrNoEligibleItem
 	}
+	if !c.canClaimLocked(session, item) {
+		return TransferLease{}, ErrNoEligibleItem
+	}
 	return c.claimLocked(session, item, batch)
 }
 
-// ClaimChunk leases one item for a resumable PATCH chunk. Unlike ClaimItem, it
-// accepts ItemStateInterrupted, ItemStateQueued, and ItemStateTransferring (when
-// no active chunk stream holds the lease between sequential PATCH chunks), and
-// refuses paused/discarded items with specific errors.
+// ClaimItemConcurrent leases a specific queued item from the session's front-most
+// active batch while obeying the adaptive concurrency budget. Used by parallel
+// workers so TCP arrival skew among simultaneously dispatched items does not
+// cause spurious out-of-order 409 conflicts.
+func (c *Coordinator) ClaimItemConcurrent(sessionKey, batchID, itemID string) (TransferLease, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	session, err := c.sessionForOperationLocked(sessionKey)
+	if err != nil {
+		return TransferLease{}, err
+	}
+	if session.paused {
+		return TransferLease{}, ErrQueuePaused
+	}
+	nextItem, nextBatch, err := c.nextUnclaimedItemLocked(session)
+	if err != nil {
+		return TransferLease{}, err
+	}
+	if nextBatch.batch.ID != batchID {
+		return TransferLease{}, ErrNoEligibleItem
+	}
+	if nextItem.ID == itemID {
+		if nextItem.State != ItemStateQueued || !c.canClaimLocked(session, nextItem) {
+			return TransferLease{}, ErrNoEligibleItem
+		}
+		return c.claimLocked(session, nextItem, nextBatch)
+	}
+	target := findItem(&nextBatch.batch, itemID)
+	if target == nil || target.State != ItemStateQueued || session.active[target.ID] != nil {
+		return TransferLease{}, ErrNoEligibleItem
+	}
+	// Do not allow an item to leapfrog past an unstarted batch-head that would
+	// hit the sequential large-file barrier, or exceed the active window.
+	if !c.canClaimLocked(session, target) {
+		return TransferLease{}, ErrNoEligibleItem
+	}
+	return c.claimLocked(session, target, nextBatch)
+}
+
+// ClaimChunk leases one item for a resumable PATCH chunk.
 func (c *Coordinator) ClaimChunk(sessionKey, batchID, itemID string) (TransferLease, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -712,11 +800,11 @@ func (c *Coordinator) ClaimChunk(sessionKey, batchID, itemID string) (TransferLe
 	if err != nil {
 		return TransferLease{}, err
 	}
-	if session.active != nil {
-		return TransferLease{}, ErrNoEligibleItem
-	}
 	if session.paused {
 		return TransferLease{}, ErrQueuePaused
+	}
+	if session.active[itemID] != nil {
+		return TransferLease{}, ErrNoEligibleItem
 	}
 	batch, err := c.ownedBatchLocked(sessionKey, batchID)
 	if err != nil {
@@ -738,12 +826,15 @@ func (c *Coordinator) ClaimChunk(sessionKey, batchID, itemID string) (TransferLe
 	default:
 		return TransferLease{}, ErrInvalidTransition
 	}
-	// Enforce FIFO order across eligible non-terminal items.
-	nextItem, nextBatch, err := c.nextItemLocked(session)
+	// Enforce FIFO order across eligible non-terminal unclaimed items.
+	nextItem, nextBatch, err := c.nextUnclaimedItemLocked(session)
 	if err != nil {
 		return TransferLease{}, err
 	}
 	if nextBatch.batch.ID != batchID || nextItem.ID != itemID {
+		return TransferLease{}, ErrNoEligibleItem
+	}
+	if !c.canClaimLocked(session, target) {
 		return TransferLease{}, ErrNoEligibleItem
 	}
 	alreadyTransferring := target.State == ItemStateTransferring && batch.batch.State == BatchStateTransferring
@@ -762,13 +853,13 @@ func (c *Coordinator) ClaimChunk(sessionKey, batchID, itemID string) (TransferLe
 		LeaseID: leaseID, BatchID: batch.batch.ID, ItemID: target.ID,
 		Sequence: target.Sequence, DeclaredSize: target.DeclaredSize, Item: target.View(),
 	}
-	session.active = &activeLease{TransferLease: lease}
+	c.ensureActiveLocked(session)[target.ID] = &activeLease{TransferLease: lease}
 	if !alreadyTransferring {
 		if err := c.commitLocked(LifecycleEvent{
 			Kind: LifecycleItemTransition, BatchID: batch.batch.ID, Item: target,
 			BatchState: batch.batch.State, Transferred: batch.batch.TransferredBytes,
 		}); err != nil {
-			session.active = nil
+			delete(session.active, target.ID)
 			return TransferLease{}, err
 		}
 	}
@@ -783,7 +874,7 @@ func (c *Coordinator) ReleaseChunkLease(sessionKey string, lease TransferLease, 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	session := c.sessions[sessionKey]
-	if session == nil || !sameLease(session.active, lease) {
+	if findLeaseLocked(session, lease) == nil {
 		return ErrLeaseInvalid
 	}
 	item, batch, err := c.itemForLeaseLocked(lease)
@@ -795,7 +886,7 @@ func (c *Coordinator) ReleaseChunkLease(sessionKey string, lease TransferLease, 
 		item.Transferred = committedBytes
 		batch.batch.TransferredBytes += delta
 	}
-	session.active = nil
+	delete(session.active, lease.ItemID)
 	c.notifyLocked()
 	return nil
 }
@@ -814,7 +905,7 @@ func (c *Coordinator) InterruptItem(sessionKey string, lease TransferLease, comm
 	if session == nil {
 		return BatchView{}, ErrWrongSession
 	}
-	if !sameLease(session.active, lease) {
+	if findLeaseLocked(session, lease) == nil {
 		return BatchView{}, ErrLeaseInvalid
 	}
 	item, batch, err := c.itemForLeaseLocked(lease)
@@ -828,8 +919,10 @@ func (c *Coordinator) InterruptItem(sessionKey string, lease TransferLease, comm
 	}
 	item.State = ItemStateInterrupted
 	item.Error = msg
-	session.active = nil
-	batch.batch.State = BatchStateInterrupted
+	delete(session.active, lease.ItemID)
+	if !c.batchHasActiveLocked(session, batch.batch.ID) {
+		batch.batch.State = BatchStateInterrupted
+	}
 	batch.batch.Error = msg
 	c.notifyLocked()
 	if err := c.commitLocked(LifecycleEvent{
@@ -862,13 +955,13 @@ func (c *Coordinator) PauseBatch(sessionKey, batchID string) (BatchView, []strin
 			changed := false
 			for i := range batch.batch.Items {
 				item := &batch.batch.Items[i]
-				if session.active != nil && session.active.ItemID == item.ID {
-					if session.active.publishing {
+				if al := session.active[item.ID]; al != nil {
+					if al.publishing {
 						continue
 					}
 					// Release the lease WITHOUT invoking the cancellation
 					// callback: pause must not cancel or erase the upload.
-					session.active = nil
+					delete(session.active, item.ID)
 				}
 				switch item.State {
 				case ItemStateQueued, ItemStateTransferring, ItemStateInterrupted:
@@ -891,6 +984,9 @@ func (c *Coordinator) PauseBatch(sessionKey, batchID string) (BatchView, []strin
 				err = c.commitBatchLocked(batch)
 			} else {
 				view = batch.batch.View()
+			}
+			if err == nil {
+				c.notifyLocked()
 			}
 		}
 	}
@@ -951,7 +1047,7 @@ func (c *Coordinator) ResumeBatch(sessionKey, batchID string) (BatchView, []stri
 // DiscardBatch explicitly discards unfinished/paused/interrupted items in a batch,
 // returning their contentIDs so staging files and quota reservations are released.
 func (c *Coordinator) DiscardBatch(sessionKey, batchID string) (BatchView, []string, error) {
-	var cancel context.CancelFunc
+	var cancels []context.CancelFunc
 	var contentIDs []string
 	var view BatchView
 	c.mu.Lock()
@@ -964,15 +1060,17 @@ func (c *Coordinator) DiscardBatch(sessionKey, batchID string) (BatchView, []str
 			session := c.sessions[sessionKey]
 			for i := range batch.batch.Items {
 				item := &batch.batch.Items[i]
-				if session.active != nil && session.active.ItemID == item.ID {
-					if session.active.publishing {
+				if al := session.active[item.ID]; al != nil {
+					if al.publishing {
 						continue
 					}
-					cancel = session.active.cancel
-					session.active = nil
+					if al.cancel != nil {
+						cancels = append(cancels, al.cancel)
+					}
+					delete(session.active, item.ID)
 				}
 				switch item.State {
-				case ItemStateCompleted, ItemStateRejected, ItemStateCanceled, ItemStateFailed, ItemStateDiscarded:
+				case ItemStateCompleted, ItemStateSkipped, ItemStateRejected, ItemStateCanceled, ItemStateFailed, ItemStateDiscarded:
 				default:
 					if item.Transferred > 0 {
 						batch.batch.TransferredBytes -= item.Transferred
@@ -992,7 +1090,7 @@ func (c *Coordinator) DiscardBatch(sessionKey, batchID string) (BatchView, []str
 		}
 	}
 	c.mu.Unlock()
-	if cancel != nil {
+	for _, cancel := range cancels {
 		cancel()
 	}
 	if err != nil {
@@ -1015,12 +1113,12 @@ func (c *Coordinator) claimLocked(session *coordinatorSession, item *TransferIte
 		LeaseID: leaseID, BatchID: batch.batch.ID, ItemID: item.ID,
 		Sequence: item.Sequence, DeclaredSize: item.DeclaredSize, Item: item.View(),
 	}
-	session.active = &activeLease{TransferLease: lease}
+	c.ensureActiveLocked(session)[item.ID] = &activeLease{TransferLease: lease}
 	if err := c.commitLocked(LifecycleEvent{
 		Kind: LifecycleItemTransition, BatchID: batch.batch.ID, Item: item,
 		BatchState: batch.batch.State, Transferred: batch.batch.TransferredBytes,
 	}); err != nil {
-		session.active = nil
+		delete(session.active, item.ID)
 		return TransferLease{}, err
 	}
 	return lease, nil
@@ -1035,10 +1133,11 @@ func (c *Coordinator) RegisterCancellation(sessionKey string, lease TransferLeas
 	if err != nil {
 		return err
 	}
-	if !sameLease(session.active, lease) {
+	al := findLeaseLocked(session, lease)
+	if al == nil {
 		return ErrLeaseInvalid
 	}
-	session.active.cancel = cancel
+	al.cancel = cancel
 	return nil
 }
 
@@ -1051,7 +1150,7 @@ func (c *Coordinator) UpdateItemProgress(sessionKey string, lease TransferLease,
 	if err != nil {
 		return err
 	}
-	if !sameLease(session.active, lease) {
+	if findLeaseLocked(session, lease) == nil {
 		return ErrLeaseInvalid
 	}
 	item, batch, err := c.itemForLeaseLocked(lease)
@@ -1081,10 +1180,11 @@ func (c *Coordinator) MarkItemPublishing(sessionKey string, lease TransferLease)
 	if err != nil {
 		return err
 	}
-	if !sameLease(session.active, lease) {
+	al := findLeaseLocked(session, lease)
+	if al == nil {
 		return ErrLeaseInvalid
 	}
-	session.active.publishing = true
+	al.publishing = true
 	return nil
 }
 
@@ -1112,15 +1212,16 @@ func (c *Coordinator) completeItem(sessionKey string, lease TransferLease, sha25
 	if session == nil {
 		return BatchView{}, ErrWrongSession
 	}
+	al := findLeaseLocked(session, lease)
 	if session.closed || c.closed {
-		if session.active == nil || !session.active.publishing || !sameLease(session.active, lease) {
+		if al == nil || !al.publishing {
 			if c.closed {
 				return BatchView{}, ErrCoordinatorClosed
 			}
 			return BatchView{}, ErrSessionClosed
 		}
 	}
-	if !sameLease(session.active, lease) {
+	if al == nil {
 		return BatchView{}, ErrLeaseInvalid
 	}
 	item, batch, err := c.itemForLeaseLocked(lease)
@@ -1142,9 +1243,11 @@ func (c *Coordinator) completeItem(sessionKey string, lease TransferLease, sha25
 		}
 	}
 	item.SHA256 = sha256
-	session.active = nil
+	delete(session.active, lease.ItemID)
 	if allItemsTerminal(batch.batch.Items) {
 		c.finishBatchLocked(batch)
+	} else if c.batchHasActiveLocked(session, batch.batch.ID) {
+		batch.batch.State = BatchStateTransferring
 	} else {
 		batch.batch.State = BatchStateQueued
 	}
@@ -1173,15 +1276,16 @@ func (c *Coordinator) FailItem(sessionKey string, lease TransferLease, transferE
 	if session == nil {
 		return BatchView{}, ErrWrongSession
 	}
+	al := findLeaseLocked(session, lease)
 	if session.closed || c.closed {
-		if session.active == nil || !session.active.publishing || !sameLease(session.active, lease) {
+		if al == nil || !al.publishing {
 			if c.closed {
 				return BatchView{}, ErrCoordinatorClosed
 			}
 			return BatchView{}, ErrSessionClosed
 		}
 	}
-	if !sameLease(session.active, lease) {
+	if al == nil {
 		return BatchView{}, ErrLeaseInvalid
 	}
 	item, batch, err := c.itemForLeaseLocked(lease)
@@ -1190,7 +1294,7 @@ func (c *Coordinator) FailItem(sessionKey string, lease TransferLease, transferE
 	}
 	item.State = ItemStateFailed
 	item.Error = transferErr.Error()
-	session.active = nil
+	delete(session.active, lease.ItemID)
 	if session.closed || c.closed {
 		if allItemsTerminal(batch.batch.Items) {
 			c.finishBatchLocked(batch)
@@ -1220,31 +1324,48 @@ func (c *Coordinator) FailBatch(sessionKey string, lease TransferLease, transfer
 	if transferErr == nil {
 		transferErr = errors.New("transfer: item failed")
 	}
+	var cancels []context.CancelFunc
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	session := c.sessions[sessionKey]
 	if session == nil {
+		c.mu.Unlock()
 		return BatchView{}, ErrWrongSession
 	}
+	al := findLeaseLocked(session, lease)
 	if session.closed || c.closed {
-		if session.active == nil || !session.active.publishing || !sameLease(session.active, lease) {
+		if al == nil || !al.publishing {
+			c.mu.Unlock()
 			if c.closed {
 				return BatchView{}, ErrCoordinatorClosed
 			}
 			return BatchView{}, ErrSessionClosed
 		}
 	}
-	if !sameLease(session.active, lease) {
+	if al == nil {
+		c.mu.Unlock()
 		return BatchView{}, ErrLeaseInvalid
 	}
 	failed, batch, err := c.itemForLeaseLocked(lease)
 	if err != nil {
+		c.mu.Unlock()
 		return BatchView{}, err
 	}
+	delete(session.active, lease.ItemID)
+	hasPublishing := false
 	for i := range batch.batch.Items {
 		item := &batch.batch.Items[i]
-		if item.State == ItemStateCompleted {
+		if item.State == ItemStateCompleted || item.State == ItemStateSkipped {
 			continue
+		}
+		if other := session.active[item.ID]; other != nil {
+			if other.publishing {
+				hasPublishing = true
+				continue
+			}
+			if other.cancel != nil {
+				cancels = append(cancels, other.cancel)
+			}
+			delete(session.active, item.ID)
 		}
 		if item.Transferred > 0 {
 			batch.batch.TransferredBytes -= item.Transferred
@@ -1258,38 +1379,31 @@ func (c *Coordinator) FailBatch(sessionKey string, lease TransferLease, transfer
 			item.Error = "batch stopped after a failed item"
 		}
 	}
-	session.active = nil
-	if session.closed || c.closed {
-		c.finishBatchLocked(batch)
-	} else {
-		batch.batch.State = BatchStateFailed
-		batch.batch.Error = failed.Error
-		if batch.batch.CompletedAt.IsZero() {
-			batch.batch.CompletedAt = c.now()
+	if !hasPublishing {
+		if session.closed || c.closed {
+			c.finishBatchLocked(batch)
+		} else {
+			batch.batch.State = BatchStateFailed
+			batch.batch.Error = failed.Error
+			if batch.batch.CompletedAt.IsZero() {
+				batch.batch.CompletedAt = c.now()
+			}
 		}
 	}
-	if err := c.commitBatchLocked(batch); err != nil {
-		return BatchView{}, err
+	commitErr := c.commitBatchLocked(batch)
+	view := batch.batch.View()
+	c.mu.Unlock()
+	for _, cancel := range cancels {
+		cancel()
 	}
-	return batch.batch.View(), nil
+	if commitErr != nil {
+		return BatchView{}, commitErr
+	}
+	return view, nil
 }
 
 // CancelItem cancels a queued or active item. The active cancellation callback
 // is deliberately invoked after releasing the coordinator mutex.
-//
-// The transition rules are deterministic:
-//   - an already canceled item is a no-op, so a retried or racing cancel is
-//     idempotent;
-//   - completed, rejected and failed items cannot be canceled (a failed item
-//     has its own retry path);
-//   - an item in a batch that already reached a terminal state is refused;
-//   - a queued (not yet claimed) item is canceled without touching the active
-//     lease, so later items stay eligible;
-//   - an active item releases its lease and cancellation callback.
-//
-// A batch finishes as soon as every item is terminal: all-completed means
-// "completed", any intentional cancellation means "canceled". Completed items
-// and their byte counts are preserved.
 func (c *Coordinator) CancelItem(sessionKey, batchID, itemID string) error {
 	var cancel context.CancelFunc
 	c.mu.Lock()
@@ -1306,19 +1420,19 @@ func (c *Coordinator) CancelItem(sessionKey, batchID, itemID string) error {
 				err = ErrItemNotFound
 			case item.State == ItemStateCanceled:
 				// Already canceled: a repeated or concurrent cancel is a no-op.
-			case item.State == ItemStateCompleted || item.State == ItemStateRejected || item.State == ItemStateFailed || item.State == ItemStateDiscarded:
+			case item.State == ItemStateCompleted || item.State == ItemStateSkipped || item.State == ItemStateRejected || item.State == ItemStateFailed || item.State == ItemStateDiscarded:
 				err = ErrInvalidTransition
 			case batch.batch.State == BatchStateCompleted || batch.batch.State == BatchStateRejected ||
 				batch.batch.State == BatchStateCanceled || batch.batch.State == BatchStateFailed:
 				err = ErrInvalidTransition
 			default:
-				if session.active != nil && session.active.ItemID == itemID {
-					if session.active.publishing {
+				if al := session.active[itemID]; al != nil {
+					if al.publishing {
 						err = ErrInvalidTransition
 						break
 					}
-					cancel = session.active.cancel
-					session.active = nil
+					cancel = al.cancel
+					delete(session.active, itemID)
 				}
 				if item.Transferred > 0 {
 					batch.batch.TransferredBytes -= item.Transferred
@@ -1369,7 +1483,7 @@ func (c *Coordinator) RetryItem(sessionKey, batchID, itemID string) (BatchView, 
 	if item == nil {
 		return BatchView{}, ErrItemNotFound
 	}
-	if item.State != ItemStateFailed || session.active != nil {
+	if item.State != ItemStateFailed || len(session.active) > 0 {
 		return BatchView{}, ErrInvalidTransition
 	}
 	batch.batch.TransferredBytes -= item.Transferred
@@ -1472,6 +1586,282 @@ func (c *Coordinator) SessionKeys() []string {
 	return out
 }
 
+// PauseSession suspends claiming any further items in the session queue without
+// canceling already-active item leases.
+func (c *Coordinator) PauseSession(sessionKey string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	session, err := c.sessionForOperationLocked(sessionKey)
+	if err != nil {
+		return err
+	}
+	session.paused = true
+	c.notifyLocked()
+	return nil
+}
+
+// ResumeSession clears the session-level queue pause flag so queued items
+// become eligible to claim again.
+func (c *Coordinator) ResumeSession(sessionKey string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	session, err := c.sessionForOperationLocked(sessionKey)
+	if err != nil {
+		return err
+	}
+	session.paused = false
+	c.notifyLocked()
+	return nil
+}
+
+// PauseItem pauses one item inside a batch without stalling sibling queued items.
+// Returns the item's ContentID (if any) so the caller can pause the underlying upload.
+func (c *Coordinator) PauseItem(sessionKey, batchID, itemID string) (BatchView, string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	batch, err := c.ownedBatchLocked(sessionKey, batchID)
+	if err != nil {
+		return BatchView{}, "", err
+	}
+	item := findItem(&batch.batch, itemID)
+	if item == nil {
+		return BatchView{}, "", ErrItemNotFound
+	}
+	session := c.sessions[sessionKey]
+	if al := session.active[item.ID]; al != nil {
+		if al.publishing {
+			return BatchView{}, "", ErrInvalidTransition
+		}
+		delete(session.active, item.ID)
+	}
+	switch item.State {
+	case ItemStateQueued, ItemStateTransferring, ItemStateInterrupted:
+		item.State = ItemStatePaused
+	case ItemStatePaused:
+		return batch.batch.View(), item.ContentID, nil
+	default:
+		return BatchView{}, "", ErrInvalidTransition
+	}
+	allPausedOrTerminal := true
+	hasActive := c.batchHasActiveLocked(session, batch.batch.ID)
+	for _, it := range batch.batch.Items {
+		if it.State == ItemStateQueued || it.State == ItemStateInterrupted || it.State == ItemStateTransferring {
+			allPausedOrTerminal = false
+			break
+		}
+	}
+	if allPausedOrTerminal && !hasActive && batch.batch.ApprovalState == ApprovalApproved {
+		batch.batch.State = BatchStatePaused
+	} else if hasActive {
+		batch.batch.State = BatchStateTransferring
+	} else if batch.batch.ApprovalState == ApprovalApproved && !allItemsTerminal(batch.batch.Items) {
+		batch.batch.State = BatchStateQueued
+	}
+	c.notifyLocked()
+	if err := c.commitLocked(LifecycleEvent{
+		Kind: LifecycleItemTransition, BatchID: batch.batch.ID, Item: item,
+		BatchState: batch.batch.State, Transferred: batch.batch.TransferredBytes,
+	}); err != nil {
+		return BatchView{}, "", err
+	}
+	return batch.batch.View(), item.ContentID, nil
+}
+
+// ResumeItem resumes a single paused item back into queued/interrupted state.
+func (c *Coordinator) ResumeItem(sessionKey, batchID, itemID string) (BatchView, string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	batch, err := c.ownedBatchLocked(sessionKey, batchID)
+	if err != nil {
+		return BatchView{}, "", err
+	}
+	if batch.batch.ApprovalState != ApprovalApproved {
+		return BatchView{}, "", ErrInvalidTransition
+	}
+	item := findItem(&batch.batch, itemID)
+	if item == nil {
+		return BatchView{}, "", ErrItemNotFound
+	}
+	if item.State != ItemStatePaused {
+		return BatchView{}, "", ErrInvalidTransition
+	}
+	if item.Transferred > 0 {
+		item.State = ItemStateInterrupted
+		if batch.batch.State == BatchStatePaused {
+			batch.batch.State = BatchStateInterrupted
+		}
+	} else {
+		item.State = ItemStateQueued
+		if batch.batch.State == BatchStatePaused {
+			batch.batch.State = BatchStateQueued
+		}
+	}
+	item.Error = ""
+	batch.batch.Error = ""
+	c.notifyLocked()
+	if err := c.commitLocked(LifecycleEvent{
+		Kind: LifecycleItemTransition, BatchID: batch.batch.ID, Item: item,
+		BatchState: batch.batch.State, Transferred: batch.batch.TransferredBytes,
+	}); err != nil {
+		return BatchView{}, "", err
+	}
+	return batch.batch.View(), item.ContentID, nil
+}
+
+// ReorderBatchItems reorders the items of a batch according to itemIDs.
+// Every existing item ID must appear exactly once.
+func (c *Coordinator) ReorderBatchItems(sessionKey, batchID string, itemIDs []string) (BatchView, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	batch, err := c.ownedBatchLocked(sessionKey, batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	if len(itemIDs) != len(batch.batch.Items) {
+		return BatchView{}, ErrInvalidTransition
+	}
+	byID := make(map[string]TransferItem, len(batch.batch.Items))
+	for _, it := range batch.batch.Items {
+		byID[it.ID] = it
+	}
+	reordered := make([]TransferItem, 0, len(batch.batch.Items))
+	seen := make(map[string]bool, len(batch.batch.Items))
+	for i, id := range itemIDs {
+		it, ok := byID[id]
+		if !ok || seen[id] {
+			return BatchView{}, ErrItemNotFound
+		}
+		seen[id] = true
+		it.Sequence = i
+		reordered = append(reordered, it)
+	}
+	batch.batch.Items = reordered
+	c.notifyLocked()
+	if err := c.commitBatchLocked(batch); err != nil {
+		return BatchView{}, err
+	}
+	return batch.batch.View(), nil
+}
+
+// PrioritizeItemNext moves an unclaimed eligible item immediately ahead of all
+// other unclaimed items in its batch and moves that batch to the head of
+// unstarted work in the session queue.
+func (c *Coordinator) PrioritizeItemNext(sessionKey, batchID, itemID string) (BatchView, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	session, err := c.sessionForOperationLocked(sessionKey)
+	if err != nil {
+		return BatchView{}, err
+	}
+	batch, err := c.ownedBatchLocked(sessionKey, batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	idx := -1
+	for i := range batch.batch.Items {
+		if batch.batch.Items[i].ID == itemID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return BatchView{}, ErrItemNotFound
+	}
+	target := batch.batch.Items[idx]
+	switch target.State {
+	case ItemStateQueued, ItemStateInterrupted:
+		if session.active[target.ID] != nil {
+			return BatchView{}, ErrInvalidTransition
+		}
+	default:
+		return BatchView{}, ErrInvalidTransition
+	}
+	// Place target right at index 0 (or after any already-completed/active items
+	// doesn't hurt, placing ahead of any other queued/interrupted items ensures
+	// nextUnclaimedItemLocked finds it first inside this batch).
+	insertAt := 0
+	for i := 0; i < len(batch.batch.Items); i++ {
+		st := batch.batch.Items[i].State
+		if st == ItemStateQueued || st == ItemStateInterrupted {
+			insertAt = i
+			break
+		}
+		insertAt = i + 1
+	}
+	if idx != insertAt {
+		without := make([]TransferItem, 0, len(batch.batch.Items))
+		without = append(without, batch.batch.Items[:idx]...)
+		without = append(without, batch.batch.Items[idx+1:]...)
+		if insertAt > idx {
+			insertAt--
+		}
+		updated := make([]TransferItem, 0, len(batch.batch.Items))
+		updated = append(updated, without[:insertAt]...)
+		updated = append(updated, target)
+		updated = append(updated, without[insertAt:]...)
+		for i := range updated {
+			updated[i].Sequence = i
+		}
+		batch.batch.Items = updated
+	}
+	c.moveBatchFrontLocked(session, batchID)
+	c.notifyLocked()
+	if err := c.commitBatchLocked(batch); err != nil {
+		return BatchView{}, err
+	}
+	return batch.batch.View(), nil
+}
+
+// PrioritizeBatchNext moves batchID ahead of other queued batches in the session.
+func (c *Coordinator) PrioritizeBatchNext(sessionKey, batchID string) (BatchView, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	session, err := c.sessionForOperationLocked(sessionKey)
+	if err != nil {
+		return BatchView{}, err
+	}
+	batch, err := c.ownedBatchLocked(sessionKey, batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	c.moveBatchFrontLocked(session, batchID)
+	c.notifyLocked()
+	return batch.batch.View(), nil
+}
+
+func (c *Coordinator) moveBatchFrontLocked(session *coordinatorSession, batchID string) {
+	pos := -1
+	for i, id := range session.batches {
+		if id == batchID {
+			pos = i
+			break
+		}
+	}
+	if pos <= 0 {
+		return
+	}
+	without := make([]string, 0, len(session.batches))
+	without = append(without, session.batches[:pos]...)
+	without = append(without, session.batches[pos+1:]...)
+	// Move directly ahead of batches without currently active leases, or position 0.
+	insertAt := len(without)
+	for i, id := range without {
+		b := c.batches[id]
+		if b == nil {
+			continue
+		}
+		if !c.batchHasActiveLocked(session, id) {
+			insertAt = i
+			break
+		}
+	}
+	reordered := make([]string, 0, len(session.batches))
+	reordered = append(reordered, without[:insertAt]...)
+	reordered = append(reordered, batchID)
+	reordered = append(reordered, without[insertAt:]...)
+	session.batches = reordered
+}
+
 // QueueStatus returns queue state and immutable batch snapshots.
 func (c *Coordinator) QueueStatus(sessionKey string) (QueueSnapshot, error) {
 	c.mu.Lock()
@@ -1480,13 +1870,24 @@ func (c *Coordinator) QueueStatus(sessionKey string) (QueueSnapshot, error) {
 	if err != nil {
 		return QueueSnapshot{}, err
 	}
-	out := QueueSnapshot{Closed: session.closed, Paused: session.paused}
-	if session.active != nil {
-		out.ActiveLeaseID = session.active.LeaseID
+	out := QueueSnapshot{
+		Closed:          session.closed,
+		Paused:          session.paused,
+		ActiveCount:     len(session.active),
+		ConcurrencyMode: c.concurrencyMode,
+		MaxConcurrency:  c.maxConcurrentStreams,
 	}
 	for _, id := range session.batches {
 		if batch, ok := c.batches[id]; ok {
 			out.Batches = append(out.Batches, batch.batch.View())
+			for _, it := range batch.batch.Items {
+				if al := session.active[it.ID]; al != nil && al.BatchID == id {
+					out.ActiveLeaseIDs = append(out.ActiveLeaseIDs, al.LeaseID)
+					if out.ActiveLeaseID == "" {
+						out.ActiveLeaseID = al.LeaseID
+					}
+				}
+			}
 		}
 	}
 	return out, nil
@@ -1497,21 +1898,19 @@ func (c *Coordinator) ActiveLeaseFor(sessionKey, batchID, itemID string) (Transf
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	session := c.sessions[sessionKey]
-	if session == nil || session.active == nil {
+	if session == nil || len(session.active) == 0 {
 		return TransferLease{}, false
 	}
-	if session.active.BatchID == batchID && session.active.ItemID == itemID {
-		return session.active.TransferLease, true
+	if al := session.active[itemID]; al != nil && al.BatchID == batchID {
+		return al.TransferLease, true
 	}
 	return TransferLease{}, false
 }
 
 // CloseSession cancels and closes a session. It is idempotent and prevents
-// later claims or retries. The active cancellation callback runs unlocked.
-// An in-flight upload that has already reserved publication is allowed to
-// settle its terminal outcome without being relabeled canceled.
+// later claims or retries. Active non-publishing cancellation callbacks run unlocked.
 func (c *Coordinator) CloseSession(sessionKey string) error {
-	var cancel context.CancelFunc
+	var cancels []context.CancelFunc
 	c.mu.Lock()
 	session, ok := c.sessions[sessionKey]
 	if !ok {
@@ -1523,25 +1922,25 @@ func (c *Coordinator) CloseSession(sessionKey string) error {
 		return nil
 	}
 	session.closed = true
-	var activePublishing bool
-	if session.active != nil {
-		if session.active.publishing {
-			activePublishing = true
-		} else {
-			cancel = session.active.cancel
-			session.active = nil
+	for itemID, al := range session.active {
+		if al.publishing {
+			continue
 		}
+		if al.cancel != nil {
+			cancels = append(cancels, al.cancel)
+		}
+		delete(session.active, itemID)
 	}
 	for _, id := range session.batches {
 		if batch := c.batches[id]; batch != nil {
 			var batchHasPublishing bool
 			for i := range batch.batch.Items {
 				item := &batch.batch.Items[i]
-				if activePublishing && session.active != nil && session.active.ItemID == item.ID {
+				if al := session.active[item.ID]; al != nil && al.publishing && al.BatchID == id {
 					batchHasPublishing = true
 					continue
 				}
-				if item.State != ItemStateCompleted && item.State != ItemStateRejected && item.State != ItemStateCanceled && item.State != ItemStateDiscarded {
+				if item.State != ItemStateCompleted && item.State != ItemStateSkipped && item.State != ItemStateRejected && item.State != ItemStateCanceled && item.State != ItemStateDiscarded {
 					if item.Transferred > 0 {
 						batch.batch.TransferredBytes -= item.Transferred
 						item.Transferred = 0
@@ -1561,10 +1960,6 @@ func (c *Coordinator) CloseSession(sessionKey string) error {
 			}
 		}
 	}
-	// Session closure is a durable lifecycle transition: a restart must not
-	// resurrect a closed session's queue. Every affected batch record is
-	// carried so replay can restore the terminal projection without
-	// re-running cancellation logic.
 	closed := make([]TransferBatch, 0, len(session.batches))
 	for _, id := range session.batches {
 		if batch := c.batches[id]; batch != nil {
@@ -1575,7 +1970,7 @@ func (c *Coordinator) CloseSession(sessionKey string) error {
 		Kind: LifecycleSessionClosed, BatchID: "", Batches: closed,
 	})
 	c.mu.Unlock()
-	if cancel != nil {
+	for _, cancel := range cancels {
 		cancel()
 	}
 	if commitErr != nil {
@@ -1598,23 +1993,21 @@ func (c *Coordinator) Close() {
 			continue
 		}
 		session.closed = true
-		var activePublishing bool
-		if session.active != nil {
-			if session.active.publishing {
-				activePublishing = true
-			} else {
-				if session.active.cancel != nil {
-					cancels = append(cancels, session.active.cancel)
-				}
-				session.active = nil
+		for itemID, al := range session.active {
+			if al.publishing {
+				continue
 			}
+			if al.cancel != nil {
+				cancels = append(cancels, al.cancel)
+			}
+			delete(session.active, itemID)
 		}
 		for _, id := range session.batches {
 			if batch := c.batches[id]; batch != nil {
 				var batchHasPublishing bool
 				for i := range batch.batch.Items {
 					item := &batch.batch.Items[i]
-					if activePublishing && session.active != nil && session.active.ItemID == item.ID {
+					if al := session.active[item.ID]; al != nil && al.publishing && al.BatchID == id {
 						batchHasPublishing = true
 						continue
 					}
@@ -1646,7 +2039,7 @@ func (c *Coordinator) Close() {
 }
 
 func (c *Coordinator) endBatch(sessionKey, batchID string, state BatchState, approval ApprovalState, itemState ItemState) (BatchView, error) {
-	var cancel context.CancelFunc
+	var cancels []context.CancelFunc
 	var view BatchView
 	c.mu.Lock()
 	batch, err := c.ownedBatchLocked(sessionKey, batchID)
@@ -1658,15 +2051,17 @@ func (c *Coordinator) endBatch(sessionKey, batchID string, state BatchState, app
 			hasPublishing := false
 			for i := range batch.batch.Items {
 				item := &batch.batch.Items[i]
-				if session.active != nil && session.active.ItemID == item.ID {
-					if session.active.publishing {
+				if al := session.active[item.ID]; al != nil && al.BatchID == batchID {
+					if al.publishing {
 						hasPublishing = true
 						continue
 					}
-					cancel = session.active.cancel
-					session.active = nil
+					if al.cancel != nil {
+						cancels = append(cancels, al.cancel)
+					}
+					delete(session.active, item.ID)
 				}
-				if item.State != ItemStateCompleted && item.State != ItemStateRejected && item.State != ItemStateCanceled && item.State != ItemStateFailed && item.State != ItemStateDiscarded {
+				if item.State != ItemStateCompleted && item.State != ItemStateSkipped && item.State != ItemStateRejected && item.State != ItemStateCanceled && item.State != ItemStateFailed && item.State != ItemStateDiscarded {
 					if item.Transferred > 0 {
 						batch.batch.TransferredBytes -= item.Transferred
 						item.Transferred = 0
@@ -1695,7 +2090,7 @@ func (c *Coordinator) endBatch(sessionKey, batchID string, state BatchState, app
 		}
 	}
 	c.mu.Unlock()
-	if cancel != nil {
+	for _, cancel := range cancels {
 		cancel()
 	}
 	if err != nil {
@@ -1707,10 +2102,83 @@ func (c *Coordinator) endBatch(sessionKey, batchID string, state BatchState, app
 func (c *Coordinator) sessionLocked(sessionKey string) *coordinatorSession {
 	session := c.sessions[sessionKey]
 	if session == nil {
-		session = &coordinatorSession{}
+		session = &coordinatorSession{active: make(map[string]*activeLease)}
 		c.sessions[sessionKey] = session
 	}
 	return session
+}
+
+func (c *Coordinator) ensureActiveLocked(session *coordinatorSession) map[string]*activeLease {
+	if session.active == nil {
+		session.active = make(map[string]*activeLease)
+	}
+	return session.active
+}
+
+func findLeaseLocked(session *coordinatorSession, lease TransferLease) *activeLease {
+	if session == nil || session.active == nil {
+		return nil
+	}
+	al := session.active[lease.ItemID]
+	if sameLease(al, lease) {
+		return al
+	}
+	return nil
+}
+
+func (c *Coordinator) batchHasActiveLocked(session *coordinatorSession, batchID string) bool {
+	if session == nil || len(session.active) == 0 {
+		return false
+	}
+	for _, al := range session.active {
+		if al.BatchID == batchID {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Coordinator) effectiveConcurrencyLimitLocked(session *coordinatorSession, candidate *TransferItem) int {
+	limit := c.maxConcurrentStreams
+	if limit <= 0 {
+		limit = DefaultConcurrentStreams
+	} else if limit > MaxConcurrentStreamsCap {
+		limit = MaxConcurrentStreamsCap
+	}
+	if c.concurrencyMode == ConcurrencyManual {
+		return limit
+	}
+	// Auto mode: keep large files (>= 100 MiB) sequential by default, allow conservative
+	// medium-file concurrency (<= 2), and full bounded parallelism (up to maxStreams)
+	// for small files (< 10 MiB).
+	if candidate != nil && candidate.DeclaredSize >= LargeFileThresholdBytes {
+		return 1
+	}
+	for _, al := range session.active {
+		if al.DeclaredSize >= LargeFileThresholdBytes {
+			return 1
+		}
+	}
+	isMedium := candidate != nil && candidate.DeclaredSize >= SmallFileThresholdBytes
+	if !isMedium {
+		for _, al := range session.active {
+			if al.DeclaredSize >= SmallFileThresholdBytes {
+				isMedium = true
+				break
+			}
+		}
+	}
+	if isMedium && limit > 2 {
+		return 2
+	}
+	return limit
+}
+
+func (c *Coordinator) canClaimLocked(session *coordinatorSession, candidate *TransferItem) bool {
+	if candidate != nil && session.active[candidate.ID] != nil {
+		return false
+	}
+	return len(session.active) < c.effectiveConcurrencyLimitLocked(session, candidate)
 }
 
 func (c *Coordinator) sessionForOperationLocked(sessionKey string) (*coordinatorSession, error) {
@@ -1745,7 +2213,7 @@ func (c *Coordinator) ownedBatchLocked(sessionKey, batchID string) (*coordinator
 	return batch, nil
 }
 
-func (c *Coordinator) nextItemLocked(session *coordinatorSession) (*TransferItem, *coordinatorBatch, error) {
+func (c *Coordinator) nextUnclaimedItemLocked(session *coordinatorSession) (*TransferItem, *coordinatorBatch, error) {
 	for _, batchID := range session.batches {
 		batch := c.batches[batchID]
 		if batch == nil {
@@ -1762,6 +2230,9 @@ func (c *Coordinator) nextItemLocked(session *coordinatorSession) (*TransferItem
 			item := &batch.batch.Items[i]
 			switch item.State {
 			case ItemStateQueued, ItemStateInterrupted, ItemStateTransferring:
+				if session.active[item.ID] != nil {
+					continue
+				}
 				return item, batch, nil
 			case ItemStateFailed:
 				if !session.paused && strings.HasPrefix(item.Error, "quarantined:") {
@@ -1769,13 +2240,12 @@ func (c *Coordinator) nextItemLocked(session *coordinatorSession) (*TransferItem
 				}
 				return nil, nil, ErrQueuePaused
 			case ItemStatePaused:
-				// Paused item stalls remaining items in this batch without blocking other batches.
-				goto nextBatch
+				// Individual paused items do not block later eligible items in the batch.
+				continue
 			case ItemStatePending, ItemStateApproved:
 				return nil, nil, ErrNoEligibleItem
 			}
 		}
-	nextBatch:
 	}
 	return nil, nil, ErrNoEligibleItem
 }
@@ -1873,6 +2343,12 @@ func (c *Coordinator) recomputeBatchTerminalStateLocked(batch *coordinatorBatch)
 	if batch.batch.ApprovalState == ApprovalPending {
 		batch.batch.State = BatchStatePending
 		return
+	}
+	for _, it := range batch.batch.Items {
+		if it.State == ItemStateTransferring {
+			batch.batch.State = BatchStateTransferring
+			return
+		}
 	}
 	batch.batch.State = BatchStateQueued
 }

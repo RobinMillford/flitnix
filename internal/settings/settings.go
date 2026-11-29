@@ -13,7 +13,7 @@ import (
 
 const (
 	// CurrentSchemaVersion is the current version of the settings file schema.
-	CurrentSchemaVersion = 9
+	CurrentSchemaVersion = 10
 
 	DefaultHistoryRetentionDays = 90
 	DefaultHistoryMaxRecords    = 5000
@@ -30,6 +30,12 @@ const (
 	ConflictSkipIdentical = "skip_identical"
 	ConflictOverwrite     = "overwrite"
 	ConflictAsk           = "ask"
+
+	// Allowed transfer concurrency modes (G16)
+	ConcurrencyAuto   = "auto"
+	ConcurrencyManual = "manual"
+	DefaultStreams    = 4
+	MaxStreams        = 4
 
 	// Allowed visibility modes (matching devices.VisibilityMode)
 	VisibilityHidden            = "hidden"
@@ -71,6 +77,8 @@ type Settings struct {
 	LocalHTTPSEnabled         bool      `json:"localHttpsEnabled"`
 	AutoClipboardSync         bool      `json:"autoClipboardSync"`
 	ConflictPolicy            string    `json:"conflictPolicy"`
+	TransferConcurrencyMode   string    `json:"transferConcurrencyMode"`
+	TransferConcurrency       int       `json:"transferConcurrency"`
 	UpdatedAt                 time.Time `json:"updatedAt"`
 }
 
@@ -100,6 +108,8 @@ func DefaultSettings() Settings {
 		HistoryRetentionDays:      DefaultHistoryRetentionDays,
 		HistoryMaxRecords:         DefaultHistoryMaxRecords,
 		ConflictPolicy:            ConflictKeepBoth,
+		TransferConcurrencyMode:   ConcurrencyAuto,
+		TransferConcurrency:       DefaultStreams,
 		UpdatedAt:                 time.Now().UTC(),
 	}
 }
@@ -231,6 +241,18 @@ func ValidateAndNormalize(s Settings) Settings {
 		s.ConflictPolicy = ConflictKeepBoth
 	}
 
+	cm := strings.ToLower(strings.TrimSpace(s.TransferConcurrencyMode))
+	if cm == ConcurrencyManual {
+		s.TransferConcurrencyMode = ConcurrencyManual
+	} else {
+		s.TransferConcurrencyMode = ConcurrencyAuto
+	}
+	if s.TransferConcurrency <= 0 {
+		s.TransferConcurrency = DefaultStreams
+	} else if s.TransferConcurrency > MaxStreams {
+		s.TransferConcurrency = MaxStreams
+	}
+
 	return s
 }
 
@@ -273,6 +295,14 @@ func migrateSettings(old Settings) Settings {
 	}
 	if old.Version < 9 && strings.TrimSpace(migrated.ConflictPolicy) == "" {
 		migrated.ConflictPolicy = ConflictKeepBoth
+	}
+	if old.Version < 10 {
+		if strings.TrimSpace(migrated.TransferConcurrencyMode) == "" {
+			migrated.TransferConcurrencyMode = ConcurrencyAuto
+		}
+		if migrated.TransferConcurrency <= 0 {
+			migrated.TransferConcurrency = DefaultStreams
+		}
 	}
 	migrated.Version = CurrentSchemaVersion
 	return migrated
