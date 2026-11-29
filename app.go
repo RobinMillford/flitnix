@@ -395,12 +395,13 @@ type App struct {
 	localHTTPS    *server.LocalHTTPSManager
 	pairing       *devices.PairingCoordinator
 	visibility    *devices.VisibilityManager
-	discovery     *discovery.Service
-	peerMgr       *peerTransferManager
-	bandwidth     *transfer.BandwidthController
-	scheduler     *schedule.Store
-	scheduleWake  chan struct{}
-	events        *events.Hub
+	discovery      *discovery.Service
+	peerMgr        *peerTransferManager
+	bandwidth      *transfer.BandwidthController
+	scheduler      *schedule.Store
+	scheduleWake   chan struct{}
+	shareCoalescer *shareBatchCoalescer
+	events         *events.Hub
 	thumbCache    *preview.ThumbCache
 	inhibitor     power.Inhibitor
 	updater       *update.Service
@@ -556,6 +557,16 @@ func NewApp() (*App, error) {
 		source:        netenv.DefaultSource(),
 		updater:       update.New(update.Config{RepoOwner: "RobinMillford", RepoName: "flitnix"}),
 	}
+	a.shareCoalescer = newShareBatchCoalescer(defaultShareCoalesceWindow, func(paths []string) {
+		views, err := a.AddDroppedSources(paths)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "flitnix: OS share integration partial error: %v\n", err)
+		}
+		if len(views) > 0 && a.ctx != nil && a.ctx.Value("frontend") != nil {
+			runtime.EventsEmit(a.ctx, "shares:added", map[string]any{"count": len(views)})
+		}
+		a.bringToFront()
+	})
 	hostIDForClip := ""
 	if hostIdentity != nil {
 		hostIDForClip = hostIdentity.HostID
@@ -858,30 +869,47 @@ fi
 	_ = os.WriteFile(scriptPath, []byte(content), 0o755)
 }
 
+func (a *App) enqueueExternalSharePaths(normPaths []string) {
+	if len(normPaths) == 0 {
+		a.bringToFront()
+		return
+	}
+	a.startupMu.Lock()
+	if !a.startupDone {
+		existing := make(map[string]bool, len(a.initialShares))
+		for _, p := range a.initialShares {
+			existing[p] = true
+		}
+		for _, p := range normPaths {
+			if !existing[p] {
+				existing[p] = true
+				a.initialShares = append(a.initialShares, p)
+			}
+		}
+		a.startupMu.Unlock()
+		a.bringToFront()
+		return
+	}
+	a.startupMu.Unlock()
+
+	if a.shareCoalescer != nil {
+		a.shareCoalescer.Enqueue(normPaths)
+		return
+	}
+	_, _ = a.AddDroppedSources(normPaths)
+	a.bringToFront()
+}
+
 // onSecondInstanceLaunch is invoked when a second instance of Flitnix launches.
 // It extracts file and folder arguments from the second instance, normalizes them
-// relative to the second instance's working directory, queues them into the share
-// registry, and restores/shows the application window.
+// relative to the second instance's working directory, coalesces rapid invocations
+// into one share batch, and restores/shows the application window.
 func (a *App) onSecondInstanceLaunch(data options.SecondInstanceData) {
 	cleanedArgs, _ := stripBackgroundFlag(data.Args)
 	normPaths := ExtractSharePaths(cleanedArgs, data.WorkingDirectory, func(raw string, err error) {
 		fmt.Fprintf(os.Stderr, "flitnix: second-instance invalid path %q: %v\n", raw, err)
 	})
-
-	if len(normPaths) > 0 {
-		a.startupMu.Lock()
-		if !a.startupDone {
-			a.initialShares = append(a.initialShares, normPaths...)
-			a.startupMu.Unlock()
-			a.bringToFront()
-			return
-		}
-		a.startupMu.Unlock()
-
-		_, _ = a.AddDroppedSources(normPaths)
-	}
-
-	a.bringToFront()
+	a.enqueueExternalSharePaths(normPaths)
 }
 
 // onMacFileOpen is invoked when macOS opens files with the running application.
@@ -889,21 +917,7 @@ func (a *App) onMacFileOpen(filePath string) {
 	normPaths := ExtractSharePaths([]string{filePath}, "", func(raw string, err error) {
 		fmt.Fprintf(os.Stderr, "flitnix: mac open-file invalid path %q: %v\n", raw, err)
 	})
-
-	if len(normPaths) > 0 {
-		a.startupMu.Lock()
-		if !a.startupDone {
-			a.initialShares = append(a.initialShares, normPaths...)
-			a.startupMu.Unlock()
-			a.bringToFront()
-			return
-		}
-		a.startupMu.Unlock()
-
-		_, _ = a.AddDroppedSources(normPaths)
-	}
-
-	a.bringToFront()
+	a.enqueueExternalSharePaths(normPaths)
 }
 
 // bringToFront restores a minimized window and brings it to the foreground.
@@ -1544,6 +1558,9 @@ func (a *App) shutdown(ctx context.Context) {
 		}
 		a.startupMu.Unlock()
 		a.bgWg.Wait()
+		if a.shareCoalescer != nil {
+			a.shareCoalescer.Close()
+		}
 
 		if a.netMonitor != nil {
 			a.netMonitor.Stop()

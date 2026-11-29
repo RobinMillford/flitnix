@@ -1474,6 +1474,13 @@
     EventsOn('peer-pair:sas', (prompt: main.PeerPairSASPrompt) => {
       if (!disposed) pairingSasPrompt = prompt
     })
+    EventsOn('shares:added', (ev: { count?: number }) => {
+      if (!disposed && ev?.count && ev.count > 0) {
+        const msg = ev.count === 1 ? 'Added 1 item from File Manager to Share queue' : `Added ${ev.count} items from File Manager to Share queue`
+        showToast(msg, 'success')
+        refresh()
+      }
+    })
     GetAppVersion().then((v) => {
       appVersionInfo = v
     }).catch(report)

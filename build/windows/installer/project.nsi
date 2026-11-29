@@ -102,15 +102,17 @@ Section
     !insertmacro wails.associateFiles
     !insertmacro wails.associateCustomProtocols
 
-    # Windows Explorer context menu integration
-    # Files
+    # Windows Explorer context menu and multi-select SendTo integration
+    # Files (MultiSelectModel=Player + SingleInstanceLock coalesces selected files into one batch)
     WriteRegStr SHCTX "Software\Classes\*\shell\Flitnix" "" "Share with Flitnix"
     WriteRegStr SHCTX "Software\Classes\*\shell\Flitnix" "Icon" '"$INSTDIR\${PRODUCT_EXECUTABLE}",0'
+    WriteRegStr SHCTX "Software\Classes\*\shell\Flitnix" "MultiSelectModel" "Player"
     WriteRegStr SHCTX "Software\Classes\*\shell\Flitnix\command" "" '"$INSTDIR\${PRODUCT_EXECUTABLE}" "%1"'
 
     # Folders / Directories
     WriteRegStr SHCTX "Software\Classes\Directory\shell\Flitnix" "" "Share with Flitnix"
     WriteRegStr SHCTX "Software\Classes\Directory\shell\Flitnix" "Icon" '"$INSTDIR\${PRODUCT_EXECUTABLE}",0'
+    WriteRegStr SHCTX "Software\Classes\Directory\shell\Flitnix" "MultiSelectModel" "Player"
     WriteRegStr SHCTX "Software\Classes\Directory\shell\Flitnix\command" "" '"$INSTDIR\${PRODUCT_EXECUTABLE}" "%1"'
 
     # Directory Background
@@ -118,16 +120,20 @@ Section
     WriteRegStr SHCTX "Software\Classes\Directory\Background\shell\Flitnix" "Icon" '"$INSTDIR\${PRODUCT_EXECUTABLE}",0'
     WriteRegStr SHCTX "Software\Classes\Directory\Background\shell\Flitnix\command" "" '"$INSTDIR\${PRODUCT_EXECUTABLE}" "%V"'
 
+    # Windows SendTo menu shortcut (delivers all multi-selected files as a single argv batch)
+    CreateShortcut "$SENDTO\Flitnix.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
+
     !insertmacro wails.writeUninstaller
 SectionEnd
 
 Section "uninstall"
     !insertmacro wails.setShellContext
 
-    # Clean up Windows Explorer context menu integration
+    # Clean up Windows Explorer context menu and SendTo integration
     DeleteRegKey SHCTX "Software\Classes\*\shell\Flitnix"
     DeleteRegKey SHCTX "Software\Classes\Directory\shell\Flitnix"
     DeleteRegKey SHCTX "Software\Classes\Directory\Background\shell\Flitnix"
+    Delete "$SENDTO\Flitnix.lnk"
 
     RMDir /r "$AppData\${PRODUCT_EXECUTABLE}" # Remove the WebView2 DataPath
 
