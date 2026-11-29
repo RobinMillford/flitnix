@@ -138,6 +138,201 @@
   var queue = [];      // upload jobs, FIFO
   var pumpBusy = false; // one upload in flight at a time
   var activeBatch = null;
+  var activeSharedThumbUrls = [];
+  var activePreviewModalUrl = null;
+  var previewModalEl = document.getElementById("mobile-preview-modal");
+  var previewModalTitle = document.getElementById("mobile-preview-title");
+  var previewModalMeta = document.getElementById("mobile-preview-meta");
+  var previewModalStage = document.getElementById("mobile-preview-stage");
+  var previewModalClose = document.getElementById("mobile-preview-close");
+
+  function classifyMediaName(name) {
+    var s = String(name || "").trim();
+    var dot = s.lastIndexOf(".");
+    var ext = dot >= 0 ? s.slice(dot + 1).toLowerCase() : "";
+    if (ext === "svg" || ext === "svgz" || ext === "html" || ext === "htm" || ext === "xhtml") {
+      return { category: "unsupported", thumbSupported: false, previewSupported: false, ext: ext.toUpperCase() || "FILE" };
+    }
+    if (ext === "jpg" || ext === "jpeg" || ext === "png" || ext === "webp") {
+      return { category: "image", thumbSupported: true, previewSupported: true, ext: ext.toUpperCase() };
+    }
+    if (ext === "mp4" || ext === "m4v" || ext === "webm" || ext === "mov") {
+      return { category: "video", thumbSupported: false, previewSupported: true, ext: ext.toUpperCase() };
+    }
+    if (ext === "mp3" || ext === "wav" || ext === "ogg" || ext === "m4a" || ext === "flac" || ext === "aac") {
+      return { category: "audio", thumbSupported: false, previewSupported: true, ext: ext.toUpperCase() };
+    }
+    if (ext === "pdf") {
+      return { category: "pdf", thumbSupported: false, previewSupported: true, ext: "PDF" };
+    }
+    if (ext === "txt" || ext === "md" || ext === "csv" || ext === "json" || ext === "log" || ext === "yaml" || ext === "yml" || ext === "ini" || ext === "conf") {
+      return { category: "text", thumbSupported: false, previewSupported: true, ext: ext.toUpperCase() };
+    }
+    return { category: "unsupported", thumbSupported: false, previewSupported: false, ext: ext ? ext.toUpperCase() : "FILE" };
+  }
+
+  function revokeJobThumb(job) {
+    if (job && job.thumbUrl) {
+      try { URL.revokeObjectURL(job.thumbUrl); } catch (e) {}
+      job.thumbUrl = null;
+    }
+  }
+
+  function revokeSharedThumbUrls() {
+    while (activeSharedThumbUrls.length > 0) {
+      var u = activeSharedThumbUrls.pop();
+      try { URL.revokeObjectURL(u); } catch (e) {}
+    }
+  }
+
+  function closeMobilePreview() {
+    if (previewModalEl) previewModalEl.hidden = true;
+    if (previewModalStage) previewModalStage.textContent = "";
+    if (activePreviewModalUrl) {
+      try { URL.revokeObjectURL(activePreviewModalUrl); } catch (e) {}
+      activePreviewModalUrl = null;
+    }
+  }
+
+  if (previewModalClose) {
+    previewModalClose.addEventListener("click", closeMobilePreview);
+  }
+  if (previewModalEl) {
+    previewModalEl.addEventListener("click", function (ev) {
+      if (ev.target === previewModalEl) closeMobilePreview();
+    });
+  }
+
+  function generateAndUploadThumb(job) {
+    if (!job || !job.file || !job.batchID || !job.itemID || !token) return;
+    if (classifyMediaName(job.name).category !== "image") return;
+    if (typeof document === "undefined" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return;
+    var objUrl = URL.createObjectURL(job.file);
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var maxDim = 160;
+        var w = img.naturalWidth || img.width || 0;
+        var h = img.naturalHeight || img.height || 0;
+        if (w <= 0 || h <= 0) { URL.revokeObjectURL(objUrl); return; }
+        var scale = Math.min(1, maxDim / Math.max(w, h));
+        var dw = Math.max(1, Math.round(w * scale));
+        var dh = Math.max(1, Math.round(h * scale));
+        var canvas = document.createElement("canvas");
+        canvas.width = dw;
+        canvas.height = dh;
+        var ctx = canvas.getContext("2d");
+        if (!ctx) { URL.revokeObjectURL(objUrl); return; }
+        ctx.drawImage(img, 0, 0, dw, dh);
+        URL.revokeObjectURL(objUrl);
+        if (typeof canvas.toBlob !== "function") return;
+        canvas.toBlob(function (blob) {
+          if (!blob || blob.size <= 0 || blob.size > 32 * 1024 || appState.ended || job.removed) return;
+          fetch("/api/batches/" + encodeURIComponent(job.batchID) + "/items/" + encodeURIComponent(job.itemID) + "/thumb", {
+            method: "PUT",
+            headers: { "Authorization": "Bearer " + token, "Content-Type": "image/jpeg" },
+            body: blob
+          }).catch(function () {});
+        }, "image/jpeg", 0.78);
+      } catch (e) {
+        try { URL.revokeObjectURL(objUrl); } catch (ignore) {}
+      }
+    };
+    img.onerror = function () {
+      try { URL.revokeObjectURL(objUrl); } catch (e) {}
+    };
+    img.src = objUrl;
+  }
+
+  function loadAuthenticatedThumb(imgEl, url, fallbackEl) {
+    if (!token || !imgEl) return;
+    fetch(url, { headers: { "Authorization": "Bearer " + token } })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error("no thumb");
+        return resp.blob();
+      })
+      .then(function (blob) {
+        if (appState.ended) return;
+        var objUrl = URL.createObjectURL(blob);
+        activeSharedThumbUrls.push(objUrl);
+        imgEl.src = objUrl;
+        imgEl.hidden = false;
+        if (fallbackEl) fallbackEl.hidden = true;
+      })
+      .catch(function () {
+        if (imgEl) imgEl.hidden = true;
+        if (fallbackEl) fallbackEl.hidden = false;
+      });
+  }
+
+  function openMobilePreview(fileId, itemId, name, size) {
+    if (!previewModalEl || !previewModalStage || !token) return;
+    closeMobilePreview();
+    var info = classifyMediaName(name);
+    if (previewModalTitle) previewModalTitle.textContent = name || "Preview";
+    if (previewModalMeta) previewModalMeta.textContent = fmtBytes(size || 0) + " · " + info.category;
+    previewModalEl.hidden = false;
+
+    if (!info.previewSupported) {
+      previewModalStage.textContent = "";
+      previewModalStage.appendChild(el("p", "muted", "Preview is not available for this file format."));
+      return;
+    }
+
+    previewModalStage.textContent = "";
+    previewModalStage.appendChild(el("p", "muted", "Loading preview…"));
+
+    var previewUrl = "/api/files/" + encodeURIComponent(fileId) + "/preview" +
+      (itemId ? ("?itemId=" + encodeURIComponent(itemId)) : "");
+    fetch(previewUrl, { headers: { "Authorization": "Bearer " + token } })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error("Preview unavailable (" + resp.status + ")");
+        if (info.category === "text") {
+          return resp.text().then(function (txt) {
+            previewModalStage.textContent = "";
+            var pre = el("pre", "preview-modal__text", txt);
+            previewModalStage.appendChild(pre);
+          });
+        }
+        return resp.blob().then(function (blob) {
+          var objUrl = URL.createObjectURL(blob);
+          activePreviewModalUrl = objUrl;
+          previewModalStage.textContent = "";
+          if (info.category === "image") {
+            var img = document.createElement("img");
+            img.className = "preview-modal__img";
+            img.alt = name;
+            img.src = objUrl;
+            previewModalStage.appendChild(img);
+          } else if (info.category === "video") {
+            var vid = document.createElement("video");
+            vid.className = "preview-modal__video";
+            vid.controls = true;
+            vid.playsInline = true;
+            vid.src = objUrl;
+            previewModalStage.appendChild(vid);
+          } else if (info.category === "audio") {
+            var aud = document.createElement("audio");
+            aud.className = "preview-modal__audio";
+            aud.controls = true;
+            aud.src = objUrl;
+            previewModalStage.appendChild(aud);
+          } else if (info.category === "pdf") {
+            var frame = document.createElement("iframe");
+            frame.className = "preview-modal__pdf";
+            frame.title = name;
+            frame.src = objUrl;
+            previewModalStage.appendChild(frame);
+          } else {
+            previewModalStage.appendChild(el("p", "muted", "Preview is not available for this file format."));
+          }
+        });
+      })
+      .catch(function (err) {
+        previewModalStage.textContent = "";
+        previewModalStage.appendChild(el("p", "muted", (err && err.message) || "Preview unavailable."));
+      });
+  }
 
   // ------------------------------------------------------------------
   // Screen Wake Lock & Background Awareness
@@ -875,6 +1070,7 @@
     if (job.file && (job.phase === "done" || job.phase === "canceled" || job.phase === "discarded" ||
                      (job.phase === "failed" && !job.retryable))) {
       job.file = null;
+      revokeJobThumb(job);
     }
     // Button is state-dependent.
     var label, action;
@@ -904,7 +1100,21 @@
   function buildItem(job) {
     var li = el("li", "queue-item");
     var top = el("div", "queue-item__top");
-    top.appendChild(el("span", "queue-item__name", job.name));
+    var headLeft = el("div", "queue-item__head-left");
+    var mediaInfo = classifyMediaName(job.name);
+    if (mediaInfo.category === "image" && job.file && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+      try {
+        job.thumbUrl = URL.createObjectURL(job.file);
+        var thumbImg = document.createElement("img");
+        thumbImg.className = "queue-thumb";
+        thumbImg.alt = "";
+        thumbImg.src = job.thumbUrl;
+        thumbImg.onerror = function () { thumbImg.hidden = true; revokeJobThumb(job); };
+        headLeft.appendChild(thumbImg);
+      } catch (e) {}
+    }
+    headLeft.appendChild(el("span", "queue-item__name", job.name));
+    top.appendChild(headLeft);
     top.appendChild(el("span", "queue-item__size", fmtBytes(job.size)));
     var row = el("div", "queue-item__row");
     var state = el("span", "queue-item__state");
@@ -964,8 +1174,11 @@
     disconnectEvents();
     if (textPollTimer) { clearInterval(textPollTimer); textPollTimer = null; }
     releaseWakeLock();
+    revokeSharedThumbUrls();
+    closeMobilePreview();
     queue.forEach(function (job) {
       job.removed = true;
+      revokeJobThumb(job);
       if (job.timer) { clearTimeout(job.timer); job.timer = null; }
       if (job.xhr) { job.cancelRequested = true; try { job.xhr.abort(); } catch (e) { /* gone */ } }
     });
@@ -973,6 +1186,7 @@
 
   function removeJob(job) {
     job.removed = true;
+    revokeJobThumb(job);
     if (job.timer) { clearTimeout(job.timer); job.timer = null; }
     if (job.xhr) { job.cancelRequested = true; try { job.xhr.abort(); } catch (e) { /* gone */ } }
     var i = queue.indexOf(job);
@@ -1216,6 +1430,13 @@
       });
       pumpBusy = false;
       cancels.forEach(function (job) { cancelDeclaredItem(job, 1); });
+      var thumbBudget = 8;
+      jobs.forEach(function (job) {
+        if (!job.removed && !job.cancelRequested && thumbBudget > 0 && classifyMediaName(job.name).category === "image") {
+          thumbBudget--;
+          generateAndUploadThumb(job);
+        }
+      });
       watchBatch();
     }).catch(function (err) {
       jobs.forEach(function (job) {
@@ -1693,6 +1914,7 @@
   }
 
   function drawFiles(list) {
+    revokeSharedThumbUrls();
     if (folderNavEl) {
       folderNavEl.hidden = true;
       folderNavEl.textContent = "";
@@ -1730,8 +1952,30 @@
     check.setAttribute("aria-label", "Select " + f.name);
     check.addEventListener("change", updateDownloadSelection);
     li.appendChild(check);
+    var mediaInfo = f.kind === "folder" ? { category: "folder", thumbSupported: false, previewSupported: false, ext: "DIR" } : classifyMediaName(f.name);
+    var thumbWrap = el("div", "file-thumb-wrap");
+    var badge = el("span", "file-ext-badge", mediaInfo.ext);
+    thumbWrap.appendChild(badge);
+    if (mediaInfo.thumbSupported) {
+      var thumbImg = document.createElement("img");
+      thumbImg.className = "file-thumb-img";
+      thumbImg.alt = "";
+      thumbImg.hidden = true;
+      thumbWrap.appendChild(thumbImg);
+      loadAuthenticatedThumb(thumbImg, "/api/files/" + encodeURIComponent(f.id) + "/thumb", badge);
+    }
+    li.appendChild(thumbWrap);
     li.appendChild(left);
     var actions = el("div", "file-item__actions");
+    if (f.kind !== "folder" && mediaInfo.previewSupported) {
+      var prevBtn = el("button", "btn btn--small btn--ghost", "Preview");
+      prevBtn.type = "button";
+      prevBtn.setAttribute("aria-label", "Preview " + f.name);
+      prevBtn.addEventListener("click", function () {
+        openMobilePreview(f.id, null, f.name, f.totalBytes);
+      });
+      actions.appendChild(prevBtn);
+    }
     if (f.kind === "folder") {
       var browseBtn = el("button", "btn btn--small btn--ghost", "Browse");
       browseBtn.type = "button";
@@ -1820,6 +2064,7 @@
   }
 
   function renderFolderView() {
+    revokeSharedThumbUrls();
     renderFolderBreadcrumbs();
     filesEl.textContent = "";
     var entries = browseState.items || [];
@@ -1885,16 +2130,40 @@
     });
     li.appendChild(check);
 
+    var entryInfo = classifyMediaName(entry.name);
+    var eThumbWrap = el("div", "file-thumb-wrap");
+    var eBadge = el("span", "file-ext-badge", entryInfo.ext);
+    eThumbWrap.appendChild(eBadge);
+    if (entryInfo.thumbSupported && browseState.source) {
+      var eThumbImg = document.createElement("img");
+      eThumbImg.className = "file-thumb-img";
+      eThumbImg.alt = "";
+      eThumbImg.hidden = true;
+      eThumbWrap.appendChild(eThumbImg);
+      loadAuthenticatedThumb(eThumbImg, "/api/files/" + encodeURIComponent(browseState.source.id) + "/thumb?itemId=" + encodeURIComponent(entry.id), eBadge);
+    }
+    li.appendChild(eThumbWrap);
+
     left.appendChild(el("span", "file-item__name", entry.name));
     left.appendChild(el("span", "file-item__size", fmtBytes(entry.size || 0)));
     li.appendChild(left);
 
+    var entryActions = el("div", "file-item__actions");
+    if (entryInfo.previewSupported && browseState.source) {
+      var ePrevBtn = el("button", "btn btn--small btn--ghost", "Preview");
+      ePrevBtn.type = "button";
+      ePrevBtn.addEventListener("click", function () {
+        openMobilePreview(browseState.source.id, entry.id, entry.name, entry.size || 0);
+      });
+      entryActions.appendChild(ePrevBtn);
+    }
     var dlBtn = el("button", "btn btn--small", "Download");
     dlBtn.type = "button";
     dlBtn.addEventListener("click", function () {
       downloadSelectedFolderItems(browseState.source, [entry.id], [{ id: entry.id, name: entry.name }], dlBtn);
     });
-    li.appendChild(dlBtn);
+    entryActions.appendChild(dlBtn);
+    li.appendChild(entryActions);
     return li;
   }
 

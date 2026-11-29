@@ -262,3 +262,15 @@ export function ToggleWindow():Promise<void>;
 export function TriggerNearbyScan():Promise<Array<discovery.Peer>>;
 
 export function UpdateExpectedParticipant(arg1:guest.ExpectedParticipant):Promise<void>;
+
+export function GetSharedFileThumbnail(arg1:string):Promise<string>;
+
+export function GetSharedFilePreview(arg1:string):Promise<main.FilePreviewView>;
+
+export function GetPendingItemThumbnail(arg1:string,arg2:string):Promise<string>;
+
+export function GetUploadThumbnail(arg1:string):Promise<string>;
+
+export function GetHistoryThumbnail(arg1:string):Promise<string>;
+
+export function GetHistoryPreview(arg1:string):Promise<main.FilePreviewView>;

@@ -14,6 +14,7 @@ import (
 	"github.com/godbus/dbus/v5"
 	"github.com/itsyamin/flitnix/internal/events"
 	"github.com/itsyamin/flitnix/internal/history"
+	"github.com/itsyamin/flitnix/internal/preview"
 	"github.com/itsyamin/flitnix/internal/transfer"
 )
 
@@ -33,10 +34,13 @@ type HistoryRecordView struct {
 	DeviceName  string    `json:"deviceName,omitempty"`
 	SHA256      string    `json:"sha256,omitempty"`
 	Error       string    `json:"error,omitempty"`
-	BatchID     string    `json:"batchId,omitempty"`
-	CanOpen     bool      `json:"canOpen"`
-	CanReveal   bool      `json:"canReveal"`
-	CanReshare  bool      `json:"canReshare"`
+	BatchID          string    `json:"batchId,omitempty"`
+	CanOpen          bool      `json:"canOpen"`
+	CanReveal        bool      `json:"canReveal"`
+	CanReshare       bool      `json:"canReshare"`
+	Category         string    `json:"category,omitempty"`
+	ThumbSupported   bool      `json:"thumbSupported,omitempty"`
+	PreviewSupported bool      `json:"previewSupported,omitempty"`
 }
 
 // HistoryFilterView carries search and filter options from the UI.
@@ -130,29 +134,44 @@ func (a *App) QueryTransferHistory(filter HistoryFilterView) (HistoryQueryResult
 
 func (a *App) historyRecordView(rec history.Record) HistoryRecordView {
 	canAct := false
+	isDir := false
 	if rec.Status == history.StatusCompleted && rec.LocalPath != "" {
-		if _, _, err := a.resolveSafeHistoryPath(rec); err == nil {
+		if _, d, err := a.resolveSafeHistoryPath(rec); err == nil {
 			canAct = true
+			isDir = d
 		}
 	}
+	var cat string
+	var thumbSup, prevSup bool
+	if canAct && !isDir {
+		info := preview.Classify(rec.DisplayName, nil)
+		cat = info.Category
+		thumbSup = info.ThumbSupported
+		prevSup = info.SafePreview
+	} else if isDir {
+		cat = "folder"
+	}
 	return HistoryRecordView{
-		ID:          rec.ID,
-		Timestamp:   rec.Timestamp,
-		Direction:   rec.Direction,
-		Kind:        rec.Kind,
-		DisplayName: rec.DisplayName,
-		ItemCount:   rec.ItemCount,
-		Size:        rec.Size,
-		Transferred: rec.Transferred,
-		Status:      rec.Status,
-		DeviceID:    rec.DeviceID,
-		DeviceName:  rec.DeviceName,
-		SHA256:      rec.SHA256,
-		Error:       rec.Error,
-		BatchID:     rec.BatchID,
-		CanOpen:     canAct,
-		CanReveal:   canAct,
-		CanReshare:  canAct,
+		ID:               rec.ID,
+		Timestamp:        rec.Timestamp,
+		Direction:        rec.Direction,
+		Kind:             rec.Kind,
+		DisplayName:      rec.DisplayName,
+		ItemCount:        rec.ItemCount,
+		Size:             rec.Size,
+		Transferred:      rec.Transferred,
+		Status:           rec.Status,
+		DeviceID:         rec.DeviceID,
+		DeviceName:       rec.DeviceName,
+		SHA256:           rec.SHA256,
+		Error:            rec.Error,
+		BatchID:          rec.BatchID,
+		CanOpen:          canAct,
+		CanReveal:        canAct,
+		CanReshare:       canAct,
+		Category:         cat,
+		ThumbSupported:   thumbSup,
+		PreviewSupported: prevSup,
 	}
 }
 

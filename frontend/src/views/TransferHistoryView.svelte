@@ -7,9 +7,11 @@
     DeleteHistoryRecord,
     OpenHistoryFile,
     RevealHistoryFile,
-    ReshareHistoryFile
+    ReshareHistoryFile,
+    GetHistoryPreview
   } from '../../wailsjs/go/main/App.js'
   import { formatBytes, fmtTime } from '../utils'
+  import FilePreviewModal from '../components/FilePreviewModal.svelte'
 
   export let historyRevision: number = 0
   export let handleOpenDownloadFolder: () => void = () => {}
@@ -41,6 +43,26 @@
   let loading: boolean = false
   let confirmClear: boolean = false
   let actionBusy: Record<string, boolean> = {}
+  let failedThumbs: Record<string, boolean> = {}
+
+  let previewOpen = false
+  let previewLoading = false
+  let previewData: main.FilePreviewView | null = null
+  let previewError = ''
+
+  async function handlePreviewFile(item: main.HistoryRecordView): Promise<void> {
+    previewOpen = true
+    previewLoading = true
+    previewError = ''
+    previewData = null
+    try {
+      previewData = await GetHistoryPreview(item.id)
+    } catch (err: any) {
+      previewError = err?.message || String(err)
+    } finally {
+      previewLoading = false
+    }
+  }
 
   async function loadHistory(): Promise<void> {
     loading = true
@@ -266,17 +288,35 @@
     <div class="items-flow">
       {#each records as item (item.id)}
         <div class="history-record-row">
-          <div class="record-direction-icon" class:incoming={item.direction === 'incoming'} class:batch={item.direction === 'batch'}>
-            {#if item.direction === 'incoming'}
-              ↙
-            {:else if item.direction === 'batch'}
-              📦
-            {:else if item.direction === 'peer_outgoing'}
-              💻
-            {:else}
-              ↗
-            {/if}
-          </div>
+          {#if item.thumbSupported && item.canOpen && !failedThumbs[item.id]}
+            <button
+              type="button"
+              class="history-thumb-btn"
+              on:click={() => handlePreviewFile(item)}
+              title="Preview {item.displayName}"
+              aria-label="Preview {item.displayName}"
+            >
+              <img
+                src="/local-preview/history/{item.id}/thumb"
+                alt={item.displayName}
+                class="history-thumb-img"
+                loading="lazy"
+                on:error={() => { failedThumbs = { ...failedThumbs, [item.id]: true } }}
+              />
+            </button>
+          {:else}
+            <div class="record-direction-icon" class:incoming={item.direction === 'incoming'} class:batch={item.direction === 'batch'}>
+              {#if item.direction === 'incoming'}
+                ↙
+              {:else if item.direction === 'batch'}
+                📦
+              {:else if item.direction === 'peer_outgoing'}
+                💻
+              {:else}
+                ↗
+              {/if}
+            </div>
+          {/if}
 
           <div class="record-info-col">
             <div class="name-status-row">
@@ -316,6 +356,11 @@
           </div>
 
           <div class="record-actions-col">
+            {#if item.canOpen && item.previewSupported}
+              <button type="button" class="button ghost small" disabled={actionBusy[item.id]} on:click={() => handlePreviewFile(item)}>
+                Preview
+              </button>
+            {/if}
             {#if item.canOpen}
               <button type="button" class="button secondary small" disabled={actionBusy[item.id]} on:click={() => handleOpenFile(item)}>
                 Open
@@ -374,6 +419,14 @@
     {/if}
   </div>
 </div>
+
+<FilePreviewModal
+  isOpen={previewOpen}
+  loading={previewLoading}
+  preview={previewData}
+  error={previewError}
+  onClose={() => { previewOpen = false }}
+/>
 
 <style>
   .history-view-container {
@@ -717,5 +770,24 @@
     font-size: 12.5px;
     color: var(--text-muted);
     max-width: 440px;
+  }
+
+  .history-thumb-btn {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface-elevated);
+    overflow: hidden;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .history-thumb-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
   }
 </style>

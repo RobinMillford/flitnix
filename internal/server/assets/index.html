@@ -222,6 +222,20 @@
   </footer>
 
 </main>
+
+<div id="mobile-preview-modal" class="preview-modal" hidden role="dialog" aria-modal="true" aria-labelledby="mobile-preview-title">
+  <div class="preview-modal__card">
+    <div class="preview-modal__head">
+      <div class="preview-modal__titles">
+        <strong id="mobile-preview-title" class="preview-modal__title">Preview</strong>
+        <span id="mobile-preview-meta" class="muted preview-modal__meta"></span>
+      </div>
+      <button type="button" class="btn btn--ghost btn--small" id="mobile-preview-close" aria-label="Close preview">Close</button>
+    </div>
+    <div id="mobile-preview-stage" class="preview-modal__stage"></div>
+  </div>
+</div>
+
 <script src="/static/sha256.min.js"></script>
 <script src="/static/nacl-fast.min.js"></script>
 <script src="/static/device-crypto.js"></script>

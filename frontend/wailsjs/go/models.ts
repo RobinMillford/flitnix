@@ -774,6 +774,9 @@ export namespace main {
 	    resumable?: boolean;
 	    sha256?: string;
 	    error?: string;
+	    category?: string;
+	    thumbSupported?: boolean;
+	    previewSupported?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new BatchItemView(source);
@@ -793,6 +796,9 @@ export namespace main {
 	        this.resumable = source["resumable"];
 	        this.sha256 = source["sha256"];
 	        this.error = source["error"];
+	        this.category = source["category"];
+	        this.thumbSupported = source["thumbSupported"];
+	        this.previewSupported = source["previewSupported"];
 	    }
 	}
 	export class BatchView {
@@ -1081,6 +1087,9 @@ export namespace main {
 	    totalBytes: number;
 	    // Go type: time
 	    created: any;
+	    category?: string;
+	    thumbSupported?: boolean;
+	    previewSupported?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new SharedSourceView(source);
@@ -1095,6 +1104,9 @@ export namespace main {
 	        this.itemCount = source["itemCount"];
 	        this.totalBytes = source["totalBytes"];
 	        this.created = this.convertValues(source["created"], null);
+	        this.category = source["category"];
+	        this.thumbSupported = source["thumbSupported"];
+	        this.previewSupported = source["previewSupported"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1290,6 +1302,9 @@ export namespace main {
 	    canOpen: boolean;
 	    canReveal: boolean;
 	    canReshare: boolean;
+	    category?: string;
+	    thumbSupported?: boolean;
+	    previewSupported?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new HistoryRecordView(source);
@@ -1314,6 +1329,9 @@ export namespace main {
 	        this.canOpen = source["canOpen"];
 	        this.canReveal = source["canReveal"];
 	        this.canReshare = source["canReshare"];
+	        this.category = source["category"];
+	        this.thumbSupported = source["thumbSupported"];
+	        this.previewSupported = source["previewSupported"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1714,12 +1732,47 @@ export namespace main {
 	        this.autoClipboardSync = source["autoClipboardSync"];
 	    }
 	}
+	export class FilePreviewView {
+	    id: string;
+	    name: string;
+	    size: number;
+	    category: string;
+	    mimeType: string;
+	    safePreview: boolean;
+	    thumbSupported: boolean;
+	    previewUrl?: string;
+	    thumbUrl?: string;
+	    textContent?: string;
+	    truncated?: boolean;
+
+	    static createFrom(source: any = {}) {
+	        return new FilePreviewView(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.size = source["size"];
+	        this.category = source["category"];
+	        this.mimeType = source["mimeType"];
+	        this.safePreview = source["safePreview"];
+	        this.thumbSupported = source["thumbSupported"];
+	        this.previewUrl = source["previewUrl"];
+	        this.thumbUrl = source["thumbUrl"];
+	        this.textContent = source["textContent"];
+	        this.truncated = source["truncated"];
+	    }
+	}
 	export class SharedFileView {
 	    id: string;
 	    name: string;
 	    size: number;
 	    // Go type: time
 	    created: any;
+	    category?: string;
+	    thumbSupported?: boolean;
+	    previewSupported?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new SharedFileView(source);
@@ -1731,6 +1784,9 @@ export namespace main {
 	        this.name = source["name"];
 	        this.size = source["size"];
 	        this.created = this.convertValues(source["created"], null);
+	        this.category = source["category"];
+	        this.thumbSupported = source["thumbSupported"];
+	        this.previewSupported = source["previewSupported"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1812,6 +1868,9 @@ export namespace main {
 	    deviceName?: string;
 	    trustedDevice?: boolean;
 	    approvalReason?: string;
+	    category?: string;
+	    thumbSupported?: boolean;
+	    previewSupported?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new UploadView(source);
@@ -1836,6 +1895,9 @@ export namespace main {
 	        this.deviceName = source["deviceName"];
 	        this.trustedDevice = source["trustedDevice"];
 	        this.approvalReason = source["approvalReason"];
+	        this.category = source["category"];
+	        this.thumbSupported = source["thumbSupported"];
+	        this.previewSupported = source["previewSupported"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

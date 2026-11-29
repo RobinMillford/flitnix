@@ -24,6 +24,7 @@ import (
 	"github.com/itsyamin/flitnix/internal/clipboard"
 	"github.com/itsyamin/flitnix/internal/devices"
 	"github.com/itsyamin/flitnix/internal/events"
+	"github.com/itsyamin/flitnix/internal/preview"
 	"github.com/itsyamin/flitnix/internal/session"
 	"github.com/itsyamin/flitnix/internal/textmsg"
 	"github.com/itsyamin/flitnix/internal/transfer"
@@ -370,14 +371,20 @@ func newAPIMux(services *Services, stall time.Duration, grants *DownloadGrantSto
 	mux.Handle("HEAD /api/uploads/{id}/content", gate(handleUploadHead(services)))
 	mux.Handle("PATCH /api/uploads/{id}/content", gate(handleUploadPatch(services, stall)))
 	mux.Handle("PUT /api/uploads/{id}/content", gate(handleUploadContent(services, stall)))
+	mux.Handle("PUT /api/uploads/{id}/thumb", gate(handleUploadThumbUpload(services)))
+	mux.Handle("GET /api/uploads/{id}/thumb", gate(handleUploadThumbGet(services)))
 	mux.Handle("POST /api/batches", gate(handleBatchCreate(services)))
 	mux.Handle("GET /api/batches/{id}", gate(handleBatchStatus(services)))
 	mux.Handle("DELETE /api/batches/{id}/items/{itemID}", gate(handleBatchItemCancel(services)))
 	mux.Handle("HEAD /api/batches/{batchID}/items/{itemID}/content", gate(handleBatchHead(services)))
 	mux.Handle("PATCH /api/batches/{batchID}/items/{itemID}/content", gate(handleBatchPatch(services, stall)))
 	mux.Handle("PUT /api/batches/{batchID}/items/{itemID}/content", gate(handleBatchContent(services, stall)))
+	mux.Handle("PUT /api/batches/{batchID}/items/{itemID}/thumb", gate(handleBatchItemThumbUpload(services)))
+	mux.Handle("GET /api/batches/{batchID}/items/{itemID}/thumb", gate(handleBatchItemThumbGet(services)))
 	mux.Handle("GET /api/files", gate(serveFilesList(services)))
 	mux.Handle("GET /api/files/{id}/download", gate(serveFileDownload(services, grants, stall)))
+	mux.Handle("GET /api/files/{id}/thumb", gate(serveFileThumb(services)))
+	mux.Handle("GET /api/files/{id}/preview", gate(serveFilePreview(services)))
 	mux.Handle("GET /api/sources", gate(serveSourcesList(services)))
 	mux.Handle("GET /api/sources/{id}/items", gate(serveSourceItems(services)))
 	mux.Handle("POST /api/download-grants", gate(createDownloadGrant(services, grants)))
@@ -1670,13 +1677,24 @@ func writeUploadStreamError(w http.ResponseWriter, err error) {
 // fileJSON is the phone-visible view of a shared file. The disk path stays
 // private; the ID is opaque and keys the download endpoint.
 type fileJSON struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Size int64  `json:"size"`
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Size             int64  `json:"size"`
+	Category         string `json:"category,omitempty"`
+	ThumbSupported   bool   `json:"thumbSupported,omitempty"`
+	PreviewSupported bool   `json:"previewSupported,omitempty"`
 }
 
 func toFileJSON(sf transfer.SharedFile) fileJSON {
-	return fileJSON{ID: sf.ID, Name: sf.Name, Size: sf.Size}
+	info := preview.Classify(sf.Name, nil)
+	return fileJSON{
+		ID:               sf.ID,
+		Name:             sf.Name,
+		Size:             sf.Size,
+		Category:         info.Category,
+		ThumbSupported:   info.ThumbSupported,
+		PreviewSupported: info.SafePreview,
+	}
 }
 
 // serveFilesList serves GET /api/files: everything the desktop currently

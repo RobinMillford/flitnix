@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { main, netenv, transfer, devices, session, clipboard } from '../../wailsjs/go/models'
+  import { GetSharedFilePreview, GetUploadThumbnail, GetPendingItemThumbnail } from '../../wailsjs/go/main/App.js'
   import { formatBytes, percent, speed, calcEta, fmtTime, openExternalURL } from '../utils'
   import ProgressBar from '../components/ProgressBar.svelte'
+  import FilePreviewModal from '../components/FilePreviewModal.svelte'
 
   export let sessions: main.SessionView[] = []
   export let pending: main.UploadView[] = []
@@ -81,6 +83,78 @@
   }
 
   let networkDetailsOpen: boolean = false
+  let sharedViewMode: 'list' | 'grid' = 'list'
+  let failedSharedThumbs: Record<string, boolean> = {}
+  let pendingThumbUrls: Record<string, string> = {}
+
+  let previewOpen = false
+  let previewLoading = false
+  let previewData: main.FilePreviewView | null = null
+  let previewError = ''
+  let previewIndex = -1
+
+  $: previewableFiles = files.filter((f) => f.previewSupported)
+
+  async function openSharedPreview(fileId: string): Promise<void> {
+    previewIndex = previewableFiles.findIndex((f) => f.id === fileId)
+    previewOpen = true
+    previewLoading = true
+    previewError = ''
+    previewData = null
+    try {
+      previewData = await GetSharedFilePreview(fileId)
+    } catch (err: any) {
+      previewError = err?.message || String(err)
+    } finally {
+      previewLoading = false
+    }
+  }
+
+  function stepSharedPreview(delta: number): void {
+    const nextIdx = previewIndex + delta
+    if (nextIdx >= 0 && nextIdx < previewableFiles.length) {
+      void openSharedPreview(previewableFiles[nextIdx].id)
+    }
+  }
+
+  async function refreshPendingThumbs(): Promise<void> {
+    const nextMap: Record<string, string> = {}
+    for (const u of pending) {
+      if (!u.thumbSupported) continue
+      const key = `u:${u.id}`
+      if (pendingThumbUrls[key]) {
+        nextMap[key] = pendingThumbUrls[key]
+        continue
+      }
+      try {
+        const url = await GetUploadThumbnail(u.id)
+        if (url) nextMap[key] = url
+      } catch {
+        // fallback to badge
+      }
+    }
+    for (const b of pendingBatches) {
+      for (const item of b.items.slice(0, 4)) {
+        if (!item.thumbSupported) continue
+        const key = `b:${b.id}:${item.id}`
+        if (pendingThumbUrls[key]) {
+          nextMap[key] = pendingThumbUrls[key]
+          continue
+        }
+        try {
+          const url = await GetPendingItemThumbnail(b.id, item.id)
+          if (url) nextMap[key] = url
+        } catch {
+          // fallback to badge
+        }
+      }
+    }
+    pendingThumbUrls = nextMap
+  }
+
+  $: if (pending.length > 0 || pendingBatches.length > 0) {
+    void refreshPendingThumbs()
+  }
 
   $: currentNetwork = interfaces.length === 1
     ? interfaces[0]
@@ -743,36 +817,89 @@
         {#if files.length > 0 || sources.length > 0}
           <div class="shared-summary-strip">
             <span>Selected: <strong>{totalSharedFiles} items</strong> ({formatBytes(totalSharedBytes)})</span>
-            <button type="button" class="button ghost small clear-btn" on:click={clearAllShared}>
-              Clear All
-            </button>
+            <div class="shared-strip-controls">
+              <div class="view-mode-toggle" role="group" aria-label="View mode">
+                <button
+                  type="button"
+                  class="button ghost small"
+                  class:active-mode={sharedViewMode === 'list'}
+                  on:click={() => { sharedViewMode = 'list' }}
+                  aria-pressed={sharedViewMode === 'list'}
+                >
+                  List
+                </button>
+                <button
+                  type="button"
+                  class="button ghost small"
+                  class:active-mode={sharedViewMode === 'grid'}
+                  on:click={() => { sharedViewMode = 'grid' }}
+                  aria-pressed={sharedViewMode === 'grid'}
+                >
+                  Grid
+                </button>
+              </div>
+              <button type="button" class="button ghost small clear-btn" on:click={clearAllShared}>
+                Clear All
+              </button>
+            </div>
           </div>
 
-          <div class="shared-items-list">
+          <div class="shared-items-list" class:shared-items-grid={sharedViewMode === 'grid'}>
             <!-- Files -->
             {#each files as f (f.id)}
-              <div class="shared-item-row">
-                <span class="file-ext-chip">{getExt(f.name)}</span>
+              <div class="shared-item-row" class:grid-card={sharedViewMode === 'grid'}>
+                {#if f.thumbSupported && !failedSharedThumbs[f.id]}
+                  <button
+                    type="button"
+                    class="shared-thumb-btn"
+                    on:click={() => openSharedPreview(f.id)}
+                    title="Preview {f.name}"
+                    aria-label="Preview {f.name}"
+                  >
+                    <img
+                      src="/local-preview/shared/{f.id}/thumb"
+                      alt={f.name}
+                      class="shared-thumb-img"
+                      loading="lazy"
+                      on:error={() => { failedSharedThumbs = { ...failedSharedThumbs, [f.id]: true } }}
+                    />
+                  </button>
+                {:else}
+                  <span class="file-ext-chip">{getExt(f.name)}</span>
+                {/if}
                 <div class="item-details">
                   <span class="item-name" title={f.name}>{f.name}</span>
                   <span class="item-size tabular">{formatBytes(f.size)}</span>
                 </div>
-                <button
-                  type="button"
-                  class="remove-item-btn"
-                  on:click={() => revoke(f.id)}
-                  disabled={isBusy(`revoke:${f.id}`)}
-                  title="Remove file"
-                  aria-label="Remove {f.name}"
-                >
-                  ×
-                </button>
+                <div class="shared-item-actions">
+                  {#if f.previewSupported}
+                    <button
+                      type="button"
+                      class="button ghost small preview-item-btn"
+                      on:click={() => openSharedPreview(f.id)}
+                      title="Preview {f.name}"
+                      aria-label="Preview {f.name}"
+                    >
+                      Preview
+                    </button>
+                  {/if}
+                  <button
+                    type="button"
+                    class="remove-item-btn"
+                    on:click={() => revoke(f.id)}
+                    disabled={isBusy(`revoke:${f.id}`)}
+                    title="Remove file"
+                    aria-label="Remove {f.name}"
+                  >
+                    ×
+                  </button>
+                </div>
               </div>
             {/each}
 
             <!-- Folder Sources -->
             {#each sources.filter((s) => s.kind === 'folder') as s (s.id)}
-              <div class="shared-item-row folder-row">
+              <div class="shared-item-row folder-row" class:grid-card={sharedViewMode === 'grid'}>
                 <span class="file-ext-chip folder">DIR</span>
                 <div class="item-details">
                   <span class="item-name" title={s.rootName || s.name}>{s.rootName || s.name}</span>
@@ -833,6 +960,9 @@
                 </div>
               </div>
               <div class="request-info">
+                {#if pendingThumbUrls[`u:${u.id}`]}
+                  <img src={pendingThumbUrls[`u:${u.id}`]} alt={u.name} class="inbox-thumb-preview" />
+                {/if}
                 <strong title={u.name}>{u.name}</strong>
                 <span class="tabular">
                   {formatBytes(u.size)} · Pending Approval
@@ -884,6 +1014,15 @@
               </div>
               <div class="request-info">
                 <strong title={batchName(b)}>Batch: {batchName(b)}</strong>
+                {#if b.items.some((it) => pendingThumbUrls[`b:${b.id}:${it.id}`])}
+                  <div class="inbox-thumb-strip">
+                    {#each b.items.slice(0, 4) as it (it.id)}
+                      {#if pendingThumbUrls[`b:${b.id}:${it.id}`]}
+                        <img src={pendingThumbUrls[`b:${b.id}:${it.id}`]} alt={it.displayName} class="inbox-thumb-mini" title={it.displayName} />
+                      {/if}
+                    {/each}
+                  </div>
+                {/if}
                 <span class="tabular">
                   {formatBytes(b.declaredTotalBytes)} · {b.totalItemCount} files
                   {#if b.storageFits === false}
@@ -1077,6 +1216,18 @@
     </div>
   </section>
 </div>
+
+<FilePreviewModal
+  isOpen={previewOpen}
+  loading={previewLoading}
+  preview={previewData}
+  error={previewError}
+  canPrev={previewIndex > 0}
+  canNext={previewIndex >= 0 && previewIndex + 1 < previewableFiles.length}
+  onPrev={() => stepSharedPreview(-1)}
+  onNext={() => stepSharedPreview(1)}
+  onClose={() => { previewOpen = false }}
+/>
 
 <style>
   .personal-view-container {
@@ -2267,6 +2418,103 @@
   .short-code-actions {
     display: flex;
     gap: 6px;
+  }
+
+  .shared-strip-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .view-mode-toggle {
+    display: inline-flex;
+    gap: 4px;
+  }
+
+  .view-mode-toggle .active-mode {
+    background: var(--accent-subtle);
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .shared-items-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+    max-height: 320px;
+  }
+
+  .shared-item-row.grid-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .shared-thumb-btn {
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    background: var(--bg-surface);
+    overflow: hidden;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .shared-item-row:not(.grid-card) .shared-thumb-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .shared-item-row.grid-card .shared-thumb-btn {
+    width: 100%;
+    height: 104px;
+  }
+
+  .shared-thumb-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .shared-item-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  .preview-item-btn {
+    padding: 2px 7px;
+    font-size: 11px;
+  }
+
+  .inbox-thumb-preview {
+    width: 72px;
+    height: 72px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    margin-bottom: 6px;
+  }
+
+  .inbox-thumb-strip {
+    display: flex;
+    gap: 6px;
+    margin: 4px 0 6px;
+    flex-wrap: wrap;
+  }
+
+  .inbox-thumb-mini {
+    width: 44px;
+    height: 44px;
+    object-fit: cover;
+    border-radius: 5px;
+    border: 1px solid var(--border-subtle);
   }
 
   @keyframes fadeIn {

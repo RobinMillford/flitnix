@@ -70,6 +70,7 @@ import (
 	"github.com/itsyamin/flitnix/internal/events"
 	"github.com/itsyamin/flitnix/internal/guest"
 	"github.com/itsyamin/flitnix/internal/power"
+	"github.com/itsyamin/flitnix/internal/preview"
 	"github.com/itsyamin/flitnix/internal/recovery"
 	"github.com/itsyamin/flitnix/internal/session"
 	"github.com/itsyamin/flitnix/internal/textmsg"
@@ -171,6 +172,7 @@ type Services struct {
 	Visibility     *devices.VisibilityManager
 	Inhibitor      power.Inhibitor
 	Events         *events.Hub
+	Thumbs         *preview.ThumbCache
 	OnPhoneContact func(source string)
 
 	// OnBatchPending, when non-nil, receives notice of a newly declared batch
@@ -196,6 +198,13 @@ func (s *Services) now() time.Time {
 		return s.Now()
 	}
 	return time.Now()
+}
+
+func (s *Services) thumbCache() *preview.ThumbCache {
+	if s == nil {
+		return nil
+	}
+	return s.Thumbs
 }
 
 func (s *Services) RecordContact(source string) {
@@ -301,6 +310,9 @@ func New(cfg Config) *Server {
 		if cfg.Services.Events == nil {
 			cfg.Services.Events = events.NewHub()
 			ownsEvents = true
+		}
+		if cfg.Services.Thumbs == nil {
+			cfg.Services.Thumbs = preview.NewThumbCache(0, 0)
 		}
 	}
 	shutdownCh := make(chan struct{})

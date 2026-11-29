@@ -47,6 +47,7 @@ import (
 	"github.com/itsyamin/flitnix/internal/netenv"
 	"github.com/itsyamin/flitnix/internal/notify"
 	"github.com/itsyamin/flitnix/internal/power"
+	"github.com/itsyamin/flitnix/internal/preview"
 	"github.com/itsyamin/flitnix/internal/qr"
 	"github.com/itsyamin/flitnix/internal/server"
 	"github.com/itsyamin/flitnix/internal/session"
@@ -203,10 +204,13 @@ type UploadView struct {
 	CommittedOffset int64     `json:"committedOffset,omitempty"`
 	StorageFits     bool      `json:"storageFits"`
 	StorageWarning  string    `json:"storageWarning,omitempty"`
-	DeviceID        string    `json:"deviceId,omitempty"`
-	DeviceName      string    `json:"deviceName,omitempty"`
-	TrustedDevice   bool      `json:"trustedDevice,omitempty"`
-	ApprovalReason  string    `json:"approvalReason,omitempty"`
+	DeviceID         string    `json:"deviceId,omitempty"`
+	DeviceName       string    `json:"deviceName,omitempty"`
+	TrustedDevice    bool      `json:"trustedDevice,omitempty"`
+	ApprovalReason   string    `json:"approvalReason,omitempty"`
+	Category         string    `json:"category,omitempty"`
+	ThumbSupported   bool      `json:"thumbSupported,omitempty"`
+	PreviewSupported bool      `json:"previewSupported,omitempty"`
 }
 
 type DownloadView struct {
@@ -228,38 +232,47 @@ type DownloadView struct {
 // SharedFileView is the UI projection of one file currently shared with
 // phones. The local filesystem path is deliberately not exposed.
 type SharedFileView struct {
-	ID      string    `json:"id"`
-	Name    string    `json:"name"`
-	Size    int64     `json:"size"`
-	Created time.Time `json:"created"`
+	ID               string    `json:"id"`
+	Name             string    `json:"name"`
+	Size             int64     `json:"size"`
+	Created          time.Time `json:"created"`
+	Category         string    `json:"category,omitempty"`
+	ThumbSupported   bool      `json:"thumbSupported,omitempty"`
+	PreviewSupported bool      `json:"previewSupported,omitempty"`
 }
 
 // SharedSourceView describes a desktop selection without exposing its local
 // path. Folder sources are prepared for a later archive-transfer phase and
 // are not yet listed as downloadable phone files.
 type SharedSourceView struct {
-	ID         string    `json:"id"`
-	Kind       string    `json:"kind"`
-	Name       string    `json:"name"`
-	RootName   string    `json:"rootName,omitempty"`
-	ItemCount  int       `json:"itemCount"`
-	TotalBytes int64     `json:"totalBytes"`
-	Created    time.Time `json:"created"`
+	ID               string    `json:"id"`
+	Kind             string    `json:"kind"`
+	Name             string    `json:"name"`
+	RootName         string    `json:"rootName,omitempty"`
+	ItemCount        int       `json:"itemCount"`
+	TotalBytes       int64     `json:"totalBytes"`
+	Created          time.Time `json:"created"`
+	Category         string    `json:"category,omitempty"`
+	ThumbSupported   bool      `json:"thumbSupported,omitempty"`
+	PreviewSupported bool      `json:"previewSupported,omitempty"`
 }
 
 type BatchItemView struct {
-	ID             string `json:"id"`
-	BatchID        string `json:"batchId"`
-	Sequence       int    `json:"sequence"`
-	RelativePath   string `json:"relativePath,omitempty"`
-	DisplayName    string `json:"displayName"`
-	DeclaredSize   int64  `json:"declaredSize"`
-	LastModifiedMs int64  `json:"lastModifiedMs,omitempty"`
-	Transferred    int64  `json:"transferred"`
-	State          string `json:"state"`
-	Resumable      bool   `json:"resumable,omitempty"`
-	SHA256         string `json:"sha256,omitempty"`
-	Error          string `json:"error,omitempty"`
+	ID               string `json:"id"`
+	BatchID          string `json:"batchId"`
+	Sequence         int    `json:"sequence"`
+	RelativePath     string `json:"relativePath,omitempty"`
+	DisplayName      string `json:"displayName"`
+	DeclaredSize     int64  `json:"declaredSize"`
+	LastModifiedMs   int64  `json:"lastModifiedMs,omitempty"`
+	Transferred      int64  `json:"transferred"`
+	State            string `json:"state"`
+	Resumable        bool   `json:"resumable,omitempty"`
+	SHA256           string `json:"sha256,omitempty"`
+	Error            string `json:"error,omitempty"`
+	Category         string `json:"category,omitempty"`
+	ThumbSupported   bool   `json:"thumbSupported,omitempty"`
+	PreviewSupported bool   `json:"previewSupported,omitempty"`
 }
 
 type BatchView struct {
@@ -370,6 +383,7 @@ type App struct {
 	discovery     *discovery.Service
 	peerMgr       *peerTransferManager
 	events        *events.Hub
+	thumbCache    *preview.ThumbCache
 	inhibitor     power.Inhibitor
 	updater       *update.Service
 	startupMu     sync.Mutex
@@ -507,6 +521,7 @@ func NewApp() (*App, error) {
 		pairing:       pairingCoord,
 		visibility:    visMgr,
 		events:        events.NewHub(),
+		thumbCache:    preview.NewThumbCache(0, 0),
 		inhibitor:     power.New(),
 		source:        netenv.DefaultSource(),
 		updater:       update.New(update.Config{RepoOwner: "RobinMillford", RepoName: "flitnix"}),
@@ -1618,6 +1633,7 @@ func (a *App) startServerLocked(listen string) error {
 			Visibility:     a.visibility,
 			Inhibitor:      a.inhibitor,
 			Events:         a.events,
+			Thumbs:         a.thumbCache,
 			OnPhoneContact: a.recordPhoneContact,
 			Diagnose:       a.logTransferDiagnostics,
 		},
@@ -3265,21 +3281,25 @@ func (a *App) enrichPendingBatchStorage(v BatchView) BatchView {
 }
 
 func uploadView(u transfer.Upload) UploadView {
+	info := preview.Classify(u.Name, nil)
 	return UploadView{
-		ID:              u.ID,
-		Name:            u.Name,
-		Size:            u.Size,
-		Created:         u.Created,
-		State:           string(u.State),
-		Uploaded:        u.Uploaded,
-		Speed:           u.Speed,
-		SHA256:          u.SHA256,
-		Reason:          u.Reason,
-		Resumable:       u.Resumable,
-		CommittedOffset: u.CommittedOffset,
-		StorageFits:     true,
-		DeviceID:        u.DeviceID,
-		ApprovalReason:  u.ApprovalReason,
+		ID:               u.ID,
+		Name:             u.Name,
+		Size:             u.Size,
+		Created:          u.Created,
+		State:            string(u.State),
+		Uploaded:         u.Uploaded,
+		Speed:            u.Speed,
+		SHA256:           u.SHA256,
+		Reason:           u.Reason,
+		Resumable:        u.Resumable,
+		CommittedOffset:  u.CommittedOffset,
+		StorageFits:      true,
+		DeviceID:         u.DeviceID,
+		ApprovalReason:   u.ApprovalReason,
+		Category:         info.Category,
+		ThumbSupported:   info.ThumbSupported,
+		PreviewSupported: info.SafePreview,
 	}
 }
 
@@ -3292,11 +3312,15 @@ func uploadViews(list []transfer.Upload) []UploadView {
 }
 
 func sharedFileView(sf transfer.SharedFile) SharedFileView {
+	info := preview.Classify(sf.Name, nil)
 	return SharedFileView{
-		ID:      sf.ID,
-		Name:    sf.Name,
-		Size:    sf.Size,
-		Created: sf.Created,
+		ID:               sf.ID,
+		Name:             sf.Name,
+		Size:             sf.Size,
+		Created:          sf.Created,
+		Category:         info.Category,
+		ThumbSupported:   info.ThumbSupported,
+		PreviewSupported: info.SafePreview,
 	}
 }
 
@@ -3305,22 +3329,35 @@ func sharedSourceView(source transfer.SharedSource) SharedSourceView {
 	for _, item := range source.Items {
 		total += item.Size
 	}
+	var cat string
+	var thumbSup, prevSup bool
+	if source.Kind == transfer.SourceKindFile {
+		info := preview.Classify(source.Name, nil)
+		cat = info.Category
+		thumbSup = info.ThumbSupported
+		prevSup = info.SafePreview
+	} else {
+		cat = "folder"
+	}
 	return SharedSourceView{
 		ID: source.ID, Kind: string(source.Kind), Name: source.Name,
 		RootName: source.RootName, ItemCount: len(source.Items),
 		TotalBytes: total, Created: source.Created,
+		Category: cat, ThumbSupported: thumbSup, PreviewSupported: prevSup,
 	}
 }
 
 func batchView(b transfer.BatchView) BatchView {
 	items := make([]BatchItemView, 0, len(b.Items))
 	for _, item := range b.Items {
+		info := preview.Classify(item.DisplayName, nil)
 		items = append(items, BatchItemView{
 			ID: item.ID, BatchID: item.BatchID, Sequence: item.Sequence,
 			RelativePath: item.RelativePath, DisplayName: item.DisplayName,
 			DeclaredSize: item.DeclaredSize, LastModifiedMs: item.LastModifiedMs,
 			Transferred: item.Transferred, State: string(item.State),
 			Resumable: item.Resumable, SHA256: item.SHA256, Error: item.Error,
+			Category: info.Category, ThumbSupported: info.ThumbSupported, PreviewSupported: info.SafePreview,
 		})
 	}
 	return BatchView{

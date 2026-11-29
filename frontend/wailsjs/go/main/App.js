@@ -497,3 +497,27 @@ export function TriggerNearbyScan() {
 export function UpdateExpectedParticipant(arg1) {
   return window['go']['main']['App']['UpdateExpectedParticipant'](arg1);
 }
+
+export function GetSharedFileThumbnail(arg1) {
+  return window['go']['main']['App']['GetSharedFileThumbnail'](arg1);
+}
+
+export function GetSharedFilePreview(arg1) {
+  return window['go']['main']['App']['GetSharedFilePreview'](arg1);
+}
+
+export function GetPendingItemThumbnail(arg1, arg2) {
+  return window['go']['main']['App']['GetPendingItemThumbnail'](arg1, arg2);
+}
+
+export function GetUploadThumbnail(arg1) {
+  return window['go']['main']['App']['GetUploadThumbnail'](arg1);
+}
+
+export function GetHistoryThumbnail(arg1) {
+  return window['go']['main']['App']['GetHistoryThumbnail'](arg1);
+}
+
+export function GetHistoryPreview(arg1) {
+  return window['go']['main']['App']['GetHistoryPreview'](arg1);
+}
