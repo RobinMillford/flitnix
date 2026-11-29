@@ -143,6 +143,7 @@ type Service struct {
 	quota  *QuotaManager
 
 	conflictPolicy atomic.Value // stores ConflictPolicy
+	orgRule        atomic.Value // stores OrganizationRule
 
 	mu      sync.Mutex
 	uploads map[string]*upload
@@ -171,6 +172,7 @@ func NewService(cfg Config) *Service {
 
 	s := &Service{store: cfg.Store, limits: limits, quota: quota, uploads: make(map[string]*upload)}
 	s.conflictPolicy.Store(ConflictKeepBoth)
+	s.orgRule.Store(OrgFlat)
 	return s
 }
 
@@ -187,6 +189,21 @@ func (s *Service) ConflictPolicy() ConflictPolicy {
 		}
 	}
 	return ConflictKeepBoth
+}
+
+// SetOrganizationRule configures the active destination organization rule (G25).
+func (s *Service) SetOrganizationRule(rule OrganizationRule) {
+	s.orgRule.Store(NormalizeOrganizationRule(string(rule)))
+}
+
+// OrganizationRule returns the active destination organization rule.
+func (s *Service) OrganizationRule() OrganizationRule {
+	if v := s.orgRule.Load(); v != nil {
+		if r, ok := v.(OrganizationRule); ok && r != "" {
+			return r
+		}
+	}
+	return OrgFlat
 }
 
 // Store exposes the configured storage boundary to the server composition
@@ -274,6 +291,7 @@ type upload struct {
 
 	expectedSHA256 string
 	deviceID       string
+	deviceName     string
 	approvalReason string
 	conflictPolicy ConflictPolicy
 
@@ -439,6 +457,19 @@ func (s *Service) DeclarePath(sessionKey, root, relativePath, rawName string, si
 		return Upload{}, ErrInvalidUpload
 	}
 	return s.declare(sessionKey, rawName, root, relativePath, size, false, "", "")
+}
+
+// SetUploadDeviceName records an optional display name for the sending device,
+// used by OrganizationRule == OrgByDevice.
+func (s *Service) SetUploadDeviceName(id, deviceName string) error {
+	u, err := s.lookup(id, "")
+	if err != nil {
+		return err
+	}
+	u.mu.Lock()
+	u.deviceName = strings.TrimSpace(deviceName)
+	u.mu.Unlock()
+	return nil
 }
 
 // SetUploadModTime stores a validated client modification timestamp (Unix ms) on an upload.
@@ -796,10 +827,14 @@ func (s *Service) SubmitContentWithPublish(id, sessionKey string, body io.Reader
 	// u.state == StateApproved: claim this submission for the stream.
 	var sink contentSink
 	var perr error
+	orgRule := s.OrganizationRule()
 	if u.relativePath != "" {
-		sink, perr = s.store.OpenPartPath(u.root, u.relativePath)
-	} else {
+		sink, perr = s.store.OpenPartPathOrganized(u.root, u.relativePath)
+	} else if orgRule == OrgFlat {
 		sink, perr = newPartSink(s.store, u.name)
+	} else {
+		subdir := OrganizationSubdir(orgRule, u.name, u.deviceName, u.lastModifiedMs, time.Now())
+		sink, perr = s.store.OpenPartOrganized(subdir, u.name)
 	}
 	if perr != nil {
 		u.makeFailedLocked(perr)

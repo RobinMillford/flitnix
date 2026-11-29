@@ -62,10 +62,23 @@ type DuplicateCheckResult struct {
 // inside the receive directory and, when size and SHA-256 are supplied,
 // verifies whether the existing regular file is byte-identical.
 func (s *Store) CheckDuplicate(root, relativePath, name, expectedSHA256 string, expectedSize int64) (DuplicateCheckResult, error) {
+	return s.CheckDuplicateInSubdir("", root, relativePath, name, expectedSHA256, expectedSize)
+}
+
+// CheckDuplicateInSubdir checks duplicate existence under an optional
+// sanitized organization subdirectory inside the receive root.
+func (s *Store) CheckDuplicateInSubdir(orgSubdir, root, relativePath, name, expectedSHA256 string, expectedSize int64) (DuplicateCheckResult, error) {
 	if s == nil {
 		return DuplicateCheckResult{}, errors.New("transfer: store unavailable")
 	}
 	targetDir := s.Dir()
+	if orgSubdir != "" {
+		safeSubdir, err := SanitizeName(orgSubdir)
+		if err != nil {
+			return DuplicateCheckResult{}, err
+		}
+		targetDir = filepath.Join(targetDir, safeSubdir)
+	}
 	targetName := name
 	if relativePath != "" {
 		cleanRel, err := SanitizeRelativePath(relativePath)

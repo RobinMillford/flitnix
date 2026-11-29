@@ -4,7 +4,8 @@
     ApplyHistoryRetentionNow, QueryTransferHistory,
     GetLocalHTTPSStatus, ExportLocalCACert, RemoveLocalCACert,
     ListKnownHosts, RemoveKnownHost,
-    GetClipboardSyncStatus, SetClipboardSyncPaused
+    GetClipboardSyncStatus, SetClipboardSyncPaused,
+    SelectDownloadDirectory, SwitchDestinationProfile
   } from '../../wailsjs/go/main/App.js'
   import { openExternalURL, formatBytes } from '../utils'
   import logoUrl from '../assets/images/logo-universal.png'
@@ -41,6 +42,66 @@
   let httpsActionError: string = ''
   let workingHttpsAction: boolean = false
   let clipboardStatus: clipboard.StatusView | null = null
+  let newProfileName: string = ''
+  let newProfilePath: string = ''
+  let newProfileOrg: string = 'flat'
+  let profileActionMsg: string = ''
+
+  async function pickNewProfileFolder(): Promise<void> {
+    try {
+      const dir = await SelectDownloadDirectory()
+      if (dir) newProfilePath = dir
+    } catch (err: any) {
+      settingsError = err?.message || String(err)
+    }
+  }
+
+  async function addDestinationProfile(): Promise<void> {
+    const name = newProfileName.trim()
+    if (!name) {
+      profileActionMsg = 'Enter a profile name first.'
+      return
+    }
+    const id = 'prof-' + Date.now().toString(36)
+    const profiles = [...(settingsState.destinationProfiles ?? [])]
+    profiles.push({
+      id,
+      name,
+      path: newProfilePath.trim(),
+      organizationRule: newProfileOrg
+    })
+    settingsState = { ...settingsState, destinationProfiles: profiles }
+    newProfileName = ''
+    newProfilePath = ''
+    newProfileOrg = 'flat'
+    profileActionMsg = 'Profile added. Save Settings or Quick Switch below.'
+  }
+
+  async function quickSwitchProfile(profileId: string): Promise<void> {
+    profileActionMsg = ''
+    settingsError = ''
+    try {
+      // Ensure profiles list is saved first so backend recognizes newly added profiles
+      await handleSaveSettings()
+      const updated = await SwitchDestinationProfile(profileId)
+      if (updated) {
+        settingsState = updated
+      }
+      profileActionMsg = 'Switched active destination profile.'
+      onRefreshStorage()
+    } catch (err: any) {
+      settingsError = err?.message || String(err)
+    }
+  }
+
+  function removeDestinationProfile(profileId: string): void {
+    const profiles = (settingsState.destinationProfiles ?? []).filter((p) => p.id !== profileId)
+    settingsState = {
+      ...settingsState,
+      destinationProfiles: profiles,
+      activeDestinationProfileId: settingsState.activeDestinationProfileId === profileId ? '' : settingsState.activeDestinationProfileId
+    }
+  }
 
   async function refreshClipboardStatus(): Promise<void> {
     try {
@@ -447,6 +508,81 @@
           </div>
         </div>
         <span class="setting-hint">Effective path: <code>{settingsState.effectiveDir || settingsState.downloadDir}</code></span>
+      </div>
+
+      <div class="card-section-head" style="margin-top: 22px;">
+        <h4>Automatic Media Organization</h4>
+        <p>Optionally route incoming files directly into organized subfolders inside your receive directory without post-transfer copying.</p>
+      </div>
+      <div class="setting-row">
+        <label for="org-rule-select" class="info-label" style="display: block; margin-bottom: 6px;">Subfolder organization rule</label>
+        <select id="org-rule-select" class="text-input" bind:value={settingsState.organizationRule}>
+          <option value="flat">Flat — save directly in the receive directory (Default)</option>
+          <option value="by_device">By Device — group inside a sanitized folder per device</option>
+          <option value="by_type">By Type — Images, Videos, Audio, Documents, Archives, Other</option>
+          <option value="by_date">By Date — group by month (YYYY-MM)</option>
+        </select>
+      </div>
+
+      <div class="card-section-head" style="margin-top: 22px;">
+        <h4>Destination Profiles</h4>
+        <p>Save multiple destination folders with organization presets and switch with one click.</p>
+      </div>
+      <div class="setting-row">
+        {#if (settingsState.destinationProfiles ?? []).length > 0}
+          <div style="display:flex; flex-direction:column; gap:8px; margin-bottom: 12px;">
+            {#each settingsState.destinationProfiles ?? [] as prof (prof.id)}
+              <div class="storage-card" style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px;">
+                <div style="min-width:0;">
+                  <strong>{prof.name}</strong>
+                  {#if settingsState.activeDestinationProfileId === prof.id}
+                    <span class="status-tag ready" style="margin-left:6px;">Active</span>
+                  {/if}
+                  <div class="setting-hint" style="margin-top:2px; word-break:break-all;">
+                    {prof.path || 'Default (Downloads/Flitnix)'} · Rule: <code>{prof.organizationRule}</code>
+                  </div>
+                </div>
+                <div class="path-btn-group">
+                  <button type="button" class="button secondary small" on:click={() => quickSwitchProfile(prof.id)}>
+                    Switch
+                  </button>
+                  <button type="button" class="button ghost small" on:click={() => removeDestinationProfile(prof.id)}>
+                    Remove
+                  </button>
+                </div>
+              </div>
+            {/each}
+          </div>
+        {/if}
+
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:8px; align-items:end;">
+          <div>
+            <label for="new-prof-name" class="info-label" style="display:block; margin-bottom:4px;">Profile name</label>
+            <input id="new-prof-name" type="text" class="text-input" placeholder="e.g. Work Photos" bind:value={newProfileName} maxlength="64" />
+          </div>
+          <div>
+            <label for="new-prof-path" class="info-label" style="display:block; margin-bottom:4px;">Folder (optional)</label>
+            <div style="display:flex; gap:6px;">
+              <input id="new-prof-path" type="text" class="text-input" placeholder="Default folder" readonly bind:value={newProfilePath} />
+              <button type="button" class="button secondary small" on:click={pickNewProfileFolder}>Browse</button>
+            </div>
+          </div>
+          <div>
+            <label for="new-prof-org" class="info-label" style="display:block; margin-bottom:4px;">Organization</label>
+            <select id="new-prof-org" class="text-input" bind:value={newProfileOrg}>
+              <option value="flat">Flat</option>
+              <option value="by_device">By Device</option>
+              <option value="by_type">By Type</option>
+              <option value="by_date">By Date (YYYY-MM)</option>
+            </select>
+          </div>
+          <div>
+            <button type="button" class="button secondary small" on:click={addDestinationProfile}>Add Profile</button>
+          </div>
+        </div>
+        {#if profileActionMsg}
+          <span class="setting-hint" style="display:block; margin-top:6px;">{profileActionMsg}</span>
+        {/if}
       </div>
 
       <div class="card-section-head" style="margin-top: 22px;">

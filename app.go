@@ -336,10 +336,13 @@ type SettingsView struct {
 	HistoryMaxRecords         int    `json:"historyMaxRecords"`
 	RequireEncryptedTransport bool   `json:"requireEncryptedTransport"`
 	LocalHTTPSEnabled         bool   `json:"localHttpsEnabled"`
-	AutoClipboardSync         bool   `json:"autoClipboardSync"`
-	ConflictPolicy            string `json:"conflictPolicy"`
-	TransferConcurrencyMode   string `json:"transferConcurrencyMode"`
-	TransferConcurrency       int    `json:"transferConcurrency"`
+	AutoClipboardSync          bool                          `json:"autoClipboardSync"`
+	ConflictPolicy             string                        `json:"conflictPolicy"`
+	TransferConcurrencyMode    string                        `json:"transferConcurrencyMode"`
+	TransferConcurrency        int                           `json:"transferConcurrency"`
+	OrganizationRule           string                        `json:"organizationRule"`
+	DestinationProfiles        []settings.DestinationProfile `json:"destinationProfiles,omitempty"`
+	ActiveDestinationProfileID string                        `json:"activeDestinationProfileId,omitempty"`
 }
 
 // LocalHTTPSStatus describes the opt-in Local CA HTTPS state for browser & PWA sharing.
@@ -562,6 +565,7 @@ func NewApp() (*App, error) {
 		cfg := settingsStore.Get()
 		a.clipboardMgr.SetEnabled(cfg.AutoClipboardSync)
 		a.transfers.SetConflictPolicy(transfer.NormalizeConflictPolicy(cfg.ConflictPolicy))
+		a.transfers.SetOrganizationRule(transfer.NormalizeOrganizationRule(cfg.OrganizationRule))
 		a.coordinator.SetConcurrency(cfg.TransferConcurrencyMode, cfg.TransferConcurrency)
 	}
 	a.downloads.SetEventHook(func(d transfer.Download, isProgress bool) {
@@ -3193,6 +3197,7 @@ func (a *App) GetSettings() SettingsView {
 			ConflictPolicy:           settings.ConflictKeepBoth,
 			TransferConcurrencyMode:  settings.ConcurrencyAuto,
 			TransferConcurrency:      settings.DefaultStreams,
+			OrganizationRule:         settings.OrgFlat,
 			TraySupported:            traySup,
 			AutostartSupported:       autoSup,
 			NotificationsSupported:   notifySup,
@@ -3241,10 +3246,13 @@ func (a *App) GetSettings() SettingsView {
 		HistoryMaxRecords:         s.HistoryMaxRecords,
 		RequireEncryptedTransport: s.RequireEncryptedTransport,
 		LocalHTTPSEnabled:         s.LocalHTTPSEnabled,
-		AutoClipboardSync:         s.AutoClipboardSync,
-		ConflictPolicy:            s.ConflictPolicy,
-		TransferConcurrencyMode:   s.TransferConcurrencyMode,
-		TransferConcurrency:       s.TransferConcurrency,
+		AutoClipboardSync:          s.AutoClipboardSync,
+		ConflictPolicy:             s.ConflictPolicy,
+		TransferConcurrencyMode:    s.TransferConcurrencyMode,
+		TransferConcurrency:        s.TransferConcurrency,
+		OrganizationRule:           s.OrganizationRule,
+		DestinationProfiles:        s.DestinationProfiles,
+		ActiveDestinationProfileID: s.ActiveDestinationProfileID,
 	}
 }
 
@@ -3355,10 +3363,13 @@ func (a *App) SaveSettings(view SettingsView) error {
 		HistoryMaxRecords:         view.HistoryMaxRecords,
 		RequireEncryptedTransport: view.RequireEncryptedTransport,
 		LocalHTTPSEnabled:         view.LocalHTTPSEnabled,
-		AutoClipboardSync:         view.AutoClipboardSync,
-		ConflictPolicy:            view.ConflictPolicy,
-		TransferConcurrencyMode:   view.TransferConcurrencyMode,
-		TransferConcurrency:       view.TransferConcurrency,
+		AutoClipboardSync:          view.AutoClipboardSync,
+		ConflictPolicy:             view.ConflictPolicy,
+		TransferConcurrencyMode:    view.TransferConcurrencyMode,
+		TransferConcurrency:        view.TransferConcurrency,
+		OrganizationRule:           view.OrganizationRule,
+		DestinationProfiles:        view.DestinationProfiles,
+		ActiveDestinationProfileID: view.ActiveDestinationProfileID,
 	}
 	prevLocalHTTPS := current.LocalHTTPSEnabled
 	if err := a.settingsStore.Save(s); err != nil {
@@ -3367,6 +3378,7 @@ func (a *App) SaveSettings(view SettingsView) error {
 	savedCfg := a.settingsStore.Get()
 	if a.transfers != nil {
 		a.transfers.SetConflictPolicy(transfer.NormalizeConflictPolicy(savedCfg.ConflictPolicy))
+		a.transfers.SetOrganizationRule(transfer.NormalizeOrganizationRule(savedCfg.OrganizationRule))
 	}
 	if a.coordinator != nil {
 		a.coordinator.SetConcurrency(savedCfg.TransferConcurrencyMode, savedCfg.TransferConcurrency)
@@ -3420,6 +3432,7 @@ func (a *App) ResetSettings() (SettingsView, error) {
 	}
 	if a.transfers != nil {
 		a.transfers.SetConflictPolicy(transfer.ConflictKeepBoth)
+		a.transfers.SetOrganizationRule(transfer.OrgFlat)
 	}
 	if a.coordinator != nil {
 		a.coordinator.SetConcurrency(transfer.ConcurrencyAuto, transfer.DefaultConcurrentStreams)
@@ -3434,6 +3447,54 @@ func (a *App) ResetSettings() (SettingsView, error) {
 		if a.quota != nil {
 			a.quota.SetDefaultDir(a.store.Dir())
 		}
+	}
+	return a.GetSettings(), nil
+}
+
+// SwitchDestinationProfile activates a saved destination profile (directory and
+// media organization rule) cleanly unless active transfers prevent moving the
+// receive root.
+func (a *App) SwitchDestinationProfile(profileID string) (SettingsView, error) {
+	if a.settingsStore == nil {
+		return SettingsView{}, errors.New("flitnix: settings store not available")
+	}
+	current := a.settingsStore.Get()
+	var chosen *settings.DestinationProfile
+	for i := range current.DestinationProfiles {
+		if current.DestinationProfiles[i].ID == profileID {
+			p := current.DestinationProfiles[i]
+			chosen = &p
+			break
+		}
+	}
+	if chosen == nil {
+		return SettingsView{}, errors.New("flitnix: destination profile not found")
+	}
+	if chosen.Path != "" {
+		if info, err := os.Stat(chosen.Path); err == nil && !info.IsDir() {
+			return SettingsView{}, errors.New("flitnix: profile path cannot be a regular file")
+		}
+	}
+	if chosen.Path != current.DownloadDir && a.hasActiveTransfers() {
+		return SettingsView{}, errors.New("flitnix: cannot switch destination directory while transfers are active")
+	}
+	if a.store != nil && chosen.Path != current.DownloadDir {
+		if err := a.store.SetDir(chosen.Path); err != nil {
+			return SettingsView{}, err
+		}
+		if a.quota != nil {
+			a.quota.SetDefaultDir(a.store.Dir())
+		}
+	}
+	current.DownloadDir = chosen.Path
+	current.OrganizationRule = settings.NormalizeOrganizationRule(chosen.OrganizationRule)
+	current.ActiveDestinationProfileID = chosen.ID
+	if err := a.settingsStore.Save(current); err != nil {
+		return SettingsView{}, err
+	}
+	savedCfg := a.settingsStore.Get()
+	if a.transfers != nil {
+		a.transfers.SetOrganizationRule(transfer.NormalizeOrganizationRule(savedCfg.OrganizationRule))
 	}
 	return a.GetSettings(), nil
 }

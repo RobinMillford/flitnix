@@ -13,7 +13,7 @@ import (
 
 const (
 	// CurrentSchemaVersion is the current version of the settings file schema.
-	CurrentSchemaVersion = 10
+	CurrentSchemaVersion = 11
 
 	DefaultHistoryRetentionDays = 90
 	DefaultHistoryMaxRecords    = 5000
@@ -37,12 +37,26 @@ const (
 	DefaultStreams    = 4
 	MaxStreams        = 4
 
+	// Allowed automatic media organization rules (G25)
+	OrgFlat     = "flat"
+	OrgByDevice = "by_device"
+	OrgByType   = "by_type"
+	OrgByDate   = "by_date"
+
 	// Allowed visibility modes (matching devices.VisibilityMode)
 	VisibilityHidden            = "hidden"
 	VisibilityTrustedOnly       = "trusted"
 	VisibilityTemporaryEveryone = "temporary_everyone"
 	VisibilityEveryone          = "everyone"
 )
+
+// DestinationProfile saves a reusable receive folder + organization preset (G25).
+type DestinationProfile struct {
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Path             string `json:"path"`
+	OrganizationRule string `json:"organizationRule"`
+}
 
 var (
 	ErrInvalidTheme = errors.New("settings: invalid theme; must be 'system', 'dark', or 'light'")
@@ -77,9 +91,12 @@ type Settings struct {
 	LocalHTTPSEnabled         bool      `json:"localHttpsEnabled"`
 	AutoClipboardSync         bool      `json:"autoClipboardSync"`
 	ConflictPolicy            string    `json:"conflictPolicy"`
-	TransferConcurrencyMode   string    `json:"transferConcurrencyMode"`
-	TransferConcurrency       int       `json:"transferConcurrency"`
-	UpdatedAt                 time.Time `json:"updatedAt"`
+	TransferConcurrencyMode    string               `json:"transferConcurrencyMode"`
+	TransferConcurrency        int                  `json:"transferConcurrency"`
+	OrganizationRule           string               `json:"organizationRule"`
+	DestinationProfiles        []DestinationProfile `json:"destinationProfiles,omitempty"`
+	ActiveDestinationProfileID string               `json:"activeDestinationProfileId,omitempty"`
+	UpdatedAt                  time.Time            `json:"updatedAt"`
 }
 
 // DefaultSettings returns the baseline configuration for Flitnix.
@@ -108,9 +125,12 @@ func DefaultSettings() Settings {
 		HistoryRetentionDays:      DefaultHistoryRetentionDays,
 		HistoryMaxRecords:         DefaultHistoryMaxRecords,
 		ConflictPolicy:            ConflictKeepBoth,
-		TransferConcurrencyMode:   ConcurrencyAuto,
-		TransferConcurrency:       DefaultStreams,
-		UpdatedAt:                 time.Now().UTC(),
+		TransferConcurrencyMode:    ConcurrencyAuto,
+		TransferConcurrency:        DefaultStreams,
+		OrganizationRule:           OrgFlat,
+		DestinationProfiles:        nil,
+		ActiveDestinationProfileID: "",
+		UpdatedAt:                  time.Now().UTC(),
 	}
 }
 
@@ -253,7 +273,64 @@ func ValidateAndNormalize(s Settings) Settings {
 		s.TransferConcurrency = MaxStreams
 	}
 
+	s.OrganizationRule = NormalizeOrganizationRule(s.OrganizationRule)
+
+	if len(s.DestinationProfiles) > 0 {
+		seenIDs := make(map[string]bool, len(s.DestinationProfiles))
+		normalized := make([]DestinationProfile, 0, len(s.DestinationProfiles))
+		for _, p := range s.DestinationProfiles {
+			id := strings.TrimSpace(p.ID)
+			name := strings.TrimSpace(p.Name)
+			if id == "" || name == "" || seenIDs[id] {
+				continue
+			}
+			if len(name) > 64 {
+				name = name[:64]
+			}
+			cleanPath := strings.TrimSpace(p.Path)
+			if cleanPath != "" {
+				cleanPath = filepath.Clean(cleanPath)
+			}
+			seenIDs[id] = true
+			normalized = append(normalized, DestinationProfile{
+				ID:               id,
+				Name:             name,
+				Path:             cleanPath,
+				OrganizationRule: NormalizeOrganizationRule(p.OrganizationRule),
+			})
+		}
+		s.DestinationProfiles = normalized
+	}
+	s.ActiveDestinationProfileID = strings.TrimSpace(s.ActiveDestinationProfileID)
+	if s.ActiveDestinationProfileID != "" {
+		found := false
+		for _, p := range s.DestinationProfiles {
+			if p.ID == s.ActiveDestinationProfileID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			s.ActiveDestinationProfileID = ""
+		}
+	}
+
 	return s
+}
+
+// NormalizeOrganizationRule validates a destination organization rule string,
+// defaulting to OrgFlat ("flat").
+func NormalizeOrganizationRule(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case OrgByDevice:
+		return OrgByDevice
+	case OrgByType:
+		return OrgByType
+	case OrgByDate:
+		return OrgByDate
+	default:
+		return OrgFlat
+	}
 }
 
 // migrateSettings migrates older configuration schemas to current schema.
@@ -303,6 +380,9 @@ func migrateSettings(old Settings) Settings {
 		if migrated.TransferConcurrency <= 0 {
 			migrated.TransferConcurrency = DefaultStreams
 		}
+	}
+	if old.Version < 11 && strings.TrimSpace(migrated.OrganizationRule) == "" {
+		migrated.OrganizationRule = OrgFlat
 	}
 	migrated.Version = CurrentSchemaVersion
 	return migrated

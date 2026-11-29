@@ -1705,6 +1705,9 @@ export namespace main {
 	    conflictPolicy: string;
 	    transferConcurrencyMode: string;
 	    transferConcurrency: number;
+	    organizationRule: string;
+	    destinationProfiles?: settings.DestinationProfile[];
+	    activeDestinationProfileId?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new SettingsView(source);
@@ -1746,6 +1749,11 @@ export namespace main {
 	        this.conflictPolicy = source["conflictPolicy"];
 	        this.transferConcurrencyMode = source["transferConcurrencyMode"];
 	        this.transferConcurrency = source["transferConcurrency"];
+	        this.organizationRule = source["organizationRule"];
+	        this.destinationProfiles = Array.isArray(source["destinationProfiles"])
+	            ? source["destinationProfiles"].map((d: any) => new settings.DestinationProfile(d))
+	            : undefined;
+	        this.activeDestinationProfileId = source["activeDestinationProfileId"];
 	    }
 	}
 	export class FilePreviewView {
@@ -2323,6 +2331,29 @@ export namespace version {
 	        this.architecture = source["architecture"];
 	        this.fullString = source["fullString"];
 	        this.isDev = source["isDev"];
+	    }
+	}
+
+}
+
+export namespace settings {
+
+	export class DestinationProfile {
+	    id: string;
+	    name: string;
+	    path: string;
+	    organizationRule: string;
+
+	    static createFrom(source: any = {}) {
+	        return new DestinationProfile(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.organizationRule = source["organizationRule"];
 	    }
 	}
 

@@ -454,6 +454,10 @@ export function SelectDownloadDirectory() {
   return window['go']['main']['App']['SelectDownloadDirectory']();
 }
 
+export function SwitchDestinationProfile(arg1) {
+  return window['go']['main']['App']['SwitchDestinationProfile'](arg1);
+}
+
 export function SendTextMessage(arg1, arg2) {
   return window['go']['main']['App']['SendTextMessage'](arg1, arg2);
 }

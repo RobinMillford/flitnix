@@ -534,15 +534,24 @@ func handleBatchPreflight(svcs *Services) http.HandlerFunc {
 		}
 		var dups []dupEntry
 		store := svcs.Transfers.Store()
+		orgRule := svcs.Transfers.OrganizationRule()
+		devName := sessionDeviceDisplayName(svcs, sess, r.Header.Get("X-Flitnix-Device-ID"))
+		now := svcs.now()
 		for i, it := range req.Items {
 			root := ""
 			rel := ""
 			name := it.DisplayName
+			orgSubdir := ""
 			if req.Kind == transfer.BatchKindFolder {
 				root = req.RootName
 				rel = it.RelativePath
+				if orgRule == transfer.OrgByDevice || orgRule == transfer.OrgByDate {
+					orgSubdir = transfer.OrganizationSubdir(orgRule, name, devName, 0, now)
+				}
+			} else if orgRule != transfer.OrgFlat {
+				orgSubdir = transfer.OrganizationSubdir(orgRule, name, devName, 0, now)
 			}
-			res, derr := store.CheckDuplicate(root, rel, name, it.SHA256, it.Size)
+			res, derr := store.CheckDuplicateInSubdir(orgSubdir, root, rel, name, it.SHA256, it.Size)
 			if derr == nil && res.Exists && !res.UnsafeTarget {
 				dups = append(dups, dupEntry{
 					Index:       i,
@@ -560,6 +569,21 @@ func handleBatchPreflight(svcs *Services) http.HandlerFunc {
 			"duplicates": dups,
 		})
 	}
+}
+
+func sessionDeviceDisplayName(svcs *Services, sess *session.Session, explicitDevID string) string {
+	if svcs != nil && svcs.Devices != nil {
+		id := explicitDevID
+		if id == "" && sess != nil {
+			id = sess.DeviceID()
+		}
+		if id != "" {
+			if dev, ok := svcs.Devices.Get(id); ok && strings.TrimSpace(dev.Name) != "" {
+				return dev.Name
+			}
+		}
+	}
+	return "Phone"
 }
 
 func handleSessionPINVerify(svcs *Services, limiter *deviceSessionLimiter) http.HandlerFunc {
@@ -1006,6 +1030,9 @@ func handleUploadDeclare(svcs *Services, _ time.Duration) http.HandlerFunc {
 		up, err := svcs.Transfers.DeclareWithDigest(sess.Key(), meta.Name, meta.Size, meta.SHA256, authDeviceID)
 		switch {
 		case err == nil:
+			if devName := sessionDeviceDisplayName(svcs, sess, authDeviceID); devName != "" {
+				_ = svcs.Transfers.SetUploadDeviceName(up.ID, devName)
+			}
 			if meta.LastModifiedMs > 0 {
 				if mErr := svcs.Transfers.SetUploadModTime(up.ID, meta.LastModifiedMs); mErr != nil {
 					_ = svcs.Transfers.Cancel(up.ID)
@@ -1365,9 +1392,15 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 			}
 		}
 
+		orgRule := svcs.Transfers.OrganizationRule()
+		devName := sessionDeviceDisplayName(svcs, sess, authDeviceID)
 		var resolvedRoot string
 		if manifest.Kind == transfer.BatchKindFolder {
-			resolvedRoot, err = svcs.Transfers.Store().AllocateFolderRoot(manifest.RootName)
+			var folderSubdir string
+			if orgRule == transfer.OrgByDevice || orgRule == transfer.OrgByDate {
+				folderSubdir = transfer.OrganizationSubdir(orgRule, manifest.RootName, devName, 0, svcs.now())
+			}
+			resolvedRoot, err = svcs.Transfers.Store().AllocateFolderRootOrganized(folderSubdir, manifest.RootName)
 			if err != nil {
 				if quotaTempID != "" {
 					svcs.Transfers.Quota().Release(quotaTempID)
@@ -1421,6 +1454,9 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 				abort(declareErr)
 				return
 			}
+			if devName != "" {
+				_ = svcs.Transfers.SetUploadDeviceName(up.ID, devName)
+			}
 			if !autoApproveBatch && batchApprovalReason != "" {
 				_ = svcs.Transfers.SetApprovalReason(up.ID, batchApprovalReason)
 			}
@@ -1455,11 +1491,16 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 				if item.SHA256 == "" {
 					continue
 				}
-				var root, rel string
+				var root, rel, orgSubdir string
 				if manifest.Kind == transfer.BatchKindFolder {
 					root, rel = manifest.RootName, item.RelativePath
+					if orgRule == transfer.OrgByDevice || orgRule == transfer.OrgByDate {
+						orgSubdir = transfer.OrganizationSubdir(orgRule, manifest.RootName, devName, item.LastModifiedMs, svcs.now())
+					}
+				} else if orgRule != transfer.OrgFlat {
+					orgSubdir = transfer.OrganizationSubdir(orgRule, item.DisplayName, devName, item.LastModifiedMs, svcs.now())
 				}
-				dres, derr := store.CheckDuplicate(root, rel, item.DisplayName, item.SHA256, item.DeclaredSize)
+				dres, derr := store.CheckDuplicateInSubdir(orgSubdir, root, rel, item.DisplayName, item.SHA256, item.DeclaredSize)
 				if derr == nil && dres.Identical && !dres.UnsafeTarget {
 					dupCoordIDs[item.ID] = true
 					if activePolicy == transfer.ConflictSkipIdentical {

@@ -136,7 +136,10 @@
     autoClipboardSync: false,
     conflictPolicy: 'keep_both',
     transferConcurrencyMode: 'auto',
-    transferConcurrency: 4
+    transferConcurrency: 4,
+    organizationRule: 'flat',
+    destinationProfiles: [],
+    activeDestinationProfileId: ''
   }
   let queuePaused = false
   let settingsSavedAlert = ''

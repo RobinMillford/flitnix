@@ -273,6 +273,8 @@ export function StartSession(arg1:string):Promise<main.SessionView>;
 
 export function StartSessionWithConfig(arg1:main.SessionConfigView):Promise<main.SessionView>;
 
+export function SwitchDestinationProfile(arg1:string):Promise<main.SettingsView>;
+
 export function ToggleQuietMode():Promise<boolean>;
 
 export function ToggleWindow():Promise<void>;

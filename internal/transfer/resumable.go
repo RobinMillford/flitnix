@@ -823,10 +823,14 @@ func (s *Service) SubmitChunk(
 		}
 		var pf *PartFile
 		var perr error
+		orgRule := s.OrganizationRule()
 		if u.relativePath != "" {
-			pf, perr = s.store.OpenPartPath(u.root, u.relativePath)
-		} else {
+			pf, perr = s.store.OpenPartPathOrganized(u.root, u.relativePath)
+		} else if orgRule == OrgFlat {
 			pf, perr = s.store.OpenPart(u.name)
+		} else {
+			subdir := OrganizationSubdir(orgRule, u.name, u.deviceName, u.lastModifiedMs, time.Now())
+			pf, perr = s.store.OpenPartOrganized(subdir, u.name)
 		}
 		if perr != nil {
 			u.state = StateInterrupted
