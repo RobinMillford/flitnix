@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Productivity, UX & Maximum Transfer Performance (Phase 5)
+- **Media Thumbnails, Previews & Gallery Selector (`G14`)**:
+  - Added pure-Go safe media inspection & bounded LRU thumbnail cache (`internal/preview`: JPEG, PNG, WebP, range-aware video/audio, PDF, plain text), explicit active-content blocking for SVG/HTML (`415` + sandbox CSP), authenticated `/api/files/{id}/thumb` & `/api/files/{id}/preview`, Wails desktop `/local-preview/...` asset handler, Desktop grid/list gallery toggle & lightbox (`FilePreviewModal.svelte`), and non-blocking mobile `<canvas>` upload thumbnails (`upload-client.js` / `app.js`).
+- **Duplicate Detection & Configurable File Conflict Policy (`G18`)**:
+  - Added four conflict policies (`keep_both` default with zero hashing overhead, `skip_identical`, `overwrite` explicit opt-in with symlink/directory refusal, and `ask`), preflight size + verified SHA-256 checks (`POST /api/batches/preflight`), and clear item outcomes (`transferred`, `skipped`, `replaced`, `renamed`, `failed`) while leaving Guest Drop Box unchanged.
+- **Adaptive Transfer Concurrency & Queue Management (`G16`)**:
+  - Upgraded `transfer.Coordinator` to bounded multi-lease scheduling (`Auto` default: up to 4 concurrent streams for small files `<10 MiB`, <=2 for medium files `10–100 MiB`, sequential for large files `>=100 MiB`; configurable `1–4` streams), session/batch/item Pause & Resume, Drag-to-Reorder, Prioritize Next (`/api/queue/*`), O(N^2) compact acknowledgement elimination, and a bounded 3-worker mobile pool (`upload-client.js`).
+- **Automatic Media Organization & Destination Profiles (`G25`)**:
+  - Added direct-write destination subfolder organization (`flat` default, `by_device`, `by_type`, `by_date`) inside `transfer.Store` (`OpenPartOrganized`, `AllocateFolderRootOrganized`) with `SanitizeName`/`withinDir`/symlink confinement and zero post-transfer copying, plus switchable Destination Profiles in Settings.
+- **Mobile Theme, Localization & File Search/Filter (`G29`)**:
+  - Added `system` / `light` / `dark` themes (`styles.css`, `index.html`, `guest.html`), synced `frontend/src/locales/` mobile & guest catalog (`internal/server/assets/locales/en.json`), and instant client-side shared file search + `All`/`Images`/`Videos`/`Documents` filter pills.
+- **Bandwidth Limiting & Persistent Scheduled Transfers (`G21`)**:
+  - Added optional token-bucket upload/download rate limiting (`internal/transfer/ratelimit.go`, Unlimited `0 B/s` default zero-overhead bypass, `5 MB/s`, `20 MB/s`, Custom KB/s, plus dynamic low-speed stall scaling for `~512 KB/s` throttling) and persistent local desktop-to-desktop scheduled transfers (`internal/schedule`, `peer_schedule.go`) respecting TLS + approval gates.
+- **macOS Finder & Windows File Manager Integration (`G24`)**:
+  - Added `shareBatchCoalescer` (`share_coalesce.go`) merging rapid multi-file invocations within 300ms into a single validated `ExtractSharePaths` share batch, Windows Explorer `MultiSelectModel="Player"` + `$SENDTO\Flitnix.lnk` installer rules (`build/windows/installer/project.nsi`), and macOS Finder Quick Action (`QuickAction/Share with Flitnix.workflow`) + `ShareExtension/ShareViewController.swift` + `NSServices` (`build/darwin/`) while preserving Linux Nautilus/Dolphin integration.
+
 ### Added — Secure & Advanced Sharing
 - **Encrypted Peer/CLI Transport & Optional Local HTTPS**:
   - Extended TLS 1.3 with Ed25519 host identity verification and `LastAddress` TOFU pinning for Desktop-to-Desktop transfers and the `flitnix send` / `flitnix pair` CLI commands. Added opt-in `RequireEncryptedTransport` strict mode that refuses plaintext CLI fallback; `flitnix known-hosts` manages local pins, and `flitnix serve` honours `LocalHTTPSEnabled`. Desktop peer transfers always use TLS 1.3 and have no plaintext fallback.

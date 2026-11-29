@@ -48,6 +48,13 @@ Flitnix provides high-speed, private local file transfers between desktop comput
   - Optional salted PIN access with brute-force lockouts, custom absolute expiration windows, and atomic one-time/download-limited links for personal sessions and guest rooms.
 - **Opt-In Trusted Clipboard Sync**:
   - Disabled by default; ephemeral 64 KiB UTF-8 clipboard sync over authenticated trusted-device channels with echo suppression and sensitive/concealed OS item filtering.
+- **Productivity, Media UX & Performance Tuning (Phase 5)**:
+  - **Media Previews & Gallery**: Safe image/video/audio/PDF/text thumbnails & desktop/mobile preview lightbox; async non-blocking preview generation with zero SVG/HTML execution.
+  - **Duplicate & Conflict Policies**: Configurable `Keep Both` (default, zero overhead), `Skip Identical` (size + SHA-256 preflight), `Ask`, and opt-in `Overwrite`.
+  - **Adaptive Concurrency & Queue Controls**: Bounded 1–4 parallel streams (`Auto` parallelizes small files and keeps `>=100 MiB` files sequential), Pause/Resume queue & items, Drag-to-Reorder, Prioritize Next, and a 3-worker mobile upload pool.
+  - **Automatic Media Organization & Destination Profiles**: Direct-write `Flat` (default), `By Device`, `By Type`, or `By Date (YYYY-MM)` routing plus one-click destination profile switching.
+  - **Bandwidth Limits & Scheduled Desktop Transfers**: Zero-overhead Unlimited default with configurable `5 MB/s`, `20 MB/s`, or custom rate limits and local persistent desktop-to-desktop scheduling.
+  - **Cross-Platform File Manager Integration**: Windows Explorer multi-select + SendTo shortcut, macOS Finder Quick Action & Share Extension, and Linux Nautilus/Dolphin scripts coalesced safely into single batches.
 
 ### What's New in v0.3.0
 

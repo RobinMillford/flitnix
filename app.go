@@ -558,12 +558,8 @@ func NewApp() (*App, error) {
 		updater:       update.New(update.Config{RepoOwner: "RobinMillford", RepoName: "flitnix"}),
 	}
 	a.shareCoalescer = newShareBatchCoalescer(defaultShareCoalesceWindow, func(paths []string) {
-		views, err := a.AddDroppedSources(paths)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "flitnix: OS share integration partial error: %v\n", err)
-		}
-		if len(views) > 0 && a.ctx != nil && a.ctx.Value("frontend") != nil {
-			runtime.EventsEmit(a.ctx, "shares:added", map[string]any{"count": len(views)})
+		if len(paths) > 0 && a.ctx != nil && a.ctx.Value("frontend") != nil {
+			runtime.EventsEmit(a.ctx, "shares:added", map[string]any{"count": len(paths)})
 		}
 		a.bringToFront()
 	})
@@ -892,11 +888,21 @@ func (a *App) enqueueExternalSharePaths(normPaths []string) {
 	}
 	a.startupMu.Unlock()
 
+	views, err := a.AddDroppedSources(normPaths)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "flitnix: OS share integration partial error: %v\n", err)
+	}
 	if a.shareCoalescer != nil {
-		a.shareCoalescer.Enqueue(normPaths)
+		addedPaths := make([]string, 0, len(views))
+		for _, v := range views {
+			addedPaths = append(addedPaths, v.ID)
+		}
+		if len(addedPaths) == 0 {
+			addedPaths = normPaths
+		}
+		a.shareCoalescer.Enqueue(addedPaths)
 		return
 	}
-	_, _ = a.AddDroppedSources(normPaths)
 	a.bringToFront()
 }
 
