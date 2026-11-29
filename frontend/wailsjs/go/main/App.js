@@ -454,6 +454,26 @@ export function SelectDownloadDirectory() {
   return window['go']['main']['App']['SelectDownloadDirectory']();
 }
 
+export function SchedulePeerTransfer(arg1) {
+  return window['go']['main']['App']['SchedulePeerTransfer'](arg1);
+}
+
+export function ListScheduledTransfers() {
+  return window['go']['main']['App']['ListScheduledTransfers']();
+}
+
+export function RescheduleTransfer(arg1, arg2) {
+  return window['go']['main']['App']['RescheduleTransfer'](arg1, arg2);
+}
+
+export function CancelScheduledTransfer(arg1) {
+  return window['go']['main']['App']['CancelScheduledTransfer'](arg1);
+}
+
+export function DeleteScheduledTransfer(arg1) {
+  return window['go']['main']['App']['DeleteScheduledTransfer'](arg1);
+}
+
 export function SwitchDestinationProfile(arg1) {
   return window['go']['main']['App']['SwitchDestinationProfile'](arg1);
 }

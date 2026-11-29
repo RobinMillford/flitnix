@@ -1052,7 +1052,13 @@ func streamAuthorizedGrant(svcs *Services, grants *DownloadGrantStore, stall tim
 		}
 	}
 
-	out := failWriter{&stallWriter{w: w, rc: http.NewResponseController(w), stall: stall}}
+	effStall := effectiveDownloadStall(svcs, stall)
+	rawOut := &stallWriter{w: w, rc: http.NewResponseController(w), stall: effStall}
+	var baseOut io.Writer = rawOut
+	if svcs != nil && svcs.Bandwidth != nil {
+		baseOut = svcs.Bandwidth.WrapDownloadWriter(r.Context(), rawOut)
+	}
+	out := failWriter{baseOut}
 	h := w.Header()
 	h.Set("Content-Disposition", contentDisposition(grant.Filename))
 	h.Set("Cache-Control", "no-store")
@@ -1168,6 +1174,7 @@ func streamAuthorizedGrant(svcs *Services, grants *DownloadGrantStore, stall tim
 			activeCheck: activeCheck,
 			p:           progress,
 			downloads:   svcs.Downloads,
+			bw:          svcs.Bandwidth,
 		}
 		h.Set("Content-Type", "application/octet-stream")
 		http.ServeContent(w, r, grant.Filename, info.ModTime(), seeker)

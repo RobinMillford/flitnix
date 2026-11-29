@@ -173,6 +173,7 @@ type Services struct {
 	Inhibitor      power.Inhibitor
 	Events         *events.Hub
 	Thumbs         *preview.ThumbCache
+	Bandwidth      *transfer.BandwidthController
 	OnPhoneContact func(source string)
 
 	// OnBatchPending, when non-nil, receives notice of a newly declared batch

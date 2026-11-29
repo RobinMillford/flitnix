@@ -798,6 +798,24 @@ type stallBodyReader struct {
 	bytesSince int64
 }
 
+func effectiveUploadStream(svcs *Services, ctx context.Context, r io.ReadCloser, baseStall time.Duration) (io.ReadCloser, time.Duration) {
+	if svcs == nil || svcs.Bandwidth == nil {
+		return r, baseStall
+	}
+	lim := svcs.Bandwidth.UploadLimitBps()
+	if lim <= 0 {
+		return r, baseStall
+	}
+	return svcs.Bandwidth.WrapUploadReader(ctx, r), transfer.EffectiveStallTimeout(baseStall, lim)
+}
+
+func effectiveDownloadStall(svcs *Services, baseStall time.Duration) time.Duration {
+	if svcs == nil || svcs.Bandwidth == nil {
+		return baseStall
+	}
+	return transfer.EffectiveStallTimeout(baseStall, svcs.Bandwidth.DownloadLimitBps())
+}
+
 func (b *stallBodyReader) Read(p []byte) (int, error) {
 	if b.stall > 0 {
 		now := time.Now()
@@ -1198,10 +1216,11 @@ func handleUploadContent(svcs *Services, stall time.Duration) http.HandlerFunc {
 				defer pLease.Release()
 			}
 		}
+		rawBody, effStall := effectiveUploadStream(svcs, r.Context(), r.Body, stall)
 		body := &stallBodyReader{
-			ReadCloser: r.Body,
+			ReadCloser: rawBody,
 			rc:         http.NewResponseController(w),
-			stall:      stall,
+			stall:      effStall,
 		}
 		res, err := svcs.Transfers.SubmitContentWithPublish(id, sess.Key(), body, func(up transfer.Upload) {
 			svcs.EmitPersonalProgress(sess.Key(), "up:"+id, events.TypeUploadProgress, toUploadJSON(up))
@@ -1714,7 +1733,8 @@ func handleBatchContent(svcs *Services, stall time.Duration) http.HandlerFunc {
 				defer pLease.Release()
 			}
 		}
-		body := &stallBodyReader{ReadCloser: r.Body, rc: http.NewResponseController(w), stall: stall}
+		rawBody, effStall := effectiveUploadStream(svcs, r.Context(), r.Body, stall)
+		body := &stallBodyReader{ReadCloser: rawBody, rc: http.NewResponseController(w), stall: effStall}
 		start := time.Now()
 		// Quarter marks of large streams are the only mid-stream
 		// diagnostics lines; small streams are described by their
@@ -2035,6 +2055,7 @@ func serveFileDownload(svcs *Services, grants *DownloadGrantStore, stall time.Du
 				sess:       sess,
 				downloads:  svcs.Downloads,
 				downloadID: downloadID,
+				bw:         svcs.Bandwidth,
 			}
 			http.ServeContent(w, r, sf.Name, info.ModTime(), seeker)
 			seeker.flush()
@@ -2061,7 +2082,11 @@ func serveFileDownload(svcs *Services, grants *DownloadGrantStore, stall time.Du
 		out := &stallWriter{
 			w:     w,
 			rc:    http.NewResponseController(w),
-			stall: stall,
+			stall: effectiveDownloadStall(svcs, stall),
+		}
+		var bwCtrl *transfer.BandwidthController
+		if svcs.Bandwidth != nil && svcs.Bandwidth.DownloadLimitBps() > 0 {
+			bwCtrl = svcs.Bandwidth
 		}
 
 		bufPtr := transfer.GetCopyBuffer()
@@ -2107,6 +2132,9 @@ func serveFileDownload(svcs *Services, grants *DownloadGrantStore, stall time.Du
 				wn, werr := out.Write(buf[:n])
 				written += int64(wn)
 				sinceCheck += int64(wn)
+				if werr == nil && bwCtrl != nil {
+					_ = bwCtrl.WaitDownload(r.Context(), wn)
+				}
 				now := time.Now()
 				if svcs.Downloads != nil && (written-lastReported >= 256*1024 || now.Sub(lastProgressTime) >= 250*time.Millisecond || written == size) {
 					svcs.Downloads.Progress(downloadID, written)

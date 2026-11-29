@@ -49,6 +49,7 @@ import (
 	"github.com/itsyamin/flitnix/internal/power"
 	"github.com/itsyamin/flitnix/internal/preview"
 	"github.com/itsyamin/flitnix/internal/qr"
+	"github.com/itsyamin/flitnix/internal/schedule"
 	"github.com/itsyamin/flitnix/internal/server"
 	"github.com/itsyamin/flitnix/internal/session"
 	"github.com/itsyamin/flitnix/internal/settings"
@@ -343,6 +344,8 @@ type SettingsView struct {
 	OrganizationRule           string                        `json:"organizationRule"`
 	DestinationProfiles        []settings.DestinationProfile `json:"destinationProfiles,omitempty"`
 	ActiveDestinationProfileID string                        `json:"activeDestinationProfileId,omitempty"`
+	UploadBandwidthLimitBps    int64                         `json:"uploadBandwidthLimitBps"`
+	DownloadBandwidthLimitBps  int64                         `json:"downloadBandwidthLimitBps"`
 }
 
 // LocalHTTPSStatus describes the opt-in Local CA HTTPS state for browser & PWA sharing.
@@ -394,6 +397,9 @@ type App struct {
 	visibility    *devices.VisibilityManager
 	discovery     *discovery.Service
 	peerMgr       *peerTransferManager
+	bandwidth     *transfer.BandwidthController
+	scheduler     *schedule.Store
+	scheduleWake  chan struct{}
 	events        *events.Hub
 	thumbCache    *preview.ThumbCache
 	inhibitor     power.Inhibitor
@@ -509,6 +515,15 @@ func NewApp() (*App, error) {
 		initialVis.TemporaryExpiresAt = cur.VisibilityExpiresAt
 	}
 	visMgr := devices.NewVisibilityManager(initialVis, time.Now)
+	schedStore, err := schedule.NewStore(dataDir, time.Now)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "flitnix: schedule store initialization warning: %v\n", err)
+	}
+	var upBps, downBps int64
+	if settingsStore != nil {
+		cfg := settingsStore.Get()
+		upBps, downBps = cfg.UploadBandwidthLimitBps, cfg.DownloadBandwidthLimitBps
+	}
 
 	a := &App{
 		store:         store,
@@ -532,6 +547,9 @@ func NewApp() (*App, error) {
 		localHTTPS:    server.NewLocalHTTPSManager(filepath.Join(dataDir, "local_ca")),
 		pairing:       pairingCoord,
 		visibility:    visMgr,
+		bandwidth:     transfer.NewBandwidthController(upBps, downBps),
+		scheduler:     schedStore,
+		scheduleWake:  make(chan struct{}, 1),
 		events:        events.NewHub(),
 		thumbCache:    preview.NewThumbCache(0, 0),
 		inhibitor:     power.New(),
@@ -726,6 +744,13 @@ func (a *App) startup(ctx context.Context) {
 	}
 	if a.discovery != nil {
 		a.discovery.Start(bgCtx)
+	}
+	if a.scheduler != nil {
+		a.bgWg.Add(1)
+		go func() {
+			defer a.bgWg.Done()
+			a.runSchedulerLoop(bgCtx)
+		}()
 	}
 	if a.events != nil {
 		a.bgWg.Add(1)
@@ -1650,6 +1675,7 @@ func (a *App) startServerLocked(listen string) error {
 			Inhibitor:      a.inhibitor,
 			Events:         a.events,
 			Thumbs:         a.thumbCache,
+			Bandwidth:      a.bandwidth,
 			OnPhoneContact: a.recordPhoneContact,
 			Diagnose:       a.logTransferDiagnostics,
 			SessionHints:   a.sessionHints,
@@ -3253,6 +3279,8 @@ func (a *App) GetSettings() SettingsView {
 		OrganizationRule:           s.OrganizationRule,
 		DestinationProfiles:        s.DestinationProfiles,
 		ActiveDestinationProfileID: s.ActiveDestinationProfileID,
+		UploadBandwidthLimitBps:    s.UploadBandwidthLimitBps,
+		DownloadBandwidthLimitBps:  s.DownloadBandwidthLimitBps,
 	}
 }
 
@@ -3268,11 +3296,12 @@ func (a *App) sessionHints() server.SessionHints {
 	}
 	s := a.settingsStore.Get()
 	return server.SessionHints{
-		Theme:           s.Theme,
-		Locale:          s.Locale,
-		ConflictPolicy:  s.ConflictPolicy,
-		ConcurrencyMode: s.TransferConcurrencyMode,
-		Concurrency:     s.TransferConcurrency,
+		Theme:             s.Theme,
+		Locale:            s.Locale,
+		ConflictPolicy:    s.ConflictPolicy,
+		ConcurrencyMode:   s.TransferConcurrencyMode,
+		Concurrency:       s.TransferConcurrency,
+		BandwidthLimitBps: s.UploadBandwidthLimitBps,
 	}
 }
 
@@ -3370,6 +3399,8 @@ func (a *App) SaveSettings(view SettingsView) error {
 		OrganizationRule:           view.OrganizationRule,
 		DestinationProfiles:        view.DestinationProfiles,
 		ActiveDestinationProfileID: view.ActiveDestinationProfileID,
+		UploadBandwidthLimitBps:    view.UploadBandwidthLimitBps,
+		DownloadBandwidthLimitBps:  view.DownloadBandwidthLimitBps,
 	}
 	prevLocalHTTPS := current.LocalHTTPSEnabled
 	if err := a.settingsStore.Save(s); err != nil {
@@ -3382,6 +3413,9 @@ func (a *App) SaveSettings(view SettingsView) error {
 	}
 	if a.coordinator != nil {
 		a.coordinator.SetConcurrency(savedCfg.TransferConcurrencyMode, savedCfg.TransferConcurrency)
+	}
+	if a.bandwidth != nil {
+		a.bandwidth.SetLimits(savedCfg.UploadBandwidthLimitBps, savedCfg.DownloadBandwidthLimitBps)
 	}
 	if a.clipboardMgr != nil {
 		a.clipboardMgr.SetEnabled(view.AutoClipboardSync)
@@ -3436,6 +3470,9 @@ func (a *App) ResetSettings() (SettingsView, error) {
 	}
 	if a.coordinator != nil {
 		a.coordinator.SetConcurrency(transfer.ConcurrencyAuto, transfer.DefaultConcurrentStreams)
+	}
+	if a.bandwidth != nil {
+		a.bandwidth.SetLimits(0, 0)
 	}
 	if a.notify != nil {
 		a.notify.SetPolicy(a.notifyPolicyFromSettings())

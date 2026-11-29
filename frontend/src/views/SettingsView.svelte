@@ -805,6 +805,81 @@
       </div>
 
       <div class="card-section-head" style="margin-top: 24px;">
+        <h4>Bandwidth Limiting</h4>
+        <p>Keep Unlimited (default) for maximum wire speed, or cap upload/download throughput to share network headroom.</p>
+      </div>
+      <div class="setting-row" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px;">
+        <div>
+          <label for="bw-upload-select" class="info-label" style="display: block; margin-bottom: 6px;">Incoming upload limit (Phone/Peer → Desktop)</label>
+          <select
+            id="bw-upload-select"
+            class="text-input"
+            value={[0, 5242880, 20971520].includes(settingsState.uploadBandwidthLimitBps || 0) ? (settingsState.uploadBandwidthLimitBps || 0) : -1}
+            on:change={(e) => {
+              const v = Number((e.currentTarget as HTMLSelectElement).value)
+              settingsState.uploadBandwidthLimitBps = v === -1 ? (settingsState.uploadBandwidthLimitBps || 524288) : v
+            }}
+          >
+            <option value={0}>Unlimited (Default — Max Speed)</option>
+            <option value={5242880}>5 MB/s</option>
+            <option value={20971520}>20 MB/s</option>
+            <option value={-1}>Custom (KB/s)</option>
+          </select>
+          {#if ![0, 5242880, 20971520].includes(settingsState.uploadBandwidthLimitBps || 0)}
+            <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+              <input
+                type="number"
+                class="text-input"
+                min="128"
+                step="128"
+                aria-label="Custom upload limit in KB per second"
+                value={Math.round((settingsState.uploadBandwidthLimitBps || 524288) / 1024)}
+                on:input={(e) => {
+                  const kbps = Math.max(128, Number((e.currentTarget as HTMLInputElement).value) || 128)
+                  settingsState.uploadBandwidthLimitBps = kbps * 1024
+                }}
+              />
+              <span class="setting-hint">KB/s</span>
+            </div>
+          {/if}
+        </div>
+        <div>
+          <label for="bw-download-select" class="info-label" style="display: block; margin-bottom: 6px;">Outgoing download limit (Desktop → Phone)</label>
+          <select
+            id="bw-download-select"
+            class="text-input"
+            value={[0, 5242880, 20971520].includes(settingsState.downloadBandwidthLimitBps || 0) ? (settingsState.downloadBandwidthLimitBps || 0) : -1}
+            on:change={(e) => {
+              const v = Number((e.currentTarget as HTMLSelectElement).value)
+              settingsState.downloadBandwidthLimitBps = v === -1 ? (settingsState.downloadBandwidthLimitBps || 524288) : v
+            }}
+          >
+            <option value={0}>Unlimited (Default — Max Speed)</option>
+            <option value={5242880}>5 MB/s</option>
+            <option value={20971520}>20 MB/s</option>
+            <option value={-1}>Custom (KB/s)</option>
+          </select>
+          {#if ![0, 5242880, 20971520].includes(settingsState.downloadBandwidthLimitBps || 0)}
+            <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+              <input
+                type="number"
+                class="text-input"
+                min="128"
+                step="128"
+                aria-label="Custom download limit in KB per second"
+                value={Math.round((settingsState.downloadBandwidthLimitBps || 524288) / 1024)}
+                on:input={(e) => {
+                  const kbps = Math.max(128, Number((e.currentTarget as HTMLInputElement).value) || 128)
+                  settingsState.downloadBandwidthLimitBps = kbps * 1024
+                }}
+              />
+              <span class="setting-hint">KB/s</span>
+            </div>
+          {/if}
+        </div>
+      </div>
+
+      <div class="card-section-head" style="margin-top: 24px;">
         <h4>Desktop &amp; CLI Transport Security</h4>
         <p>Control cryptographic requirements for desktop-to-desktop and CLI peer transfers.</p>
       </div>

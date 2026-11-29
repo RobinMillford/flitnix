@@ -13,7 +13,7 @@ import (
 
 const (
 	// CurrentSchemaVersion is the current version of the settings file schema.
-	CurrentSchemaVersion = 11
+	CurrentSchemaVersion = 12
 
 	DefaultHistoryRetentionDays = 90
 	DefaultHistoryMaxRecords    = 5000
@@ -42,6 +42,11 @@ const (
 	OrgByDevice = "by_device"
 	OrgByType   = "by_type"
 	OrgByDate   = "by_date"
+
+	// Allowed bandwidth defaults and floors (G21)
+	DefaultBandwidthLimitBps int64 = 0
+	MinBandwidthLimitBps     int64 = 128 * 1024
+	MaxBandwidthLimitBps     int64 = 10 * 1024 * 1024 * 1024
 
 	// Allowed visibility modes (matching devices.VisibilityMode)
 	VisibilityHidden            = "hidden"
@@ -96,6 +101,8 @@ type Settings struct {
 	OrganizationRule           string               `json:"organizationRule"`
 	DestinationProfiles        []DestinationProfile `json:"destinationProfiles,omitempty"`
 	ActiveDestinationProfileID string               `json:"activeDestinationProfileId,omitempty"`
+	UploadBandwidthLimitBps    int64                `json:"uploadBandwidthLimitBps"`
+	DownloadBandwidthLimitBps  int64                `json:"downloadBandwidthLimitBps"`
 	UpdatedAt                  time.Time            `json:"updatedAt"`
 }
 
@@ -274,6 +281,8 @@ func ValidateAndNormalize(s Settings) Settings {
 	}
 
 	s.OrganizationRule = NormalizeOrganizationRule(s.OrganizationRule)
+	s.UploadBandwidthLimitBps = normalizeBandwidthLimitBps(s.UploadBandwidthLimitBps)
+	s.DownloadBandwidthLimitBps = normalizeBandwidthLimitBps(s.DownloadBandwidthLimitBps)
 
 	if len(s.DestinationProfiles) > 0 {
 		seenIDs := make(map[string]bool, len(s.DestinationProfiles))
@@ -331,6 +340,19 @@ func NormalizeOrganizationRule(raw string) string {
 	default:
 		return OrgFlat
 	}
+}
+
+func normalizeBandwidthLimitBps(bps int64) int64 {
+	if bps <= 0 {
+		return 0
+	}
+	if bps < MinBandwidthLimitBps {
+		return MinBandwidthLimitBps
+	}
+	if bps > MaxBandwidthLimitBps {
+		return MaxBandwidthLimitBps
+	}
+	return bps
 }
 
 // migrateSettings migrates older configuration schemas to current schema.

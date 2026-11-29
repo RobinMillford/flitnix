@@ -112,10 +112,11 @@ func handleUploadPatch(svcs *Services, stall time.Duration) http.HandlerFunc {
 			}
 		}
 
+		rawBody, effStall := effectiveUploadStream(svcs, r.Context(), r.Body, stall)
 		body := &stallBodyReader{
-			ReadCloser: r.Body,
+			ReadCloser: rawBody,
 			rc:         http.NewResponseController(w),
-			stall:      stall,
+			stall:      effStall,
 		}
 		res, serr := svcs.Transfers.SubmitChunk(r.Context(), id, sess.Key(), offset, r.ContentLength, body, func(up transfer.Upload) {
 			svcs.EmitPersonalProgress(sess.Key(), "up:"+id, events.TypeUploadProgress, toUploadJSON(up))
@@ -271,10 +272,11 @@ func handleBatchPatch(svcs *Services, stall time.Duration) http.HandlerFunc {
 			}
 		}
 
+		rawBody, effStall := effectiveUploadStream(svcs, r.Context(), r.Body, stall)
 		body := &stallBodyReader{
-			ReadCloser: r.Body,
+			ReadCloser: rawBody,
 			rc:         http.NewResponseController(w),
-			stall:      stall,
+			stall:      effStall,
 		}
 		res, chunkErr := svcs.Transfers.SubmitChunk(
 			r.Context(),

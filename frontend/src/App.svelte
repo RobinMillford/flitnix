@@ -139,7 +139,9 @@
     transferConcurrency: 4,
     organizationRule: 'flat',
     destinationProfiles: [],
-    activeDestinationProfileId: ''
+    activeDestinationProfileId: '',
+    uploadBandwidthLimitBps: 0,
+    downloadBandwidthLimitBps: 0
   }
   let queuePaused = false
   let settingsSavedAlert = ''

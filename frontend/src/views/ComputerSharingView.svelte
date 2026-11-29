@@ -1,6 +1,11 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
-  import type { main, discovery, devices, client, session } from '../../wailsjs/go/models'
+  import { onMount, onDestroy } from 'svelte'
+  import type { main, discovery, devices, client, session, schedule } from '../../wailsjs/go/models'
+  import {
+    SchedulePeerTransfer, ListScheduledTransfers, RescheduleTransfer,
+    CancelScheduledTransfer, DeleteScheduledTransfer
+  } from '../../wailsjs/go/main/App.js'
+  import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime.js'
   import { formatBytes, percent, speed, calcEta } from '../utils'
   import ProgressBar from '../components/ProgressBar.svelte'
 
@@ -43,9 +48,97 @@
   let probingTarget: boolean = false
   let probeError: string = ''
   let tofuConfirmed: boolean = false
+  let scheduledTransfers: schedule.ScheduledTransfer[] = []
+  let scheduleTimeLocal: string = ''
+  let scheduleError: string = ''
+  let schedulingBusy: boolean = false
+
+  function defaultScheduleTimeLocal(): string {
+    const d = new Date(Date.now() + 15 * 60 * 1000)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  }
+
+  async function refreshScheduledTransfers() {
+    try {
+      scheduledTransfers = (await ListScheduledTransfers()) ?? []
+    } catch {
+      // ignore outside Wails runtime
+    }
+  }
+
+  async function handleScheduleTransfer() {
+    if (!stagedPaths.length || schedulingBusy) return
+    const addr = selectedPeer ? `${selectedPeer.address}:${selectedPeer.port || 43821}` : manualAddress.trim()
+    if (!addr) return
+    const dt = new Date(scheduleTimeLocal || defaultScheduleTimeLocal())
+    if (Number.isNaN(dt.getTime())) {
+      scheduleError = 'Choose a valid future date and time.'
+      return
+    }
+    schedulingBusy = true
+    scheduleError = ''
+    try {
+      await SchedulePeerTransfer({
+        address: addr,
+        port: selectedPeer?.port || 0,
+        expectedHostId: selectedPeer?.hostId || probedInfo?.hostId || '',
+        expectedPubKey: selectedPeer?.publicKey || probedInfo?.publicKey || '',
+        peerName: selectedPeer?.deviceName || addr,
+        shortCode: manualShortCode.replace(/\s+/g, ''),
+        paths: stagedPaths,
+        scheduledAtIso: dt.toISOString()
+      })
+      clearStagedAction()
+      await refreshScheduledTransfers()
+    } catch (err: any) {
+      scheduleError = err?.message || String(err)
+    } finally {
+      schedulingBusy = false
+    }
+  }
+
+  async function handleReschedulePlus15(id: string) {
+    try {
+      const next = new Date(Date.now() + 15 * 60 * 1000).toISOString()
+      await RescheduleTransfer(id, next)
+      await refreshScheduledTransfers()
+    } catch (err: any) {
+      scheduleError = err?.message || String(err)
+    }
+  }
+
+  async function handleCancelScheduled(id: string) {
+    try {
+      await CancelScheduledTransfer(id)
+      await refreshScheduledTransfers()
+    } catch (err: any) {
+      scheduleError = err?.message || String(err)
+    }
+  }
+
+  async function handleDeleteScheduled(id: string) {
+    try {
+      await DeleteScheduledTransfer(id)
+      await refreshScheduledTransfers()
+    } catch (err: any) {
+      scheduleError = err?.message || String(err)
+    }
+  }
 
   onMount(() => {
     ensurePeerServerAction()
+    scheduleTimeLocal = defaultScheduleTimeLocal()
+    void refreshScheduledTransfers()
+    try {
+      EventsOn('schedule:updated', (list: schedule.ScheduledTransfer[]) => {
+        scheduledTransfers = list ?? []
+      })
+    } catch {}
+  })
+
+  onDestroy(() => {
+    try { EventsOff('schedule:updated') } catch {}
   })
 
   function osIcon(os: string): string {
@@ -412,6 +505,15 @@
           <button type="button" class="button primary full-width" disabled={!canSend} on:click={handleSend}>
             {sending ? 'Starting Transfer…' : `Send ${stagedPaths.length} ${stagedPaths.length === 1 ? 'Item' : 'Items'} Over TLS 1.3`}
           </button>
+          <div style="display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap;">
+            <input type="datetime-local" class="text-input" bind:value={scheduleTimeLocal} aria-label="Schedule transfer date and time" style="flex:1 1 190px;" />
+            <button type="button" class="button secondary small" disabled={!canSend || schedulingBusy} on:click={handleScheduleTransfer}>
+              {schedulingBusy ? 'Scheduling…' : 'Schedule Transfer'}
+            </button>
+          </div>
+          {#if scheduleError}
+            <div class="error-box" style="margin-top:8px;">{scheduleError}</div>
+          {/if}
         {:else}
           <div class="empty-box">
             Pick files or a folder above, select a computer on the left, and send directly over TLS 1.3.
@@ -467,6 +569,46 @@
             </div>
           {:else}
             <div class="empty-box">No outbound desktop transfers yet.</div>
+          {/each}
+        </div>
+      </section>
+
+      <!-- Scheduled Desktop-to-Desktop Transfers -->
+      <section class="peer-card">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">Scheduled Transfers</span>
+            <h3>Queued Future Transfers</h3>
+          </div>
+          <span class="count-badge">{scheduledTransfers.length}</span>
+        </div>
+        <div class="jobs-list">
+          {#each scheduledTransfers as sj (sj.id)}
+            <div class="job-item">
+              <div class="job-head">
+                <strong>{sj.paths.length} {sj.paths.length === 1 ? 'item' : 'items'} → {sj.peerName}</strong>
+                <span class="job-state {sj.state}">{sj.state}</span>
+              </div>
+              <div class="job-meta tabular">
+                <span>Scheduled: {new Date(sj.scheduledAt).toLocaleString()}</span>
+                <div class="peer-item-actions">
+                  {#if sj.state === 'scheduled' || sj.state === 'failed' || sj.state === 'canceled'}
+                    <button type="button" class="button ghost small" on:click={() => handleReschedulePlus15(sj.id)}>+15m</button>
+                  {/if}
+                  {#if sj.state === 'scheduled'}
+                    <button type="button" class="button danger small" on:click={() => handleCancelScheduled(sj.id)}>Cancel</button>
+                  {/if}
+                  {#if sj.state !== 'running'}
+                    <button type="button" class="button ghost small" on:click={() => handleDeleteScheduled(sj.id)}>Remove</button>
+                  {/if}
+                </div>
+              </div>
+              {#if sj.error}
+                <div class="error-box">{sj.error}</div>
+              {/if}
+            </div>
+          {:else}
+            <div class="empty-box">No scheduled transfers yet. Stage files above and choose a date &amp; time.</div>
           {/each}
         </div>
       </section>

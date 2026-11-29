@@ -1708,6 +1708,8 @@ export namespace main {
 	    organizationRule: string;
 	    destinationProfiles?: settings.DestinationProfile[];
 	    activeDestinationProfileId?: string;
+	    uploadBandwidthLimitBps: number;
+	    downloadBandwidthLimitBps: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new SettingsView(source);
@@ -1754,6 +1756,8 @@ export namespace main {
 	            ? source["destinationProfiles"].map((d: any) => new settings.DestinationProfile(d))
 	            : undefined;
 	        this.activeDestinationProfileId = source["activeDestinationProfileId"];
+	        this.uploadBandwidthLimitBps = source["uploadBandwidthLimitBps"];
+	        this.downloadBandwidthLimitBps = source["downloadBandwidthLimitBps"];
 	    }
 	}
 	export class FilePreviewView {
@@ -2354,6 +2358,51 @@ export namespace settings {
 	        this.name = source["name"];
 	        this.path = source["path"];
 	        this.organizationRule = source["organizationRule"];
+	    }
+	}
+
+}
+
+export namespace schedule {
+
+	export class ScheduledTransfer {
+	    id: string;
+	    peerHostId?: string;
+	    peerName: string;
+	    address: string;
+	    port?: number;
+	    expectedPubKey?: string;
+	    shortCode?: string;
+	    pairingToken?: string;
+	    paths: string[];
+	    scheduledAt: any;
+	    createdAt: any;
+	    updatedAt: any;
+	    state: string;
+	    error?: string;
+	    transferJobId?: string;
+
+	    static createFrom(source: any = {}) {
+	        return new ScheduledTransfer(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.peerHostId = source["peerHostId"];
+	        this.peerName = source["peerName"];
+	        this.address = source["address"];
+	        this.port = source["port"];
+	        this.expectedPubKey = source["expectedPubKey"];
+	        this.shortCode = source["shortCode"];
+	        this.pairingToken = source["pairingToken"];
+	        this.paths = source["paths"];
+	        this.scheduledAt = source["scheduledAt"];
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
+	        this.state = source["state"];
+	        this.error = source["error"];
+	        this.transferJobId = source["transferJobId"];
 	    }
 	}
 
