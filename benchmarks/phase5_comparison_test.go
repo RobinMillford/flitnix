@@ -113,7 +113,7 @@ func patternSHA256(size int64) string {
 
 func TestPhase5PerformanceComparison(t *testing.T) {
 	if os.Getenv("FLITNIX_PERF_BENCH") != "1" {
-		t.Skip("set FLITNIX_PERF_BENCH=1 to run full Phase 4 vs Phase 5 performance comparison")
+		t.Skip("set FLITNIX_PERF_BENCH=1 to run the full transfer performance characterization")
 	}
 
 	baseRoot := "/var/tmp"

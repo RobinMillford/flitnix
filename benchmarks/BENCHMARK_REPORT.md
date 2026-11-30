@@ -1,6 +1,17 @@
 # Flitnix Transfer Performance Benchmark Report
 
-**Date:** 2026-10-29 07:10:16 UTC<br>
+## Reproducible transfer baseline
+
+`perf_baseline.json` is a committed, metadata-stamped baseline (git commit + UTC timestamp) produced by this repo's `TestPhase5PerformanceComparison` with `FLITNIX_PERF_BENCH=1`. All 18 scenarios passed integrity verification. To compare a fresh run on the same host:
+
+```bash
+FLITNIX_PERF_BENCH=1 FLITNIX_PERF_OUT=/tmp/current.json go test -count=1 -run '^TestPhase5PerformanceComparison$' ./benchmarks
+FLITNIX_PERF_OUT=/tmp/current.json go test -count=1 -v -run '^TestPerformanceCompareBaseline$' ./benchmarks
+```
+
+The comparison reports deltas; it does not gate on them, because loopback microbenchmarks are noisy. `TestPerformanceBaselineIntegrity` validates the committed baseline in the normal test suite. Absolute MB/s here are loopback/NVMe numbers, not real Wi-Fi throughput.
+
+**Historical report (2026-10-29):**<br>
 **Environment:** linux/amd64 (16 CPUs) | go1.27.3<br>
 **Benchmark Mode:** Local Loopback TCP (`127.0.0.1`) on NVMe storage
 
