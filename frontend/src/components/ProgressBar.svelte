@@ -31,7 +31,7 @@
   >
     <div
       class="progress-fill {variant}"
-      style="width: {pct}%;"
+      style="transform: scaleX({pct / 100});"
     ></div>
   </div>
 </div>
@@ -41,7 +41,7 @@
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .progress-header {
@@ -62,7 +62,7 @@
   .progress-track {
     width: 100%;
     background: var(--bg-surface-active);
-    border-radius: 9999px;
+    border-radius: 0;
     overflow: hidden;
     position: relative;
   }
@@ -81,9 +81,10 @@
 
   .progress-fill {
     height: 100%;
-    border-radius: 9999px;
+    border-radius: 0;
     background: var(--accent);
-    transition: width var(--duration-base) var(--easing-standard);
+    transition: transform var(--dur-short) var(--ease-out);
+    transform-origin: left center;
   }
 
   .progress-fill.success {

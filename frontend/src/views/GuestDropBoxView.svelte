@@ -148,21 +148,21 @@
             {#each presets as p (p.id)}
               <button
                 type="button"
-                class="preset-card"
+                class="preset-tile"
                 class:selected={selectedPresetId === p.id}
                 on:click={() => selectPreset(p)}
               >
                 <div class="preset-icon">
                   {#if p.id.includes('classroom') || p.title.toLowerCase().includes('class')}
-                    📚
+                    C
                   {:else if p.id.includes('photo') || p.title.toLowerCase().includes('photo')}
-                    📷
+                    P
                   {:else if p.id.includes('meeting') || p.title.toLowerCase().includes('meeting')}
-                    💼
+                    M
                   {:else if p.id.includes('team') || p.title.toLowerCase().includes('team')}
-                    👥
+                    G
                   {:else}
-                    📁
+                    F
                   {/if}
                 </div>
                 <div class="preset-info">
@@ -170,7 +170,7 @@
                   <p>{p.description}</p>
                 </div>
                 <div class="preset-check">
-                  {selectedPresetId === p.id ? '✓' : ''}
+                  {selectedPresetId === p.id ? '' : ''}
                 </div>
               </button>
             {/each}
@@ -180,21 +180,21 @@
             <div class="form-row">
               <span class="subhead-label">Room Sharing Mode</span>
               <div class="policy-radio-group" style="grid-template-columns: repeat(3, 1fr);">
-                <label class="policy-card" class:selected={guestMode === 'upload_only'}>
+                <label class="policy-choice" class:selected={guestMode === 'upload_only'}>
                   <input type="radio" name="room-mode" value="upload_only" bind:group={guestMode} />
                   <div>
                     <strong>Upload Only</strong>
                     <span>Existing drop box: guests submit files after join &amp; file approval.</span>
                   </div>
                 </label>
-                <label class="policy-card" class:selected={guestMode === 'download_only'}>
+                <label class="policy-choice" class:selected={guestMode === 'download_only'}>
                   <input type="radio" name="room-mode" value="download_only" bind:group={guestMode} />
                   <div>
                     <strong>Download Only</strong>
                     <span>Broadcast host files/folders to attendees. Guest uploads disabled.</span>
                   </div>
                 </label>
-                <label class="policy-card" class:selected={guestMode === 'two_way'}>
+                <label class="policy-choice" class:selected={guestMode === 'two_way'}>
                   <input type="radio" name="room-mode" value="two_way" bind:group={guestMode} />
                   <div>
                     <strong>Two-Way</strong>
@@ -234,7 +234,7 @@
               on:click={() => { wizardStep = 2 }}
               disabled={!guestTitle.trim()}
             >
-              Continue to Guest Experience →
+              Continue to guest experience
             </button>
           </div>
         </div>
@@ -260,7 +260,7 @@
               <div class="option-subcard">
                 <span class="subcard-title">Host Files to Share ({guestSharedPaths.length})</span>
                 <p class="subcard-desc">Only explicitly added files or folders are accessible to approved guests in this room.</p>
-                <div class="path-actions" style="margin-bottom: 10px;">
+                <div class="path-actions" style="margin-bottom: var(--space-xs);">
                   <button type="button" class="button secondary small" on:click={pickShareFiles}>+ Add Files</button>
                   <button type="button" class="button secondary small" on:click={pickShareFolder}>+ Add Folder</button>
                 </div>
@@ -282,7 +282,7 @@
             {/if}
 
             <div class="option-subcard">
-              <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer; font-size:12.5px; font-weight:600;">
+              <label style="display:flex; align-items:flex-start; gap: var(--space-xs); cursor:pointer; font-size:12.5px; font-weight: 500;">
                 <input
                   type="checkbox"
                   checked={!guestAutoApproveGuests}
@@ -290,7 +290,7 @@
                 />
                 <span>
                   Require host approval for each guest joining
-                  <span style="display:block; font-weight:400; font-size:11.5px; color:var(--text-secondary); margin-top:2px;">
+                  <span style="display:block; font-weight:400; font-size:11.5px; color:var(--text-secondary); margin-top: var(--space-3xs);">
                     Recommended. Incoming uploaded files always require separate host file approval regardless of join approval.
                   </span>
                 </span>
@@ -308,7 +308,7 @@
                   class:active={hasField('Student ID')}
                   on:click={() => toggleField('Student ID')}
                 >
-                  {hasField('Student ID') ? '✓' : '+'} Student ID
+                  {hasField('Student ID') ? '' : '+'} Student ID
                 </button>
                 <button
                   type="button"
@@ -316,7 +316,7 @@
                   class:active={hasField('Full Name')}
                   on:click={() => toggleField('Full Name')}
                 >
-                  {hasField('Full Name') ? '✓' : '+'} Full Name
+                  {hasField('Full Name') ? '' : '+'} Full Name
                 </button>
                 <button
                   type="button"
@@ -324,7 +324,7 @@
                   class:active={hasField('Topic / Title')}
                   on:click={() => toggleField('Topic / Title')}
                 >
-                  {hasField('Topic / Title') ? '✓' : '+'} Topic / Title
+                  {hasField('Topic / Title') ? '' : '+'} Topic / Title
                 </button>
                 <button
                   type="button"
@@ -332,7 +332,7 @@
                   class:active={hasField('Submission Notes')}
                   on:click={() => toggleField('Submission Notes', 'textarea')}
                 >
-                  {hasField('Submission Notes') ? '✓' : '+'} Submission Notes
+                  {hasField('Submission Notes') ? '' : '+'} Submission Notes
                 </button>
               </div>
             </div>
@@ -370,7 +370,7 @@
                 ← Back to Presets
               </button>
               <button type="button" class="button primary" on:click={() => { wizardStep = 3 }}>
-                Continue to Storage & Launch →
+                Continue to storage and launch
               </button>
             </div>
           </div>
@@ -418,7 +418,7 @@
               <span class="subcard-title">File Duplicate Policy</span>
               <p class="subcard-desc">Choose how the server behaves when a guest uploads a file with a name that already exists.</p>
               <div class="policy-radio-group">
-                <label class="policy-card" class:selected={guestCollisionPolicy === 'preserve_both'}>
+                <label class="policy-choice" class:selected={guestCollisionPolicy === 'preserve_both'}>
                   <input
                     type="radio"
                     name="collision"
@@ -430,7 +430,7 @@
                     <span>Automatically numbers duplicates: <code>report (1).pdf</code></span>
                   </div>
                 </label>
-                <label class="policy-card" class:selected={guestCollisionPolicy === 'reject'}>
+                <label class="policy-choice" class:selected={guestCollisionPolicy === 'reject'}>
                   <input
                     type="radio"
                     name="collision"
@@ -467,9 +467,9 @@
             <div class="option-subcard">
               <span class="subcard-title">Access Controls (PIN &amp; Download Limit)</span>
               <p class="subcard-desc">Optionally require a PIN to join this room (never embedded in the QR code) or cap total host-file downloads.</p>
-              <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+              <div style="display:grid; grid-template-columns: minmax(0, 1fr) 1fr; gap: var(--space-sm);">
                 <div>
-                  <label for="guest-pin-input" style="font-size:12px; font-weight:600; display:block; margin-bottom:4px;">Room PIN (Optional)</label>
+                  <label for="guest-pin-input" style="font-size:12px; font-weight: 500; display:block; margin-bottom: var(--space-2xs);">Room PIN (Optional)</label>
                   <input
                     id="guest-pin-input"
                     type="password"
@@ -481,7 +481,7 @@
                 </div>
                 {#if guestMode !== 'upload_only'}
                   <div>
-                    <label for="guest-dl-limit" style="font-size:12px; font-weight:600; display:block; margin-bottom:4px;">Download Cap</label>
+                    <label for="guest-dl-limit" style="font-size:12px; font-weight: 500; display:block; margin-bottom: var(--space-2xs);">Download Cap</label>
                     <select id="guest-dl-limit" class="text-input compact" bind:value={guestMaxDownloads}>
                       <option value={0}>Unlimited</option>
                       <option value={1}>1 Download</option>
@@ -499,7 +499,7 @@
           <div class="launch-summary-strip">
             <div class="summary-meta">
               <strong>Ready to launch: {guestTitle} ({fmtMode(guestMode)})</strong>
-              <span>Duration: {guestDurationMinutes} min · {guestMode !== 'download_only' ? `${guestFormSchema.length} fields · ` : ''}{guestMode !== 'upload_only' ? `${guestSharedPaths.length} shared · ` : ''}{guestAutoApproveGuests ? 'Open join' : 'Host join approval'}</span>
+              <span>Duration: {guestDurationMinutes} min, {guestMode !== 'download_only' ? `${guestFormSchema.length} fields, ` : ''}{guestMode !== 'upload_only' ? `${guestSharedPaths.length} shared, ` : ''}{guestAutoApproveGuests ? 'Open join' : 'Host join approval'}</span>
             </div>
             <button
               type="button"
@@ -534,7 +534,7 @@
               Live {fmtMode(guestRoomState?.room?.mode)} Room
             </span>
             {#if guestRoomState?.room?.pinRequired}
-              <span class="countdown-chip">🔐 PIN Protected</span>
+              <span class="countdown-chip"> PIN Protected</span>
             {/if}
             {#if (guestRoomState?.room?.maxDownloads ?? 0) > 0}
               <span class="countdown-chip tabular">
@@ -543,7 +543,7 @@
             {/if}
             {#if guestRoomState?.room?.expiresAt}
               <span class="countdown-chip tabular">
-                ⏱ {fmtRemaining(guestRoomState.room.expiresAt)}
+                {fmtRemaining(guestRoomState.room.expiresAt)}
               </span>
             {/if}
           </div>
@@ -571,8 +571,8 @@
       </div>
 
       {#if exportSuccessMsg}
-        <div class="alert success" style="margin-bottom: 16px;">
-          <span>✓</span>
+        <div class="alert success" style="margin-bottom: var(--space-md);">
+          <span></span>
           <span>{exportSuccessMsg}</span>
         </div>
       {/if}
@@ -601,7 +601,7 @@
               class="button ghost small copy-btn"
               on:click={() => { copyGuestLink(guestRoomState?.room?.inviteUrl); showToast('Copied invite link', 'success'); }}
             >
-              {guestCopiedLink ? '✓ Copied' : 'Copy Link'}
+              {guestCopiedLink ? ' Copied' : 'Copy Link'}
             </button>
           </div>
 
@@ -644,10 +644,10 @@
               <div class="act-list">
                 {#each (guestRoomState?.pendingUploads || []) as u (u.id)}
                   <div class="pending-guest-row">
-                    <div class="guest-avatar">📄</div>
+                    <div class="guest-avatar">F</div>
                     <div class="guest-meta">
                       <strong>{u.fileName}</strong>
-                      <span class="tabular">From {u.guestName || 'Guest'} · {formatBytes(u.size)}</span>
+                      <span class="tabular">From {u.guestName || 'Guest'}, {formatBytes(u.size)}</span>
                     </div>
                     <div class="guest-row-actions">
                       <button type="button" class="button success small" on:click={() => approveUpload(u.id)}>
@@ -672,7 +672,7 @@
             <div class="act-list">
               {#each (guestRoomState?.pendingGuests || []) as g (g.id)}
                 <div class="pending-guest-row">
-                  <div class="guest-avatar">👤</div>
+                  <div class="guest-avatar">U</div>
                   <div class="guest-meta">
                     <strong>{g.nickname || 'Guest'}</strong>
                     <span class="tabular">Requested {fmtTime(g.createdAt)}</span>
@@ -701,7 +701,7 @@
             <div class="act-list">
               {#each (guestRoomState?.approvedGuests || []) as g (g.id)}
                 <div class="connected-guest-row">
-                  <div class="guest-avatar connected">✓</div>
+                  <div class="guest-avatar connected"></div>
                   <div class="guest-meta">
                     <strong>{g.nickname}</strong>
                     <span class="tabular">Connected {fmtTime(g.createdAt)}</span>
@@ -732,10 +732,10 @@
               <div class="act-list">
                 {#each (guestRoomState?.room?.sharedSources || []) as src (src.id)}
                   <div class="upload-file-row">
-                    <div class="file-icon-box">{src.kind === 'folder' ? '📁' : '📄'}</div>
+                    <div class="file-icon-box">{src.kind === 'folder' ? 'F' : 'F'}</div>
                     <div class="file-meta-col">
                       <strong>{src.name}</strong>
-                      <span class="file-sub-info tabular">{src.kind === 'folder' ? `${src.itemCount} items · ` : ''}{formatBytes(src.totalBytes)}</span>
+                      <span class="file-sub-info tabular">{src.kind === 'folder' ? `${src.itemCount} items, ` : ''}{formatBytes(src.totalBytes)}</span>
                     </div>
                     <button type="button" class="button ghost small" on:click={() => removeSharedSource(src.id)}>
                       Remove
@@ -763,11 +763,11 @@
             <div class="act-list">
               {#each (guestRoomState?.recentUploads || []) as up (up.id)}
                 <div class="upload-file-row">
-                  <div class="file-icon-box">📁</div>
+                  <div class="file-icon-box">F</div>
                   <div class="file-meta-col">
                     <strong>{up.fileName}</strong>
                     <span class="file-sub-info tabular">
-                      From {up.guestName || 'Guest'} · {formatBytes(up.size)} · {fmtTime(up.createdAt)}
+                      From {up.guestName || 'Guest'}, {formatBytes(up.size)}, {fmtTime(up.createdAt)}
                     </span>
                     {#if up.sha256}
                       <button
@@ -809,7 +809,7 @@
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: var(--space-md);
   }
 
   /* WIZARD STEPPER */
@@ -817,32 +817,33 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 16px;
-    padding: 12px 24px;
+    gap: var(--space-md);
+    padding: var(--space-sm) var(--space-lg);
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    margin-bottom: 8px;
+    border-radius: 0;
+    margin-bottom: var(--space-xs);
   }
 
   .step-nav-btn {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-xs);
     background: transparent;
     border: none;
     cursor: pointer;
-    padding: 6px 12px;
-    border-radius: 999px;
+    padding: var(--space-2xs) var(--space-sm);
+    border-radius: 0;
     color: var(--text-muted);
     font-size: 13.5px;
-    font-weight: 600;
-    transition: all var(--duration-fast, 150ms) ease;
+    font-weight: 500;
+    transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
   }
 
   .step-nav-btn.active {
-    color: var(--accent);
-    background: var(--accent-subtle);
+    color: var(--color-ink);
+    background: transparent;
+    border-bottom: 2px solid var(--color-ink);
   }
 
   .step-nav-btn.completed {
@@ -852,31 +853,34 @@
   .step-num {
     width: 24px;
     height: 24px;
-    border-radius: 50%;
+    border-radius: 0;
+    border: var(--rule-hair) solid var(--color-rule-2);
+    background: var(--color-paper);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 11.5px;
-    font-weight: 700;
-    background: var(--bg-surface-elevated);
+    font-size: 0.75rem;
+    font-weight: 500;
     color: inherit;
   }
 
   .step-nav-btn.active .step-num {
-    background: var(--accent);
-    color: var(--accent-text);
+    background: var(--color-ink);
+    color: var(--color-paper);
+    border-color: var(--color-ink);
   }
 
   .step-nav-btn.completed .step-num {
-    background: var(--success);
-    color: #ffffff;
+    background: transparent;
+    color: var(--color-ink);
+    border-color: var(--color-rule-2);
   }
 
   .stepper-line {
     width: 48px;
     height: 2px;
     background: var(--border-base);
-    border-radius: 2px;
+    border-radius: 0;
   }
 
   .stepper-line.filled {
@@ -887,18 +891,18 @@
   .step-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-sm);
-    padding: 24px 28px;
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--space-lg) var(--space-lg);
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: var(--space-md);
   }
 
   .step-header h3 {
-    margin: 0 0 4px;
+    margin: 0 0 var(--space-2xs);
     font-size: 18px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .step-header p {
@@ -911,28 +915,29 @@
   .preset-cards-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
-  .preset-card {
+  .preset-tile {
+    min-height: 6rem;
     background: var(--bg-surface-elevated);
     border: 1.5px solid var(--border-base);
-    border-radius: var(--radius-md, 10px);
-    padding: 14px;
+    border-radius: 0;
+    padding: var(--space-sm);
     text-align: left;
     cursor: pointer;
     display: flex;
     align-items: flex-start;
-    gap: 12px;
+    gap: var(--space-sm);
     position: relative;
-    transition: all var(--duration-fast, 150ms) ease;
+    transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
   }
 
-  .preset-card:hover {
+  .preset-tile:hover {
     border-color: var(--accent);
   }
 
-  .preset-card.selected {
+  .preset-tile.selected {
     border-color: var(--accent);
     background: var(--bg-surface-selected);
   }
@@ -944,7 +949,7 @@
   .preset-info strong {
     font-size: 13.5px;
     display: block;
-    margin-bottom: 3px;
+    margin-bottom: var(--space-3xs);
     color: var(--text-primary);
   }
 
@@ -959,25 +964,25 @@
     position: absolute;
     top: 10px;
     right: 12px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--accent);
   }
 
   .form-section-group {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-sm);
   }
 
   .form-row {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .form-row label {
     font-size: 12.5px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-primary);
   }
 
@@ -990,7 +995,7 @@
     justify-content: space-between;
     align-items: center;
     border-top: 1px solid var(--border-base);
-    padding-top: 16px;
+    padding-top: var(--space-md);
   }
 
   .wizard-footer-actions.right {
@@ -1000,48 +1005,48 @@
   /* STEP 2: SPLIT LAYOUT */
   .step-two-layout {
     display: grid;
-    grid-template-columns: 1fr 320px;
-    gap: 32px;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: var(--space-lg);
   }
 
   @media (max-width: 900px) {
     .step-two-layout {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 
   .form-side-column {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: var(--space-md);
   }
 
   .subhead-label {
     font-size: 12px;
-    font-weight: 700;
-    text-transform: uppercase;
+    font-weight: 500;
+    text-transform: none;
     letter-spacing: 0.03em;
     color: var(--text-muted);
     display: block;
-    margin-bottom: 8px;
+    margin-bottom: var(--space-xs);
   }
 
   .field-chips-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .field-toggle-chip {
-    padding: 6px 12px;
-    border-radius: 999px;
+    padding: var(--space-2xs) var(--space-sm);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-secondary);
     cursor: pointer;
-    transition: all var(--duration-fast, 150ms) ease;
+    transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
   }
 
   .field-toggle-chip:hover {
@@ -1057,23 +1062,23 @@
   .fields-list-box {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .field-item-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 8px 12px;
+    padding: var(--space-xs) var(--space-sm);
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm, 6px);
+    border-radius: 0;
   }
 
   .field-drag-label {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .field-drag-label strong {
@@ -1083,8 +1088,8 @@
   .field-type-tag {
     font-size: 10px;
     background: var(--bg-surface-secondary);
-    padding: 1px 6px;
-    border-radius: 4px;
+    padding: 1px var(--space-2xs);
+    border-radius: 0;
     color: var(--text-muted);
   }
 
@@ -1110,13 +1115,13 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-xs);
   }
 
   .preview-label-tag {
     font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
+    font-weight: 500;
+    text-transform: none;
     color: var(--text-muted);
   }
 
@@ -1124,25 +1129,25 @@
   .storage-options-grid {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-md);
   }
 
   .option-subcard {
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-md, 10px);
-    padding: 16px;
+    border-radius: 0;
+    padding: var(--space-md);
   }
 
   .subcard-title {
     font-size: 13.5px;
-    font-weight: 700;
+    font-weight: 500;
     display: block;
-    margin-bottom: 2px;
+    margin-bottom: var(--space-3xs);
   }
 
   .subcard-desc {
-    margin: 0 0 12px;
+    margin: 0 0 var(--space-sm);
     font-size: 12px;
     color: var(--text-secondary);
   }
@@ -1153,13 +1158,13 @@
     justify-content: space-between;
     background: var(--bg-surface-input);
     border: 1px solid var(--border-input);
-    border-radius: var(--radius-sm, 6px);
-    padding: 8px 12px;
-    gap: 12px;
+    border-radius: 0;
+    padding: var(--space-xs) var(--space-sm);
+    gap: var(--space-sm);
   }
 
   .path-text {
-    font-family: monospace;
+    font-family: var(--font-ui);
     font-size: 12px;
     color: var(--text-primary);
     white-space: nowrap;
@@ -1169,38 +1174,38 @@
 
   .path-actions {
     display: flex;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .policy-radio-group {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
+    grid-template-columns: minmax(0, 1fr) 1fr;
+    gap: var(--space-sm);
   }
 
-  .policy-card {
+  .policy-choice {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
-    padding: 12px;
+    gap: var(--space-xs);
+    padding: var(--space-sm);
     background: var(--bg-surface);
     border: 1.5px solid var(--border-base);
-    border-radius: var(--radius-sm, 6px);
+    border-radius: 0;
     cursor: pointer;
   }
 
-  .policy-card.selected {
+  .policy-choice.selected {
     border-color: var(--accent);
     background: var(--bg-surface-selected);
   }
 
-  .policy-card strong {
+  .policy-choice strong {
     font-size: 12.5px;
     display: block;
-    margin-bottom: 2px;
+    margin-bottom: var(--space-3xs);
   }
 
-  .policy-card span {
+  .policy-choice span {
     font-size: 11.5px;
     color: var(--text-secondary);
   }
@@ -1208,19 +1213,19 @@
   .duration-pills-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .duration-pill {
-    padding: 6px 14px;
-    border-radius: 999px;
+    padding: var(--space-2xs) var(--space-sm);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-secondary);
     cursor: pointer;
-    transition: all var(--duration-fast, 150ms) ease;
+    transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
   }
 
   .duration-pill.active {
@@ -1235,9 +1240,9 @@
     align-items: center;
     background: var(--accent-subtle);
     border: 1px solid var(--accent-border);
-    border-radius: var(--radius-md, 10px);
-    padding: 16px 20px;
-    margin-top: 8px;
+    border-radius: 0;
+    padding: var(--space-md) var(--space-md);
+    margin-top: var(--space-xs);
   }
 
   .summary-meta strong {
@@ -1254,49 +1259,49 @@
   .active-room-dashboard {
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: var(--space-md);
   }
 
   .dashboard-header-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    padding: 20px 24px;
+    border-radius: 0;
+    padding: var(--space-md) var(--space-lg);
     display: flex;
     justify-content: space-between;
     align-items: center;
-    box-shadow: var(--shadow-sm);
+    box-shadow: none;
   }
 
   .dash-status-row {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 6px;
+    gap: var(--space-xs);
+    margin-bottom: var(--space-2xs);
   }
 
   .active-pulse-badge {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 3px 10px;
-    border-radius: 999px;
+    gap: var(--space-2xs);
+    padding: var(--space-3xs) var(--space-xs);
+    border-radius: 0;
     background: var(--success-subtle);
     color: var(--success);
     font-size: 11.5px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .countdown-chip {
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-secondary);
   }
 
   .dash-title-group h2 {
-    margin: 0 0 4px;
+    margin: 0 0 var(--space-2xs);
     font-size: 20px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .dash-title-group p {
@@ -1307,35 +1312,45 @@
 
   .dash-header-actions {
     display: flex;
-    gap: 10px;
+    gap: var(--space-xs);
   }
 
   .active-room-hub-grid {
     display: grid;
-    grid-template-columns: 220px 1fr;
-    gap: 20px;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: var(--space-md);
+  }
+
+  .active-room-hub-grid h2, .active-room-hub-grid h3 {
+    overflow-wrap: break-word;
+    min-width: 0;
+  }
+
+  .active-room-hub-grid h3, .active-room-hub-grid h4, .active-room-hub-grid .room-title {
+    overflow-wrap: break-word;
+    min-width: 0;
   }
 
   .room-qr-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    padding: 18px;
+    border-radius: 0;
+    padding: var(--space-md);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-xs);
     text-align: center;
   }
 
   .qr-display-frame {
     width: 170px;
     height: 170px;
-    background: #ffffff;
-    padding: 6px;
-    border-radius: 12px;
+    background: var(--color-paper);
+    padding: var(--space-2xs);
+    border-radius: 0;
     border: 2px solid var(--border-base);
-    box-shadow: var(--shadow-sm);
+    box-shadow: none;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1355,17 +1370,17 @@
   .room-link-details-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    padding: 20px 24px;
+    border-radius: 0;
+    padding: var(--space-md) var(--space-lg);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .room-link-details-card h4 {
     margin: 0;
     font-size: 16px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .room-link-details-card p {
@@ -1380,36 +1395,36 @@
     justify-content: space-between;
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-md, 10px);
-    padding: 8px 14px;
+    border-radius: 0;
+    padding: var(--space-xs) var(--space-sm);
   }
 
   .invite-url {
-    font-family: monospace;
+    font-family: var(--font-ui);
     font-size: 13.5px;
     color: var(--accent);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .room-stats-summary-row {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
-    margin-top: 4px;
+    gap: var(--space-sm);
+    margin-top: var(--space-2xs);
   }
 
   .stat-box {
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm, 6px);
-    padding: 10px 14px;
+    border-radius: 0;
+    padding: var(--space-xs) var(--space-sm);
     display: flex;
     flex-direction: column;
   }
 
   .stat-num {
     font-size: 20px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--text-primary);
   }
 
@@ -1420,24 +1435,24 @@
 
   .room-activity-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 20px;
+    grid-template-columns: minmax(0, 1fr) 1fr;
+    gap: var(--space-md);
   }
 
   .activity-column {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-md);
   }
 
   .activity-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    padding: 18px 20px;
+    border-radius: 0;
+    padding: var(--space-md) var(--space-md);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .act-card-head {
@@ -1449,19 +1464,19 @@
   .act-card-head h4 {
     margin: 0;
     font-size: 15px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .head-right {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .act-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-xs);
     max-height: 280px;
     overflow-y: auto;
   }
@@ -1469,11 +1484,11 @@
   .pending-guest-row, .connected-guest-row, .upload-file-row {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 12px;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm, 6px);
+    border-radius: 0;
   }
 
   .guest-avatar {
@@ -1511,7 +1526,7 @@
 
   .guest-row-actions {
     display: flex;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .file-icon-box {
@@ -1523,7 +1538,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
   }
 
   .file-meta-col strong {
@@ -1542,7 +1557,7 @@
     align-self: flex-start;
     background: transparent;
     border: none;
-    font-family: monospace;
+    font-family: var(--font-ui);
     font-size: 10px;
     color: var(--text-muted);
     cursor: pointer;
@@ -1556,10 +1571,10 @@
 
   .upload-status-tag {
     font-size: 10px;
-    font-weight: 700;
-    padding: 2px 6px;
-    border-radius: 4px;
-    text-transform: uppercase;
+    font-weight: 500;
+    padding: var(--space-3xs) var(--space-2xs);
+    border-radius: 0;
+    text-transform: none;
   }
 
   .upload-status-tag.completed {
@@ -1571,7 +1586,7 @@
     font-size: 12px;
     color: var(--text-muted);
     font-style: italic;
-    padding: 8px 0;
+    padding: var(--space-xs) 0;
     text-align: center;
   }
 
@@ -1583,6 +1598,6 @@
   }
 
   .chip-pulse.active {
-    box-shadow: 0 0 0 3px var(--success-border);
+    box-shadow: none;
   }
 </style>

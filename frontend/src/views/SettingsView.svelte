@@ -187,7 +187,7 @@
       await RemoveLocalCACert()
       settingsState.localHttpsEnabled = false
       await refreshNetworkSecurityInfo()
-      httpsActionMessage = 'Removed Local Root CA and disabled Local HTTPS. Plain LAN HTTP and Desktop TLS 1.3 remain available.'
+      httpsActionMessage = 'Removed Local Root CA and disabled Local HTTPS. Plain Local HTTP and Desktop TLS 1.3 remain available.'
     } catch (err: any) {
       httpsActionError = err?.message || String(err)
     } finally {
@@ -251,13 +251,13 @@
   <!-- Alerts -->
   {#if settingsSavedAlert}
     <div class="settings-alert success">
-      <span>✓</span>
+      <span></span>
       <span>{settingsSavedAlert}</span>
     </div>
   {/if}
   {#if settingsError}
     <div class="settings-alert error">
-      <span>⚠</span>
+      <span>!</span>
       <span>{settingsError}</span>
     </div>
   {/if}
@@ -270,7 +270,7 @@
       class:active={activeSection === 'general'}
       on:click={() => { activeSection = 'general' }}
     >
-      ⚙️ General
+      S General
     </button>
     <button
       type="button"
@@ -278,7 +278,7 @@
       class:active={activeSection === 'storage'}
       on:click={() => { activeSection = 'storage' }}
     >
-      📁 Storage & Transfers
+      F Storage & Transfers
     </button>
     <button
       type="button"
@@ -286,7 +286,7 @@
       class:active={activeSection === 'network'}
       on:click={() => { activeSection = 'network' }}
     >
-      🌐 Network
+      N Network
     </button>
     <button
       type="button"
@@ -294,7 +294,7 @@
       class:active={activeSection === 'appearance'}
       on:click={() => { activeSection = 'appearance' }}
     >
-      🎨 Appearance
+      A Appearance
     </button>
     <button
       type="button"
@@ -302,7 +302,7 @@
       class:active={activeSection === 'about'}
       on:click={() => { activeSection = 'about' }}
     >
-      ℹ️ About & Updates
+      About & Updates
       {#if updateAvailableBadge}
         <span class="tab-update-dot"></span>
       {/if}
@@ -330,7 +330,7 @@
         </label>
       </div>
 
-      <div class="card-section-head" style="margin-top: 22px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
         <h4>Opt-In Automatic Clipboard Sync (Trusted Devices Only)</h4>
         <p>Disabled by default. When explicitly enabled, plain UTF-8 clipboard text (up to 64 KiB) syncs ephemerally between active trusted devices without saving to disk history.</p>
       </div>
@@ -347,7 +347,7 @@
           </div>
         </label>
         {#if clipboardStatus}
-          <div class="storage-card" style="margin-top: 8px; display:flex; align-items:center; justify-content:space-between; gap:12px;">
+          <div class="storage-card" style="margin-top: var(--space-xs); display:flex; align-items:center; justify-content:space-between; gap: var(--space-sm);">
             <div>
               <span class="status-tag {clipboardStatus.enabled && !clipboardStatus.paused ? 'ready' : 'neutral'}">
                 {#if !clipboardStatus.enabled}
@@ -361,9 +361,9 @@
                 {/if}
               </span>
               {#if clipboardStatus.unsupportedReason}
-                <p class="setting-hint" style="margin-top:4px;">{clipboardStatus.unsupportedReason}</p>
+                <p class="setting-hint" style="margin-top: var(--space-2xs);">{clipboardStatus.unsupportedReason}</p>
               {:else if clipboardStatus.lastSkippedReason}
-                <p class="setting-hint" style="margin-top:4px;">Last skip: {clipboardStatus.lastSkippedReason}</p>
+                <p class="setting-hint" style="margin-top: var(--space-2xs);">Last skip: {clipboardStatus.lastSkippedReason}</p>
               {/if}
             </div>
             {#if clipboardStatus.enabled}
@@ -375,7 +375,7 @@
         {/if}
       </div>
 
-      <div class="card-section-head" style="margin-top: 22px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
         <h4>Always-Ready Tray & Autostart</h4>
         <p>Keep Flitnix available in the background so your devices can connect without opening the window first.</p>
       </div>
@@ -397,7 +397,7 @@
         {/if}
       </div>
 
-      <div class="setting-row" style="margin-top: 12px;">
+      <div class="setting-row" style="margin-top: var(--space-sm);">
         <label class="toggle-control-label">
           <input
             type="checkbox"
@@ -411,7 +411,7 @@
         </label>
       </div>
 
-      <div class="card-section-head" style="margin-top: 22px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
         <h4>Desktop Notifications</h4>
         <p>Control native OS alerts and interactive transfer approval prompts.</p>
       </div>
@@ -429,7 +429,7 @@
         </label>
       </div>
 
-      <div class="setting-row" style="margin-top: 12px;">
+      <div class="setting-row" style="margin-top: var(--space-sm);">
         <label class="toggle-control-label">
           <input
             type="checkbox"
@@ -443,7 +443,7 @@
         </label>
       </div>
 
-      <div class="setting-row" style="margin-top: 12px;">
+      <div class="setting-row" style="margin-top: var(--space-sm);">
         <label class="toggle-control-label">
           <input
             type="checkbox"
@@ -458,7 +458,7 @@
       </div>
 
       {#if settingsState.notificationsEnabled}
-        <div class="setting-row" style="margin-top: 12px; padding-left: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px;">
+        <div class="setting-row" style="margin-top: var(--space-sm); padding-left: var(--space-md); display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-xs);">
           <label class="toggle-control-label">
             <input type="checkbox" bind:checked={settingsState.notifyIncomingTransfers} />
             <span class="toggle-text-block"><strong>Incoming transfer requests</strong></span>
@@ -487,7 +487,7 @@
       {/if}
 
       {#if sleepInhibition}
-        <div class="card-section-head" style="margin-top: 20px;">
+        <div class="card-section-head" style="margin-top: var(--space-md);">
           <h4>System Power & Sleep</h4>
           <p>Desktop sleep prevention during active network transfers.</p>
         </div>
@@ -539,36 +539,36 @@
         <span class="setting-hint">Effective path: <code>{settingsState.effectiveDir || settingsState.downloadDir}</code></span>
       </div>
 
-      <div class="card-section-head" style="margin-top: 22px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
         <h4>Automatic Media Organization</h4>
         <p>Optionally route incoming files directly into organized subfolders inside your receive directory without post-transfer copying.</p>
       </div>
       <div class="setting-row">
-        <label for="org-rule-select" class="info-label" style="display: block; margin-bottom: 6px;">Subfolder organization rule</label>
+        <label for="org-rule-select" class="info-label" style="display: block; margin-bottom: var(--space-2xs);">Subfolder organization rule</label>
         <select id="org-rule-select" class="text-input" bind:value={settingsState.organizationRule}>
-          <option value="flat">Flat — save directly in the receive directory (Default)</option>
-          <option value="by_device">By Device — group inside a sanitized folder per device</option>
-          <option value="by_type">By Type — Images, Videos, Audio, Documents, Archives, Other</option>
-          <option value="by_date">By Date — group by month (YYYY-MM)</option>
+          <option value="flat">Flat, save directly in the receive directory (Default)</option>
+          <option value="by_device">By Device, group inside a sanitized folder per device</option>
+          <option value="by_type">By Type, Images, Videos, Audio, Documents, Archives, Other</option>
+          <option value="by_date">By Date, group by month (YYYY-MM)</option>
         </select>
       </div>
 
-      <div class="card-section-head" style="margin-top: 22px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
         <h4>Destination Profiles</h4>
         <p>Save multiple destination folders with organization presets and switch with one click.</p>
       </div>
       <div class="setting-row">
         {#if (settingsState.destinationProfiles ?? []).length > 0}
-          <div style="display:flex; flex-direction:column; gap:8px; margin-bottom: 12px;">
+          <div style="display:flex; flex-direction:column; gap: var(--space-xs); margin-bottom: var(--space-sm);">
             {#each settingsState.destinationProfiles ?? [] as prof (prof.id)}
-              <div class="storage-card" style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px;">
+              <div class="storage-card" style="display:flex; align-items:center; justify-content:space-between; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm);">
                 <div style="min-width:0;">
                   <strong>{prof.name}</strong>
                   {#if settingsState.activeDestinationProfileId === prof.id}
-                    <span class="status-tag ready" style="margin-left:6px;">Active</span>
+                    <span class="status-tag ready" style="margin-left: var(--space-2xs);">Active</span>
                   {/if}
-                  <div class="setting-hint" style="margin-top:2px; word-break:break-all;">
-                    {prof.path || 'Default (Downloads/Flitnix)'} · Rule: <code>{prof.organizationRule}</code>
+                  <div class="setting-hint" style="margin-top: var(--space-3xs); word-break:break-all;">
+                    {prof.path || 'Default (Downloads/Flitnix)'}, Rule: <code>{prof.organizationRule}</code>
                   </div>
                 </div>
                 <div class="path-btn-group">
@@ -584,20 +584,20 @@
           </div>
         {/if}
 
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:8px; align-items:end;">
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--space-xs); align-items:end;">
           <div>
-            <label for="new-prof-name" class="info-label" style="display:block; margin-bottom:4px;">Profile name</label>
+            <label for="new-prof-name" class="info-label" style="display:block; margin-bottom: var(--space-2xs);">Profile name</label>
             <input id="new-prof-name" type="text" class="text-input" placeholder="e.g. Work Photos" bind:value={newProfileName} maxlength="64" />
           </div>
           <div>
-            <label for="new-prof-path" class="info-label" style="display:block; margin-bottom:4px;">Folder (optional)</label>
-            <div style="display:flex; gap:6px;">
+            <label for="new-prof-path" class="info-label" style="display:block; margin-bottom: var(--space-2xs);">Folder (optional)</label>
+            <div style="display:flex; gap: var(--space-2xs);">
               <input id="new-prof-path" type="text" class="text-input" placeholder="Default folder" readonly bind:value={newProfilePath} />
               <button type="button" class="button secondary small" on:click={pickNewProfileFolder}>Browse</button>
             </div>
           </div>
           <div>
-            <label for="new-prof-org" class="info-label" style="display:block; margin-bottom:4px;">Organization</label>
+            <label for="new-prof-org" class="info-label" style="display:block; margin-bottom: var(--space-2xs);">Organization</label>
             <select id="new-prof-org" class="text-input" bind:value={newProfileOrg}>
               <option value="flat">Flat</option>
               <option value="by_device">By Device</option>
@@ -610,11 +610,11 @@
           </div>
         </div>
         {#if profileActionMsg}
-          <span class="setting-hint" style="display:block; margin-top:6px;">{profileActionMsg}</span>
+          <span class="setting-hint" style="display:block; margin-top: var(--space-2xs);">{profileActionMsg}</span>
         {/if}
       </div>
 
-      <div class="card-section-head" style="margin-top: 22px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
         <h4>File Metadata & Timestamps</h4>
         <p>Control how received file attributes are written to your storage.</p>
       </div>
@@ -627,13 +627,13 @@
           />
           <div class="toggle-text-block">
             <strong>Preserve original file dates</strong>
-            <span>Keep each received file's original modification timestamp from the sender instead of setting it to the receive time.</span>
+            <span>Keep each received file’s original modification timestamp from the sender instead of setting it to the receive time.</span>
           </div>
         </label>
       </div>
 
-      <div class="card-section-head" style="margin-top: 22px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);">
           <div>
             <h4>Storage Headroom & Protection</h4>
             <p>Incoming transfers check available space and hold temporary reservations to prevent filling your disk.</p>
@@ -662,7 +662,7 @@
               <span class="storage-target-note">
                 {storageStatus.targetExists ? 'Directory ready' : 'Directory created on first transfer'}
                 {#if storageStatus.probeDir && !storageStatus.targetExists}
-                  · Checking parent <code>{storageStatus.probeDir}</code>
+                 , Checking parent <code>{storageStatus.probeDir}</code>
                 {/if}
               </span>
             </div>
@@ -670,7 +670,7 @@
             {#if storageStatus.available}
               {@const usedPct = storageStatus.totalBytes > 0 ? Math.min(100, Math.round((storageStatus.usedBytes / storageStatus.totalBytes) * 100)) : 0}
               <div class="storage-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={usedPct}>
-                <div class="storage-bar-fill {storageStatus.status}" style="width: {usedPct}%"></div>
+                <div class="storage-bar-fill {storageStatus.status}" style="transform: scaleX({usedPct / 100});"></div>
               </div>
 
               <div class="storage-metrics-grid tabular">
@@ -702,8 +702,8 @@
         {/if}
       </div>
 
-      <div class="card-section-head" style="margin-top: 22px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);">
           <div>
             <h4>Transfer History Retention</h4>
             <p>Automatically prune old transfer history metadata to keep storage bounded. Your actual received and shared files are never deleted.</p>
@@ -714,9 +714,9 @@
         </div>
       </div>
 
-      <div class="setting-row" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
+      <div class="setting-row" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-sm);">
         <div>
-          <label for="retention-days" class="info-label" style="display: block; margin-bottom: 6px;">Keep history records for</label>
+          <label for="retention-days" class="info-label" style="display: block; margin-bottom: var(--space-2xs);">Keep history records for</label>
           <select id="retention-days" class="text-input" bind:value={settingsState.historyRetentionDays}>
             <option value={30}>30 days</option>
             <option value={90}>90 days (Default)</option>
@@ -727,7 +727,7 @@
         </div>
 
         <div>
-          <label for="retention-max" class="info-label" style="display: block; margin-bottom: 6px;">Maximum stored records</label>
+          <label for="retention-max" class="info-label" style="display: block; margin-bottom: var(--space-2xs);">Maximum stored records</label>
           <select id="retention-max" class="text-input" bind:value={settingsState.historyMaxRecords}>
             <option value={1000}>1,000 records</option>
             <option value={5000}>5,000 records (Default)</option>
@@ -738,39 +738,39 @@
         </div>
       </div>
 
-      <div class="card-section-head" style="margin-top: 22px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
         <h4>File Conflict Policy (Personal Transfers)</h4>
         <p>Choose how Flitnix handles incoming files whose names already exist in the receive directory.</p>
       </div>
       <div class="setting-row">
-        <label for="conflict-policy-select" class="info-label" style="display: block; margin-bottom: 6px;">When a filename already exists</label>
+        <label for="conflict-policy-select" class="info-label" style="display: block; margin-bottom: var(--space-2xs);">When a filename already exists</label>
         <select id="conflict-policy-select" class="text-input" bind:value={settingsState.conflictPolicy}>
-          <option value="keep_both">Keep Both — rename incoming duplicates safely (Default)</option>
-          <option value="skip_identical">Skip Identical — preflight size + SHA-256 check skips identical files</option>
-          <option value="ask">Ask — highlight duplicates in Approval Inbox before accepting</option>
-          <option value="overwrite">Overwrite Existing — replace matching regular files (Opt-in)</option>
+          <option value="keep_both">Keep Both, rename incoming duplicates safely (Default)</option>
+          <option value="skip_identical">Skip Identical, preflight size + SHA-256 check skips identical files</option>
+          <option value="ask">Ask, highlight duplicates in Approval Inbox before accepting</option>
+          <option value="overwrite">Overwrite Existing, replace matching regular files (Opt-in)</option>
         </select>
         {#if settingsState.conflictPolicy === 'overwrite'}
-          <span class="setting-hint" style="display: block; margin-top: 6px; color: var(--warning-text);">
+          <span class="setting-hint" style="display: block; margin-top: var(--space-2xs); color: var(--warning-text);">
             Overwrite replaces existing regular files atomically inside the receive folder. Symlinks and directories are always refused.
           </span>
         {/if}
       </div>
 
-      <div class="card-section-head" style="margin-top: 22px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
         <h4>Adaptive Transfer Concurrency</h4>
         <p>Optimize small-file batch speed with bounded parallel streams while keeping large files sequential.</p>
       </div>
-      <div class="setting-row" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
+      <div class="setting-row" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-sm);">
         <div>
-          <label for="concurrency-mode-select" class="info-label" style="display: block; margin-bottom: 6px;">Concurrency mode</label>
+          <label for="concurrency-mode-select" class="info-label" style="display: block; margin-bottom: var(--space-2xs);">Concurrency mode</label>
           <select id="concurrency-mode-select" class="text-input" bind:value={settingsState.transferConcurrencyMode}>
-            <option value="auto">Auto (Recommended) — parallel small files, sequential large files</option>
-            <option value="manual">Manual — fixed upper stream count</option>
+            <option value="auto">Auto (Recommended), parallel small files, sequential large files</option>
+            <option value="manual">Manual, fixed upper stream count</option>
           </select>
         </div>
         <div>
-          <label for="concurrency-streams-select" class="info-label" style="display: block; margin-bottom: 6px;">Concurrent streams (1–4)</label>
+          <label for="concurrency-streams-select" class="info-label" style="display: block; margin-bottom: var(--space-2xs);">Concurrent streams (1–4)</label>
           <select id="concurrency-streams-select" class="text-input" bind:value={settingsState.transferConcurrency}>
             <option value={1}>1 stream (Sequential)</option>
             <option value={2}>2 streams</option>
@@ -779,10 +779,10 @@
           </select>
         </div>
       </div>
-      <div class="setting-row" style="margin-top: 8px;">
+      <div class="setting-row" style="margin-top: var(--space-xs);">
         <span class="setting-hint">
           Currently tracking {historyTotalRecords} record(s) ({formatBytes(historyStoreSizeBytes)}).
-          {#if pruneMessage} · <strong>{pruneMessage}</strong>{/if}
+          {#if pruneMessage}, <strong>{pruneMessage}</strong>{/if}
         </span>
       </div>
     </div>
@@ -796,12 +796,12 @@
       </div>
 
       <div class="setting-row">
-        <div style="display: flex; gap: 10px; align-items: center; max-width: 580px;">
+        <div style="display: flex; gap: var(--space-xs); align-items: center; max-width: 580px;">
           <select id="iface-select" class="text-input" bind:value={settingsState.preferredInterface}>
             <option value="">Automatic Selection (Recommended)</option>
             {#each uniqueInterfaces as iface (iface.name)}
               <option value={iface.name}>
-                {iface.friendlyName || iface.name} ({iface.ip}{iface.family ? ` · ${iface.family}` : ''})
+                {iface.friendlyName || iface.name} ({iface.ip}{iface.family ? `, ${iface.family}` : ''})
               </option>
             {/each}
             {#if settingsState.preferredInterface && !uniqueInterfaces.some(i => i.name === settingsState.preferredInterface)}
@@ -817,29 +817,29 @@
             disabled={refreshingNetwork}
             title="Refresh network status"
             aria-label="Refresh network status"
-            style="white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;"
+            style="white-space: nowrap; display: inline-flex; align-items: center; gap: var(--space-2xs);"
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class:spinning={refreshingNetwork}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class:spinning={refreshingNetwork} aria-hidden="true">
               <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
             </svg>
             {refreshingNetwork ? 'Refreshing…' : 'Refresh'}
           </button>
         </div>
         {#if networkState?.status === 'selected_unavailable' && networkState?.error}
-          <div class="setting-hint" style="color: var(--warning-text); margin-top: 6px;">
+          <div class="setting-hint" style="color: var(--warning-text); margin-top: var(--space-2xs);">
             {networkState.error}
           </div>
         {/if}
         <span class="setting-hint">Flitnix automatically chooses the active LAN/Wi-Fi adapter when set to Automatic.</span>
       </div>
 
-      <div class="card-section-head" style="margin-top: 24px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
         <h4>Bandwidth Limiting</h4>
         <p>Keep Unlimited (default) for maximum wire speed, or cap upload/download throughput to share network headroom.</p>
       </div>
-      <div class="setting-row" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px;">
+      <div class="setting-row" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-sm);">
         <div>
-          <label for="bw-upload-select" class="info-label" style="display: block; margin-bottom: 6px;">Incoming upload limit (Phone/Peer → Desktop)</label>
+          <label for="bw-upload-select" class="info-label" style="display: block; margin-bottom: var(--space-2xs);">Incoming upload limit (Phone/Peer → Desktop)</label>
           <select
             id="bw-upload-select"
             class="text-input"
@@ -849,13 +849,13 @@
               settingsState.uploadBandwidthLimitBps = v === -1 ? (settingsState.uploadBandwidthLimitBps || 524288) : v
             }}
           >
-            <option value={0}>Unlimited (Default — Max Speed)</option>
+            <option value={0}>Unlimited (Default, Max Speed)</option>
             <option value={5242880}>5 MB/s</option>
             <option value={20971520}>20 MB/s</option>
             <option value={-1}>Custom (KB/s)</option>
           </select>
           {#if ![0, 5242880, 20971520].includes(settingsState.uploadBandwidthLimitBps || 0)}
-            <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+            <div style="display:flex; align-items:center; gap: var(--space-xs); margin-top: var(--space-xs);">
               <input
                 type="number"
                 class="text-input"
@@ -873,7 +873,7 @@
           {/if}
         </div>
         <div>
-          <label for="bw-download-select" class="info-label" style="display: block; margin-bottom: 6px;">Outgoing download limit (Desktop → Phone)</label>
+          <label for="bw-download-select" class="info-label" style="display: block; margin-bottom: var(--space-2xs);">Outgoing download limit (Desktop → Phone)</label>
           <select
             id="bw-download-select"
             class="text-input"
@@ -883,13 +883,13 @@
               settingsState.downloadBandwidthLimitBps = v === -1 ? (settingsState.downloadBandwidthLimitBps || 524288) : v
             }}
           >
-            <option value={0}>Unlimited (Default — Max Speed)</option>
+            <option value={0}>Unlimited (Default, Max Speed)</option>
             <option value={5242880}>5 MB/s</option>
             <option value={20971520}>20 MB/s</option>
             <option value={-1}>Custom (KB/s)</option>
           </select>
           {#if ![0, 5242880, 20971520].includes(settingsState.downloadBandwidthLimitBps || 0)}
-            <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+            <div style="display:flex; align-items:center; gap: var(--space-xs); margin-top: var(--space-xs);">
               <input
                 type="number"
                 class="text-input"
@@ -908,7 +908,7 @@
         </div>
       </div>
 
-      <div class="card-section-head" style="margin-top: 24px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
         <h4>Desktop &amp; CLI Transport Security</h4>
         <p>Control cryptographic requirements for desktop-to-desktop and CLI peer transfers.</p>
       </div>
@@ -926,9 +926,9 @@
         </label>
       </div>
 
-      <div class="card-section-head" style="margin-top: 24px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
         <h4>Optional Local HTTPS for Browser &amp; Mobile PWA</h4>
-        <p>Enable an opt-in Local Root CA so mobile browsers can connect over TLS 1.3 (required on non-localhost LAN addresses for PWA Share Target and Wake Lock). Plain LAN HTTP remains available for zero-friction guest QR scans.</p>
+        <p>Enable an opt-in Local Root CA so mobile browsers can connect over TLS 1.3 (required on non-localhost LAN addresses for PWA Share Target and Wake Lock). Plain Local HTTP remains available for zero-friction guest QR scans.</p>
       </div>
 
       <div class="setting-row">
@@ -938,13 +938,13 @@
             bind:checked={settingsState.localHttpsEnabled}
           />
           <div class="toggle-text-block">
-            <strong>Enable Local HTTPS (TLS 1.3) alongside LAN HTTP</strong>
+            <strong>Enable Local HTTPS (TLS 1.3) alongside Local HTTP</strong>
             <span>Serves a Local CA-signed certificate bound to your LAN IP and <code>{localHttpsStatus?.mdnsHostname || 'flitnix-<host>.local'}</code> on port 43821. Save settings to apply.</span>
           </div>
         </label>
       </div>
 
-      <div class="setting-row" style="margin-top: 8px;">
+      <div class="setting-row" style="margin-top: var(--space-xs);">
         <div class="storage-card">
           <div class="storage-card-head">
             <span class="status-tag {localHttpsStatus?.active ? 'ready' : localHttpsStatus?.enabled ? 'warn' : 'neutral'}">
@@ -953,7 +953,7 @@
               {:else if localHttpsStatus?.enabled}
                 Local HTTPS Enabled (Starts with Session)
               {:else}
-                LAN HTTP Mode (Default)
+                Local HTTP Mode (Default)
               {/if}
             </span>
             {#if localHttpsStatus?.mdnsHostname}
@@ -962,21 +962,21 @@
           </div>
 
           {#if localHttpsStatus?.caSha256}
-            <p class="setting-hint" style="margin-top: 6px;">
+            <p class="setting-hint" style="margin-top: var(--space-2xs);">
               Local Root CA SHA-256: <code style="word-break: break-all;">{localHttpsStatus.caSha256}</code>
             </p>
           {/if}
           {#if localHttpsStatus?.httpsUrl}
-            <p class="setting-hint" style="margin-top: 4px;">
+            <p class="setting-hint" style="margin-top: var(--space-2xs);">
               HTTPS Origin: <code>{localHttpsStatus.httpsUrl}</code>
-              {#if localHttpsStatus.mdnsHttpsUrl} · mDNS: <code>{localHttpsStatus.mdnsHttpsUrl}</code>{/if}
+              {#if localHttpsStatus.mdnsHttpsUrl}, mDNS: <code>{localHttpsStatus.mdnsHttpsUrl}</code>{/if}
             </p>
           {/if}
-          <p class="setting-hint" style="margin-top: 6px;">
-            Without trusting the Local Root CA on your phone/browser, browsers show a certificate warning on HTTPS. For zero-install guests, keep using the standard LAN HTTP QR code.
+          <p class="setting-hint" style="margin-top: var(--space-2xs);">
+            Without trusting the Local Root CA on your phone/browser, browsers show a certificate warning on HTTPS. For zero-install guests, keep using the standard Local HTTP QR code.
           </p>
 
-          <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
+          <div style="display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-xs);">
             <button type="button" class="button secondary small" disabled={workingHttpsAction} on:click={handleExportLocalCA}>
               Export Local Root CA (.crt)
             </button>
@@ -988,15 +988,15 @@
           </div>
 
           {#if httpsActionMessage}
-            <p class="setting-hint" style="color: var(--success); margin-top: 8px;">{httpsActionMessage}</p>
+            <p class="setting-hint" style="color: var(--success); margin-top: var(--space-xs);">{httpsActionMessage}</p>
           {/if}
           {#if httpsActionError}
-            <p class="setting-hint" style="color: var(--danger); margin-top: 8px;">{httpsActionError}</p>
+            <p class="setting-hint" style="color: var(--danger); margin-top: var(--space-xs);">{httpsActionError}</p>
           {/if}
         </div>
       </div>
 
-      <div class="card-section-head" style="margin-top: 24px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
         <h4>Remote WebRTC Mode &amp; Self-Hosted Relay (Optional)</h4>
         <p>Disabled by default. Enable only when devices are on separate networks or Wi-Fi Client Isolation blocks direct LAN transfers.</p>
       </div>
@@ -1015,7 +1015,7 @@
       </div>
 
       <div class="setting-row">
-        <div class="storage-card" style="display: flex; flex-direction: column; gap: 10px;">
+        <div class="storage-card" style="display: flex; flex-direction: column; gap: var(--space-xs);">
           <div class="storage-card-head">
             <span class="status-tag {remoteStatus?.active ? 'ready' : settingsState.remoteModeEnabled ? 'warn' : 'neutral'}">
               {#if remoteStatus?.active}
@@ -1035,9 +1035,9 @@
             <strong>Privacy Notice:</strong> Signaling and TURN servers observe connection metadata (IP addresses, timestamps, and room IDs) to route ICE/WebRTC traffic. Relay servers never store files, and all payloads remain end-to-end encrypted (DTLS + X25519/XSalsa20-Poly1305 with SAS verification).
           </p>
 
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px;">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-xs);">
             <div>
-              <label for="remote-signaling-url" class="info-label" style="display:block; margin-bottom:4px;">Self-Hosted Signaling URL</label>
+              <label for="remote-signaling-url" class="info-label" style="display:block; margin-bottom: var(--space-2xs);">Self-Hosted Signaling URL</label>
               <input
                 id="remote-signaling-url"
                 type="url"
@@ -1047,7 +1047,7 @@
               />
             </div>
             <div>
-              <label for="remote-signaling-token" class="info-label" style="display:block; margin-bottom:4px;">Signaling Auth Token (Optional)</label>
+              <label for="remote-signaling-token" class="info-label" style="display:block; margin-bottom: var(--space-2xs);">Signaling Auth Token (Optional)</label>
               <input
                 id="remote-signaling-token"
                 type="password"
@@ -1057,7 +1057,7 @@
               />
             </div>
             <div>
-              <label for="remote-stun-input" class="info-label" style="display:block; margin-bottom:4px;">STUN Server URLs (Comma-separated)</label>
+              <label for="remote-stun-input" class="info-label" style="display:block; margin-bottom: var(--space-2xs);">STUN Server URLs (Comma-separated)</label>
               <input
                 id="remote-stun-input"
                 type="text"
@@ -1072,7 +1072,7 @@
               />
             </div>
             <div>
-              <label for="remote-turn-input" class="info-label" style="display:block; margin-bottom:4px;">TURN Relay URLs (Comma-separated)</label>
+              <label for="remote-turn-input" class="info-label" style="display:block; margin-bottom: var(--space-2xs);">TURN Relay URLs (Comma-separated)</label>
               <input
                 id="remote-turn-input"
                 type="text"
@@ -1087,7 +1087,7 @@
               />
             </div>
             <div>
-              <label for="remote-turn-user" class="info-label" style="display:block; margin-bottom:4px;">TURN Username (Optional)</label>
+              <label for="remote-turn-user" class="info-label" style="display:block; margin-bottom: var(--space-2xs);">TURN Username (Optional)</label>
               <input
                 id="remote-turn-user"
                 type="text"
@@ -1097,7 +1097,7 @@
               />
             </div>
             <div>
-              <label for="remote-turn-pass" class="info-label" style="display:block; margin-bottom:4px;">TURN Credential (Optional)</label>
+              <label for="remote-turn-pass" class="info-label" style="display:block; margin-bottom: var(--space-2xs);">TURN Credential (Optional)</label>
               <input
                 id="remote-turn-pass"
                 type="password"
@@ -1113,7 +1113,7 @@
         </div>
       </div>
 
-      <div class="card-section-head" style="margin-top: 24px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
         <h4>Pinned Peer Identities (TOFU Recovery)</h4>
         <p>Pinned Ed25519 peer certificates from Desktop-to-Desktop and CLI transfers. Remove an entry only after verifying a legitimate host key rotation.</p>
       </div>
@@ -1122,12 +1122,12 @@
         {#if knownHosts.length === 0}
           <span class="setting-hint">No pinned peer host identities stored in <code>known_hosts.json</code> yet.</span>
         {:else}
-          <div class="storage-card" style="display: flex; flex-direction: column; gap: 8px;">
+          <div class="storage-card" style="display: flex; flex-direction: column; gap: var(--space-xs);">
             {#each knownHosts as kh (kh.hostId)}
-              <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border-base);">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-2xs) 0; border-bottom: 1px solid var(--border-base);">
                 <div>
                   <strong>{kh.name || 'Pinned Peer'}</strong>
-                  {#if kh.lastAddress}<span class="setting-hint"> · {kh.lastAddress}</span>{/if}
+                  {#if kh.lastAddress}<span class="setting-hint">, {kh.lastAddress}</span>{/if}
                   <div class="setting-hint monospace">ID: {kh.hostId.slice(0, 16)}…</div>
                 </div>
                 <button type="button" class="button ghost small" on:click={() => handleRemoveKnownHost(kh.hostId)}>
@@ -1155,7 +1155,7 @@
           class:active={settingsState.theme === 'system'}
           on:click={() => { settingsState.theme = 'system'; applyTheme('system'); }}
         >
-          <div class="theme-icon">💻</div>
+          <div class="theme-icon">C</div>
           <strong>System Default</strong>
           <span>Automatically matches your OS dark or light appearance</span>
         </button>
@@ -1166,7 +1166,7 @@
           class:active={settingsState.theme === 'light'}
           on:click={() => { settingsState.theme = 'light'; applyTheme('light'); }}
         >
-          <div class="theme-icon">☀️</div>
+          <div class="theme-icon"></div>
           <strong>Light Theme</strong>
           <span>Clean Slate light surface with high-contrast text</span>
         </button>
@@ -1177,13 +1177,13 @@
           class:active={settingsState.theme === 'dark'}
           on:click={() => { settingsState.theme = 'dark'; applyTheme('dark'); }}
         >
-          <div class="theme-icon">🌙</div>
+          <div class="theme-icon">D</div>
           <strong>Dark Theme</strong>
           <span>Deep Slate dark background optimized for night workflows</span>
         </button>
       </div>
 
-      <div class="card-section-head" style="margin-top: 24px;">
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
         <h4>Display Language</h4>
         <p>Interface display language.</p>
       </div>
@@ -1220,7 +1220,7 @@
           <p>Check for official signed releases with SHA-256 and Ed25519 verification.</p>
           <div class="update-action-row">
             <button type="button" class="button primary small" on:click={openUpdateModal}>
-              {updateAvailableBadge ? 'Update Available — Review' : 'Check for Updates'}
+              {updateAvailableBadge ? 'Update Available, Review' : 'Check for Updates'}
             </button>
             <span class="update-subtext">Queries GitHub Releases directly</span>
           </div>
@@ -1236,8 +1236,7 @@
               class="button ghost small"
               on:click={() => openExternalURL('https://github.com/RobinMillford/flitnix')}
             >
-              GitHub Repository ↗
-            </button>
+              GitHub Repository </button>
           </div>
         </div>
       </div>
@@ -1268,16 +1267,16 @@
   .settings-view-container {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-md);
     width: 100%;
   }
 
   .settings-alert {
-    padding: 12px 16px;
-    border-radius: var(--radius-md, 10px);
+    padding: var(--space-sm) var(--space-md);
+    border-radius: 0;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-xs);
     font-size: 13px;
   }
 
@@ -1298,27 +1297,27 @@
     display: flex;
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    padding: 6px;
-    gap: 6px;
+    border-radius: 0;
+    padding: var(--space-2xs);
+    gap: var(--space-2xs);
     overflow-x: auto;
-    box-shadow: var(--shadow-sm);
+    box-shadow: none;
   }
 
   .settings-nav-tab {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 16px;
-    border-radius: var(--radius-md, 10px);
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-md);
+    border-radius: 0;
     background: transparent;
     border: none;
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-secondary);
     cursor: pointer;
     white-space: nowrap;
-    transition: all var(--duration-fast, 150ms) ease;
+    transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
     position: relative;
   }
 
@@ -1343,18 +1342,18 @@
   .settings-card-body {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-sm);
-    padding: 24px 28px;
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--space-lg) var(--space-lg);
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-md);
   }
 
   .card-section-head h4 {
-    margin: 0 0 4px;
+    margin: 0 0 var(--space-2xs);
     font-size: 16px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .card-section-head p {
@@ -1366,21 +1365,21 @@
   .setting-row {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .toggle-control-label {
     display: flex;
     align-items: flex-start;
-    gap: 12px;
+    gap: var(--space-sm);
     cursor: pointer;
-    padding: 4px 0;
+    padding: var(--space-2xs) 0;
   }
 
   .toggle-control-label input {
     width: 18px;
     height: 18px;
-    margin-top: 2px;
+    margin-top: var(--space-3xs);
     accent-color: var(--accent);
     cursor: pointer;
   }
@@ -1396,19 +1395,19 @@
     font-size: 12px;
     color: var(--text-secondary);
     line-height: 1.4;
-    margin-top: 2px;
+    margin-top: var(--space-3xs);
   }
 
   .info-block {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-xs);
     font-size: 13px;
   }
 
   .path-control-box {
     display: flex;
-    gap: 10px;
+    gap: var(--space-xs);
     align-items: center;
     flex-wrap: wrap;
   }
@@ -1420,7 +1419,7 @@
 
   .path-btn-group {
     display: flex;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .setting-hint {
@@ -1432,26 +1431,26 @@
   .theme-cards-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 14px;
+    gap: var(--space-sm);
   }
 
   @media (max-width: 700px) {
     .theme-cards-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 
   .theme-card {
     background: var(--bg-surface-elevated);
     border: 1.5px solid var(--border-base);
-    border-radius: var(--radius-md, 10px);
-    padding: 16px;
+    border-radius: 0;
+    padding: var(--space-md);
     text-align: left;
     cursor: pointer;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    transition: all var(--duration-fast, 150ms) ease;
+    gap: var(--space-2xs);
+    transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
   }
 
   .theme-card:hover {
@@ -1482,10 +1481,10 @@
   .about-hero-box {
     display: flex;
     align-items: center;
-    gap: 18px;
-    padding: 16px;
+    gap: var(--space-md);
+    padding: var(--space-md);
     background: var(--bg-surface-elevated);
-    border-radius: var(--radius-md, 10px);
+    border-radius: 0;
     border: 1px solid var(--border-subtle);
   }
 
@@ -1498,11 +1497,11 @@
   .about-meta-col h3 {
     margin: 0;
     font-size: 18px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .about-meta-col p {
-    margin: 2px 0 6px;
+    margin: var(--space-3xs) 0 var(--space-2xs);
     font-size: 12.5px;
     color: var(--text-secondary);
   }
@@ -1515,38 +1514,38 @@
 
   .version-tag {
     font-size: 11.5px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--accent);
     background: var(--accent-subtle);
-    padding: 2px 8px;
-    border-radius: 4px;
+    padding: var(--space-3xs) var(--space-xs);
+    border-radius: 0;
   }
 
   .about-details-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
+    grid-template-columns: minmax(0, 1fr) 1fr;
+    gap: var(--space-md);
   }
 
   @media (max-width: 700px) {
     .about-details-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 
   .about-subcard {
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md, 10px);
-    padding: 16px;
+    border-radius: 0;
+    padding: var(--space-md);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-xs);
   }
 
   .subcard-title {
     font-size: 13.5px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .about-subcard p {
@@ -1559,7 +1558,7 @@
   .update-action-row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-xs);
     margin-top: auto;
   }
 
@@ -1572,29 +1571,29 @@
   .settings-action-bar {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    padding: 14px 24px;
+    border-radius: 0;
+    padding: var(--space-sm) var(--space-lg);
     display: flex;
     justify-content: space-between;
     align-items: center;
-    box-shadow: var(--shadow-sm);
+    box-shadow: none;
   }
 
   .storage-card {
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-md, 10px);
-    padding: 14px 16px;
+    border-radius: 0;
+    padding: var(--space-sm) var(--space-md);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .storage-card-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: var(--space-xs);
     flex-wrap: wrap;
   }
 
@@ -1606,7 +1605,7 @@
   .storage-bar-track {
     width: 100%;
     height: 8px;
-    border-radius: 999px;
+    border-radius: 0;
     background: var(--bg-app);
     overflow: hidden;
     border: 1px solid var(--border-subtle);
@@ -1615,28 +1614,29 @@
   .storage-bar-fill {
     height: 100%;
     background: var(--accent);
-    border-radius: 999px;
-    transition: width 200ms ease;
+    border-radius: 0;
+    transition: transform var(--dur-short) var(--ease-out);
+    transform-origin: left center;
   }
 
   .storage-bar-fill.low {
-    background: var(--warning, #f59e0b);
+    background: var(--warning, var(--color-warning));
   }
 
   .storage-bar-fill.critical {
-    background: var(--danger, #ef4444);
+    background: var(--danger, var(--color-error));
   }
 
   .storage-metrics-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .storage-metrics-grid div {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
   }
 
   .metric-label {

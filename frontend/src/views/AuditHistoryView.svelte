@@ -23,7 +23,7 @@
   let currentPage: number = 1
   const pageSize: number = 25
 
-  $: filteredEntries = auditEntries.filter(entry => {
+  $: filteredEntries = (Array.isArray(auditEntries) ? auditEntries : []).filter(entry => {
     // 1. Search query
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase()
@@ -73,7 +73,7 @@
   <div class="audit-controls-card">
     <div class="search-actions-row">
       <div class="search-box">
-        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="11" cy="11" r="8"/>
           <line x1="21" y1="21" x2="16.65" y2="16.65"/>
         </svg>
@@ -96,7 +96,7 @@
           type="button"
           class="button danger small ghost-danger"
           on:click={() => { confirmClearOpen = true }}
-          disabled={auditEntries.length === 0}
+          disabled={(Array.isArray(auditEntries) ? auditEntries.length : 0) === 0}
         >
           Clear History
         </button>
@@ -133,7 +133,7 @@
       </div>
 
       <div class="filter-stats tabular">
-        Showing {filteredEntries.length} of {totalEntries || auditEntries.length} total events
+        Showing {filteredEntries.length} of {totalEntries || (Array.isArray(auditEntries) ? auditEntries.length : 0)} total events
       </div>
     </div>
   </div>
@@ -161,7 +161,8 @@
               <tr class="audit-tr">
                 <td class="tabular time-cell">{fmtTime(e.timestamp)}</td>
                 <td>
-                  <span class="event-chip {getBadgeClass(e.eventType)}">
+                  
+          <h3 id="inspector-title">Audit Event Details</h3><span class="event-chip {getBadgeClass(e.eventType)}">
                     {formatEventName(e.eventType)}
                   </span>
                 </td>
@@ -176,7 +177,7 @@
                       {e.roomId.slice(0, 8)}…
                     </button>
                   {:else}
-                    <span class="muted">—</span>
+                    <span class="muted">none</span>
                   {/if}
                 </td>
                 <td>
@@ -185,7 +186,7 @@
                       {e.guestName || (e.guestId ? e.guestId.slice(0, 8) + '…' : '—')}
                     </span>
                   {:else}
-                    <span class="muted">—</span>
+                    <span class="muted">none</span>
                   {/if}
                 </td>
                 <td>
@@ -233,14 +234,14 @@
               on:click={() => { currentPage = Math.min(totalPages, currentPage + 1) }}
               disabled={currentPage === totalPages}
             >
-              Next →
+              Next
             </button>
           </div>
         </div>
       {/if}
     {:else}
       <div class="empty-audit-box">
-        <div class="empty-icon">📜</div>
+        
         <h4>No audit events match your filter</h4>
         <p>All administrative actions, device pairings, and room lifecycle changes are recorded in the local append-only audit trail.</p>
       </div>
@@ -277,7 +278,6 @@
           <span class="event-chip {getBadgeClass(inspectedEntry.eventType)}">
             {formatEventName(inspectedEntry.eventType)}
           </span>
-          <h3 id="inspector-title">Audit Event Details</h3>
         </div>
         <button type="button" class="close-btn" on:click={() => { inspectedEntry = null }}>×</button>
       </div>
@@ -323,26 +323,26 @@
   .audit-view-container {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-md);
     width: 100%;
   }
 
   .audit-controls-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-sm);
-    padding: 16px 20px;
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--space-md) var(--space-md);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .search-actions-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 16px;
+    gap: var(--space-md);
     flex-wrap: wrap;
   }
 
@@ -363,10 +363,10 @@
 
   .search-input {
     width: 100%;
-    padding: 9px 36px;
+    padding: var(--space-xs) var(--space-xl);
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-md, 10px);
+    border-radius: 0;
     font-size: 13px;
     color: var(--text-primary);
   }
@@ -388,7 +388,7 @@
 
   .header-btn-row {
     display: flex;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .ghost-danger {
@@ -404,14 +404,14 @@
   .filters-row {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: var(--space-md);
     flex-wrap: wrap;
   }
 
   .filter-item {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-xs);
     font-size: 12.5px;
     color: var(--text-secondary);
   }
@@ -426,8 +426,8 @@
   .audit-table-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-sm);
+    border-radius: 0;
+    box-shadow: none;
     overflow: hidden;
   }
 
@@ -444,12 +444,12 @@
   }
 
   .audit-table th {
-    padding: 12px 16px;
+    padding: var(--space-sm) var(--space-md);
     background: var(--bg-surface-elevated);
     color: var(--text-muted);
-    font-weight: 600;
+    font-weight: 500;
     font-size: 11px;
-    text-transform: uppercase;
+    text-transform: none;
     letter-spacing: 0.03em;
     border-bottom: 1px solid var(--border-subtle);
   }
@@ -464,7 +464,7 @@
   }
 
   .audit-table td {
-    padding: 10px 16px;
+    padding: var(--space-xs) var(--space-md);
     color: var(--text-primary);
   }
 
@@ -476,9 +476,9 @@
 
   .event-chip {
     font-size: 10.5px;
-    font-weight: 700;
-    padding: 2px 8px;
-    border-radius: 4px;
+    font-weight: 500;
+    padding: var(--space-3xs) var(--space-xs);
+    border-radius: 0;
     text-transform: capitalize;
     white-space: nowrap;
   }
@@ -491,7 +491,7 @@
   .id-copy-btn {
     background: transparent;
     border: none;
-    font-family: monospace;
+    font-family: var(--font-ui);
     font-size: 11px;
     color: var(--accent);
     cursor: pointer;
@@ -510,10 +510,10 @@
 
   .outcome-tag {
     font-size: 10px;
-    font-weight: 700;
-    padding: 2px 6px;
-    border-radius: 4px;
-    text-transform: uppercase;
+    font-weight: 500;
+    padding: var(--space-3xs) var(--space-2xs);
+    border-radius: 0;
+    text-transform: none;
   }
 
   .outcome-tag.success { background: var(--success-subtle); color: var(--success); }
@@ -529,7 +529,7 @@
   }
 
   .inspect-btn {
-    padding: 2px 8px;
+    padding: var(--space-3xs) var(--space-xs);
     font-size: 11px;
   }
 
@@ -537,7 +537,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 12px 18px;
+    padding: var(--space-sm) var(--space-md);
     border-top: 1px solid var(--border-subtle);
   }
 
@@ -548,16 +548,14 @@
 
   .pagination-buttons {
     display: flex;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .empty-audit-box {
-    padding: 48px;
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
+    padding: var(--space-lg) 0;
+    text-align: left;
+    display: block;
+    border-top: var(--rule-hair) solid var(--color-rule);
   }
 
   .empty-icon {
@@ -577,7 +575,7 @@
   }
 
   .loading-state {
-    padding: 36px;
+    padding: var(--space-xl);
     text-align: center;
     color: var(--text-muted);
   }
@@ -587,12 +585,12 @@
     position: fixed;
     inset: 0;
     background: var(--bg-backdrop);
-    backdrop-filter: blur(4px);
+    backdrop-filter: none;
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 999;
-    padding: 20px;
+    padding: var(--space-md);
     animation: fadeIn 150ms ease;
   }
 
@@ -600,8 +598,8 @@
     background: var(--bg-modal);
     color: var(--text-primary);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-lg);
+    border-radius: 0;
+    box-shadow: none;
     width: 100%;
     max-width: 560px;
     max-height: 85vh;
@@ -611,7 +609,7 @@
   }
 
   .modal-header {
-    padding: 18px 24px;
+    padding: var(--space-md) var(--space-lg);
     border-bottom: 1px solid var(--border-base);
     display: flex;
     justify-content: space-between;
@@ -621,13 +619,13 @@
   .inspector-title-group {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-xs);
   }
 
   .inspector-title-group h3 {
     margin: 0;
     font-size: 17px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .close-btn {
@@ -644,57 +642,57 @@
   }
 
   .inspector-content {
-    padding: 20px 24px;
+    padding: var(--space-md) var(--space-lg);
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-md);
   }
 
   .inspector-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px 16px;
+    grid-template-columns: minmax(0, 1fr) 1fr;
+    gap: var(--space-xs) var(--space-md);
     margin: 0;
   }
 
   .inspector-grid dt {
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-muted);
-    text-transform: uppercase;
+    text-transform: none;
   }
 
   .inspector-grid dd {
-    margin: 2px 0 0;
+    margin: var(--space-3xs) 0 0;
     font-size: 12.5px;
     color: var(--text-primary);
   }
 
   .monospace {
-    font-family: monospace;
+    font-family: var(--font-ui);
     font-size: 11.5px;
   }
 
   .details-pre-box {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .details-label {
     font-size: 11.5px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-muted);
-    text-transform: uppercase;
+    text-transform: none;
   }
 
   .details-pre {
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
-    padding: 10px 12px;
-    border-radius: var(--radius-sm, 6px);
-    font-family: monospace;
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: 0;
+    font-family: var(--font-ui);
     font-size: 11.5px;
     color: var(--text-primary);
     white-space: pre-wrap;
@@ -705,7 +703,7 @@
   }
 
   .modal-footer {
-    padding: 14px 24px;
+    padding: var(--space-sm) var(--space-lg);
     border-top: 1px solid var(--border-base);
     display: flex;
     justify-content: space-between;

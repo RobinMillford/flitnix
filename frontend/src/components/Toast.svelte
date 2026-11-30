@@ -18,13 +18,13 @@
   <div class="toast {type}" role="status" aria-live="polite">
     <div class="toast-content">
       {#if type === 'success'}
-        <span class="toast-icon" aria-hidden="true">✓</span>
+        <span class="toast-icon" aria-hidden="true"></span>
       {:else if type === 'warning'}
         <span class="toast-icon" aria-hidden="true">▲</span>
       {:else if type === 'error'}
-        <span class="toast-icon" aria-hidden="true">✕</span>
+        <span class="toast-icon" aria-hidden="true">×</span>
       {:else}
-        <span class="toast-icon" aria-hidden="true">ℹ</span>
+        <span class="toast-icon" aria-hidden="true"></span>
       {/if}
       <span class="toast-text">{message}</span>
     </div>
@@ -39,13 +39,13 @@
     display: inline-flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 10px 14px;
+    gap: var(--space-sm);
+    padding: var(--space-xs) var(--space-sm);
     background: var(--bg-surface);
     color: var(--text-primary);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-md);
+    border-radius: 0;
+    box-shadow: none;
     font-size: 13px;
     line-height: 1.4;
     animation: toast-slide-in var(--duration-base) var(--easing-standard);
@@ -67,11 +67,11 @@
   .toast-content {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .toast-icon {
-    font-weight: 700;
+    font-weight: 500;
     font-size: 13px;
   }
 
@@ -96,9 +96,9 @@
     border: none;
     color: var(--text-muted);
     font-size: 16px;
-    padding: 0 4px;
+    padding: 0 var(--space-2xs);
     cursor: pointer;
-    border-radius: var(--radius-sm);
+    border-radius: 0;
   }
 
   .toast-close:hover {

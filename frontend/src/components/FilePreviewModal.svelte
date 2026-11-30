@@ -55,7 +55,7 @@
           </h3>
           {#if preview}
             <span class="preview-meta tabular">
-              {formatBytes(preview.size)} · {preview.mimeType || preview.category}
+              {formatBytes(preview.size)}, {preview.mimeType || preview.category}
             </span>
           {/if}
         </div>
@@ -77,7 +77,7 @@
           {/if}
           {#if canNext}
             <button type="button" class="button ghost small" on:click={onNext} aria-label="Next file">
-              Next ›
+              Next
             </button>
           {/if}
           <button type="button" class="button ghost small" on:click={onClose} aria-label="Close preview">
@@ -141,31 +141,31 @@
   .preview-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(5, 10, 20, 0.78);
-    backdrop-filter: blur(6px);
+    background: color-mix(in oklab, var(--color-ink) 78%, transparent);
+    backdrop-filter: none;
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 1200;
-    padding: 20px;
+    padding: var(--space-md);
   }
   .preview-modal {
     width: min(920px, 95vw);
     max-height: 90vh;
     background: var(--bg-card);
     border: 1px solid var(--border-subtle);
-    border-radius: 14px;
+    border-radius: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+    box-shadow: none;
   }
   .preview-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 14px 18px;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
     border-bottom: 1px solid var(--border-subtle);
     flex-wrap: wrap;
   }
@@ -187,7 +187,7 @@
   .preview-header-actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
   .preview-body {
     flex: 1;
@@ -198,7 +198,7 @@
     align-items: center;
     justify-content: center;
     background: var(--bg-subtle);
-    padding: 16px;
+    padding: var(--space-md);
   }
   .preview-image-stage {
     width: 100%;
@@ -212,7 +212,7 @@
     max-width: 100%;
     max-height: calc(90vh - 116px);
     object-fit: contain;
-    border-radius: 8px;
+    border-radius: 0;
   }
   .preview-image.zoomed {
     max-width: none;
@@ -222,17 +222,17 @@
   .preview-media {
     max-width: 100%;
     max-height: calc(90vh - 116px);
-    border-radius: 8px;
-    background: #000;
+    border-radius: 0;
+    background: var(--color-ink);
   }
   .preview-audio-wrap {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 14px;
+    gap: var(--space-sm);
     width: 100%;
     max-width: 460px;
-    padding: 24px;
+    padding: var(--space-lg);
   }
   .preview-audio {
     width: 100%;
@@ -241,31 +241,31 @@
     width: 100%;
     height: min(72vh, 720px);
     border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    background: #fff;
+    border-radius: 0;
+    background: var(--color-paper);
   }
   .preview-text-wrap {
     width: 100%;
     align-self: stretch;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-xs);
   }
   .preview-truncated-note {
     font-size: 0.78rem;
     color: var(--text-muted);
     background: var(--bg-card);
-    padding: 6px 10px;
-    border-radius: 6px;
+    padding: var(--space-2xs) var(--space-xs);
+    border-radius: 0;
     border: 1px solid var(--border-subtle);
   }
   .preview-text-pre {
     margin: 0;
-    padding: 14px;
+    padding: var(--space-sm);
     background: var(--bg-card);
     border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    border-radius: 0;
+    font-family: var(--font-ui);
     font-size: 0.84rem;
     line-height: 1.5;
     white-space: pre-wrap;
@@ -277,21 +277,21 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-xs);
     color: var(--text-muted);
-    padding: 36px 20px;
+    padding: var(--space-xl) var(--space-md);
     text-align: center;
   }
   .preview-badge-large {
-    padding: 8px 16px;
-    border-radius: 8px;
+    padding: var(--space-xs) var(--space-md);
+    border-radius: 0;
     background: var(--bg-card);
     border: 1px solid var(--border-subtle);
-    font-weight: 700;
+    font-weight: 500;
     font-size: 0.85rem;
-    letter-spacing: 0.05em;
+    letter-spacing: normal;
   }
   .preview-error {
-    color: var(--accent-danger, #ef4444);
+    color: var(--accent-danger, var(--color-error));
   }
 </style>

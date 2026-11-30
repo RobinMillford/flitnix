@@ -10,18 +10,11 @@
 <div class="phone-frame">
   <div class="phone-speaker"></div>
   <div class="phone-screen">
-    <!-- Mobile Browser Chrome -->
-    <div class="mobile-browser-bar">
-      <span class="browser-lock">🔒</span>
-      <span class="browser-url">flitnix.local/guest</span>
-      <span class="browser-dots">•••</span>
-    </div>
-
-    <!-- Mobile Page Content -->
+<!-- Mobile Page Content -->
     <div class="mobile-content">
       <div class="mobile-header">
         <div class="mobile-logo-badge">Flitnix Drop</div>
-        <div class="mobile-timer-chip">⏱ {durationMinutes}m left</div>
+        <div class="mobile-timer-chip">{durationMinutes}m left</div>
       </div>
 
       <div class="mobile-room-card">
@@ -51,7 +44,7 @@
 
         <!-- Upload Target Preview -->
         <div class="mobile-drop-target">
-          <div class="mobile-upload-icon">📁</div>
+          <div class="mobile-upload-icon">F</div>
           <span class="mobile-upload-prompt">Tap to choose files</span>
           <span class="mobile-upload-sub">Photos, PDFs, documents up to 5 GB</span>
         </div>
@@ -70,8 +63,8 @@
     height: 520px;
     background: var(--bg-surface-secondary);
     border: 10px solid var(--border-strong);
-    border-radius: 36px;
-    box-shadow: var(--shadow-lg), inset 0 0 0 2px var(--border-subtle);
+    border-radius: 0;
+    box-shadow: none;
     position: relative;
     overflow: hidden;
     display: flex;
@@ -83,7 +76,7 @@
     width: 60px;
     height: 5px;
     background: var(--border-base);
-    border-radius: 999px;
+    border-radius: 0;
     position: absolute;
     top: 6px;
     left: 50%;
@@ -98,37 +91,16 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    font-family: system-ui, -apple-system, sans-serif;
-  }
-
-  .mobile-browser-bar {
-    background: var(--bg-surface-elevated);
-    padding: 18px 12px 6px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 10px;
-    color: var(--text-muted);
-    border-bottom: 1px solid var(--border-subtle);
-  }
-
-  .browser-url {
-    background: var(--bg-surface-input);
-    padding: 2px 10px;
-    border-radius: 12px;
-    border: 1px solid var(--border-subtle);
-    font-family: monospace;
-    font-size: 9.5px;
-    color: var(--text-secondary);
+    font-family: var(--font-ui);
   }
 
   .mobile-content {
     flex: 1;
-    padding: 12px 14px;
+    padding: var(--space-sm) var(--space-sm);
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-xs);
   }
 
   .mobile-header {
@@ -139,33 +111,33 @@
 
   .mobile-logo-badge {
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--accent);
     background: var(--accent-subtle);
-    padding: 2px 6px;
-    border-radius: 4px;
+    padding: var(--space-3xs) var(--space-2xs);
+    border-radius: 0;
   }
 
   .mobile-timer-chip {
     font-size: 9.5px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--success);
     background: var(--success-subtle);
-    padding: 2px 6px;
-    border-radius: 4px;
+    padding: var(--space-3xs) var(--space-2xs);
+    border-radius: 0;
   }
 
   .mobile-room-card {
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
-    border-radius: 10px;
-    padding: 10px;
+    border-radius: 0;
+    padding: var(--space-xs);
   }
 
   .mobile-room-title {
-    margin: 0 0 4px;
+    margin: 0 0 var(--space-2xs);
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--text-primary);
     line-height: 1.3;
   }
@@ -180,18 +152,18 @@
   .mobile-form-preview {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .mobile-input-group {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-3xs);
   }
 
   .mobile-label {
     font-size: 10px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-secondary);
   }
 
@@ -202,8 +174,8 @@
   .mobile-dummy-input {
     background: var(--bg-surface-input);
     border: 1px solid var(--border-input);
-    border-radius: 6px;
-    padding: 6px 8px;
+    border-radius: 0;
+    padding: var(--space-2xs) var(--space-xs);
     font-size: 10px;
     color: var(--text-placeholder);
   }
@@ -211,8 +183,8 @@
   .mobile-dummy-textarea {
     background: var(--bg-surface-input);
     border: 1px solid var(--border-input);
-    border-radius: 6px;
-    padding: 6px 8px;
+    border-radius: 0;
+    padding: var(--space-2xs) var(--space-xs);
     font-size: 10px;
     color: var(--text-placeholder);
     height: 38px;
@@ -221,13 +193,13 @@
   .mobile-drop-target {
     border: 1.5px dashed var(--accent-border);
     background: var(--accent-subtle);
-    border-radius: 8px;
-    padding: 12px 8px;
+    border-radius: 0;
+    padding: var(--space-sm) var(--space-xs);
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 2px;
+    gap: var(--space-3xs);
   }
 
   .mobile-upload-icon {
@@ -236,7 +208,7 @@
 
   .mobile-upload-prompt {
     font-size: 10.5px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--accent);
   }
 
@@ -249,10 +221,10 @@
     background: var(--accent);
     color: var(--accent-text);
     border: none;
-    border-radius: 6px;
-    padding: 8px;
+    border-radius: 0;
+    padding: var(--space-xs);
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 500;
     cursor: default;
     opacity: 0.85;
   }

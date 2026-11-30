@@ -122,7 +122,7 @@
       <div class="update-header">
         <div class="header-left">
           <div class="update-icon" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
               <path d="M3 3v5h5"/>
               <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
@@ -134,7 +134,7 @@
             <span class="header-subtitle">Flitnix Version Manager</span>
           </div>
         </div>
-        <button type="button" class="close-btn" on:click={onClose} aria-label="Close dialog">✕</button>
+        <button type="button" class="close-btn" on:click={onClose} aria-label="Close dialog">×</button>
       </div>
 
       <div class="update-body">
@@ -146,8 +146,8 @@
           </div>
         {:else if errorMessage}
           <div class="state-container error">
-            <div class="status-badge error">Check Failed</div>
-            <h3>Unable to Check for Updates</h3>
+            
+            <h3>Unable to Check for Updates</h3><div class="status-badge error">Check Failed</div>
             <p class="error-msg">{errorMessage}</p>
             <div class="action-row">
               <button type="button" class="btn secondary" on:click={() => runCheck(true)}>Retry Check</button>
@@ -160,9 +160,9 @@
           <div class="state-container progress-state">
             <h3>Downloading Flitnix v{checkResult?.release?.version || 'Update'}</h3>
             <p class="muted">
-              {formatBytes(progress.downloadedBytes)} of {formatBytes(progress.totalBytes)} · {speed(progress.speedBytesPerSec)}
+              {formatBytes(progress.downloadedBytes)} of {formatBytes(progress.totalBytes)}, {speed(progress.speedBytesPerSec)}
             </p>
-            <div style="width: 100%; margin: 12px 0;">
+            <div style="width: 100%; margin: var(--space-sm) 0;">
               <ProgressBar value={progress.percentage} showValue={true} />
             </div>
             <span class="hint">Please keep the application open during download.</span>
@@ -175,8 +175,8 @@
           </div>
         {:else if progress && isReadyToInstall}
           <div class="state-container success">
-            <div class="status-badge success">Verified & Ready</div>
-            <h3>Flitnix v{checkResult?.release?.version} is Ready to Install</h3>
+            
+            <h3>Flitnix v{checkResult?.release?.version} is Ready to Install</h3><div class="status-badge success">Verified & Ready</div>
             <p class="muted">
               The update has been downloaded and cryptographically verified against the official release manifest.
             </p>
@@ -254,8 +254,8 @@
           </div>
         {:else if checkResult && !checkResult.updateAvailable}
           <div class="state-container up-to-date">
-            <div class="status-badge success">Up to Date</div>
-            <h3>You're using the latest version of Flitnix</h3>
+            
+            <h3>You’re using the latest version of Flitnix</h3><div class="status-badge success">Up to Date</div>
             <p class="muted">
               Flitnix v{currentVersion} is currently the newest available release.
             </p>
@@ -279,7 +279,7 @@
     position: fixed;
     inset: 0;
     background: var(--bg-backdrop);
-    backdrop-filter: blur(2px);
+    backdrop-filter: none;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -292,8 +292,8 @@
     max-width: 520px;
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-lg);
+    border-radius: 0;
+    box-shadow: none;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -304,7 +304,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 16px 20px;
+    padding: var(--space-md) var(--space-md);
     border-bottom: 1px solid var(--border-subtle);
     background: var(--bg-subtle);
   }
@@ -312,13 +312,13 @@
   .header-left {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .update-icon {
     width: 36px;
     height: 36px;
-    border-radius: var(--radius-md);
+    border-radius: 0;
     background: var(--accent-subtle);
     color: var(--accent);
     display: flex;
@@ -327,9 +327,10 @@
   }
 
   .update-header h2 {
+    text-wrap: balance;
     margin: 0;
     font-size: 16px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-primary);
   }
 
@@ -344,8 +345,8 @@
     color: var(--text-muted);
     font-size: 18px;
     cursor: pointer;
-    padding: 4px 8px;
-    border-radius: var(--radius-sm);
+    padding: var(--space-2xs) var(--space-xs);
+    border-radius: 0;
   }
 
   .close-btn:hover {
@@ -353,10 +354,10 @@
   }
 
   .update-body {
-    padding: 24px 20px;
+    padding: var(--space-lg) var(--space-md);
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-md);
   }
 
   .state-container {
@@ -364,14 +365,14 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 10px;
-    padding: 12px 0;
+    gap: var(--space-xs);
+    padding: var(--space-sm) 0;
   }
 
   .state-container h3 {
     margin: 0;
     font-size: 17px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-primary);
   }
 
@@ -388,12 +389,12 @@
   }
 
   .status-badge {
-    padding: 4px 10px;
-    border-radius: 9999px;
+    padding: var(--space-2xs) var(--space-xs);
+    border-radius: 0;
     font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: normal;
   }
 
   .status-badge.success {
@@ -420,10 +421,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 16px;
-    padding: 14px;
+    gap: var(--space-md);
+    padding: var(--space-sm);
     background: var(--bg-subtle);
-    border-radius: var(--radius-lg);
+    border-radius: 0;
     border: 1px solid var(--border-subtle);
   }
 
@@ -431,13 +432,13 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-3xs);
   }
 
   .version-tag span {
     font-size: 11px;
     color: var(--text-muted);
-    text-transform: uppercase;
+    text-transform: none;
   }
 
   .version-tag strong {
@@ -458,7 +459,7 @@
   .release-details {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .meta-row {
@@ -467,7 +468,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .meta-row strong {
@@ -481,18 +482,18 @@
   .notes-container {
     background: var(--bg-subtle);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: 12px 14px;
+    border-radius: 0;
+    padding: var(--space-sm) var(--space-sm);
     max-height: 180px;
     overflow-y: auto;
   }
 
   .notes-title {
-    margin: 0 0 6px 0;
+    margin: 0 0 var(--space-2xs) 0;
     font-size: 12px;
     color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    text-transform: none;
+    letter-spacing: normal;
   }
 
   .notes-content {
@@ -506,11 +507,11 @@
     width: 100%;
     background: var(--bg-subtle);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: 12px 16px;
+    border-radius: 0;
+    padding: var(--space-sm) var(--space-md);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2xs);
     box-sizing: border-box;
   }
 
@@ -529,13 +530,13 @@
   .action-row {
     display: flex;
     justify-content: center;
-    gap: 10px;
-    margin-top: 8px;
+    gap: var(--space-xs);
+    margin-top: var(--space-xs);
   }
 
   .btn {
-    padding: 8px 16px;
-    border-radius: var(--radius-md);
+    padding: var(--space-xs) var(--space-md);
+    border-radius: 0;
     font-size: 13.5px;
     font-weight: 500;
     cursor: pointer;

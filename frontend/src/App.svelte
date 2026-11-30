@@ -1633,40 +1633,40 @@
 </script>
 
 {#if compactState.active}
-  <div class="compact-drop-shell" style="display:flex; flex-direction:column; justify-content:space-between; height:100vh; padding:14px; box-sizing:border-box; background:var(--bg-app); color:var(--text-primary); gap:10px;">
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-      <div style="display:flex; align-items:center; gap:8px;">
-        <img src={logoUrl} alt="Flitnix" style="width:24px; height:24px; border-radius:6px;" />
+  <div class="compact-drop-shell" style="display:flex; flex-direction:column; justify-content:space-between; height:100vh; padding: var(--space-sm); box-sizing:border-box; background:var(--bg-app); color:var(--text-primary); gap: var(--space-xs);">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap: var(--space-xs);">
+      <div style="display:flex; align-items:center; gap: var(--space-xs);">
+        <img src={logoUrl} alt="Flitnix" style="width:24px; height:24px; border-radius: 0;" />
         <strong style="font-size:14px;">Flitnix Mini Drop</strong>
       </div>
       <button type="button" class="button secondary small" on:click={exitMiniDropMode} title="Restore full desktop window">
-        ↗ Full Mode
+        Full Mode
       </button>
     </div>
 
-    <div style="flex:1; border:2px dashed var(--accent); border-radius:14px; background:var(--bg-surface); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:14px; gap:8px;">
-      <div style="font-size:28px;">📥</div>
+    <div style="flex:1; border:2px dashed var(--accent); border-radius: 0; background:var(--bg-surface); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding: var(--space-sm); gap: var(--space-xs);">
+      <div style="font-size:28px;">↓</div>
       <strong style="font-size:14px;">Drop files or folders here</strong>
       <span style="font-size:12px; color:var(--text-secondary);">
         {#if sessions.length > 0}
-          {files.length + sources.length} item(s) shared · Session active
+          {files.length + sources.length} item(s) shared, Session active
         {:else}
           Shared items ready when session starts
         {/if}
       </span>
-      <div style="display:flex; gap:8px; margin-top:4px; flex-wrap:wrap; justify-content:center;">
+      <div style="display:flex; gap: var(--space-xs); margin-top: var(--space-2xs); flex-wrap:wrap; justify-content:center;">
         <button type="button" class="button primary small" on:click={pickFiles} disabled={picking}>+ Files</button>
         <button type="button" class="button secondary small" on:click={pickFolder} disabled={pickingFolder}>+ Folder</button>
       </div>
     </div>
 
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px;">
-      <label style="display:flex; align-items:center; gap:6px; cursor:pointer;" title="Supported on Windows, macOS, and X11; Wayland compositors may ignore always-on-top">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap: var(--space-xs); font-size:12px;">
+      <label style="display:flex; align-items:center; gap: var(--space-2xs); cursor:pointer;" title="Supported on Windows, macOS, and X11; Wayland compositors may ignore always-on-top">
         <input type="checkbox" checked={compactState.alwaysOnTop} on:change={(e) => toggleCompactAlwaysOnTop((e.currentTarget as HTMLInputElement).checked)} />
         <span>Always on top</span>
       </label>
       {#if sessions.length > 0}
-        <button type="button" class="button ghost small" on:click={() => pingDevicesAction('')}>🔔 Ping</button>
+        <button type="button" class="button ghost small" on:click={() => pingDevicesAction('')}> Ping</button>
       {/if}
     </div>
   </div>
@@ -1700,7 +1700,7 @@
           on:click={() => switchTab('personal')}
         >
           <span class="nav-tab-icon" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="17 1 21 5 17 9"></polyline>
               <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
               <polyline points="7 23 3 19 7 15"></polyline>
@@ -1727,7 +1727,7 @@
           on:click={() => switchTab('computers')}
         >
           <span class="nav-tab-icon" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
               <line x1="8" y1="21" x2="16" y2="21"></line>
               <line x1="12" y1="17" x2="12" y2="21"></line>
@@ -1751,7 +1751,7 @@
           on:click={() => switchTab('guest')}
         >
           <span class="nav-tab-icon" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="7 10 12 15 17 10"></polyline>
               <line x1="12" y1="15" x2="12" y2="3"></line>
@@ -1777,7 +1777,7 @@
           on:click={() => switchTab('templates')}
         >
           <span class="nav-tab-icon" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
               <line x1="3" y1="9" x2="21" y2="9"></line>
               <line x1="9" y1="21" x2="9" y2="9"></line>
@@ -1804,7 +1804,7 @@
           on:click={() => switchTab('devices')}
         >
           <span class="nav-tab-icon" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
               <line x1="8" y1="21" x2="16" y2="21"></line>
               <line x1="12" y1="17" x2="12" y2="21"></line>
@@ -1828,7 +1828,7 @@
           on:click={() => switchTab('history')}
         >
           <span class="nav-tab-icon" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="10"></circle>
               <polyline points="12 6 12 12 16 14"></polyline>
             </svg>
@@ -1848,7 +1848,7 @@
           on:click={() => switchTab('audit')}
         >
           <span class="nav-tab-icon" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
             </svg>
           </span>
@@ -1870,7 +1870,7 @@
           on:click={() => switchTab('settings')}
         >
           <span class="nav-tab-icon" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="3"></circle>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
             </svg>
@@ -1888,7 +1888,7 @@
         on:click={openDoctor}
         aria-label={$t('nav.doctorLabel', { status: doctorReport?.overallStatus || 'ready' })}
       >
-        <div style="display: flex; align-items: center; gap: 8px;">
+        <div style="display: flex; align-items: center; gap: var(--space-xs);">
           <span class="status-indicator-dot" class:warn={doctorReport?.overallStatus === 'WARNING'} class:fail={doctorReport?.overallStatus === 'FAIL'}></span>
           <span>{$t('nav.doctor')}</span>
         </div>
@@ -1941,7 +1941,7 @@
             on:click={() => pingDevicesAction('')}
             title="Ring connected phone/devices (Find My Device)"
           >
-            🔔 Ping
+             Ping
           </button>
         {/if}
 
@@ -1951,7 +1951,7 @@
           on:click={enterMiniDropMode}
           title="Switch to floating Mini Drop Zone"
         >
-          📦 Mini Mode
+          B Mini Mode
         </button>
 
         <button
@@ -1962,7 +1962,7 @@
           aria-label="Toggle light/dark theme"
         >
           {#if settingsState.theme === 'dark'}
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="5"></circle>
               <line x1="12" y1="1" x2="12" y2="3"></line>
               <line x1="12" y1="21" x2="12" y2="23"></line>
@@ -1974,7 +1974,7 @@
               <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
             </svg>
           {:else}
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
             </svg>
           {/if}
@@ -1989,9 +1989,9 @@
     <div class="main-content-scroll">
       <div class="main-content-inner content-limit-wrap">
         {#if incomingPingAlert}
-          <div class="alert info" role="status" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <span>🔔 <strong>{incomingPingAlert.senderName}:</strong> {incomingPingAlert.message}</span>
-            <div style="display:flex; gap:6px;">
+          <div class="alert info" role="status" style="display:flex; justify-content:space-between; align-items:center; gap: var(--space-xs);">
+            <span> <strong>{incomingPingAlert.senderName}:</strong> {incomingPingAlert.message}</span>
+            <div style="display:flex; gap: var(--space-2xs);">
               <button type="button" class="button ghost small" on:click={togglePingMuteAction}>Mute</button>
               <button type="button" class="alert-dismiss" on:click={() => incomingPingAlert = null} aria-label="Dismiss">×</button>
             </div>
@@ -2256,11 +2256,11 @@
   {#if remoteSasPrompt}
     <div class="global-pairing-overlay" role="dialog" aria-modal="true" aria-label="Remote WebRTC SAS Verification">
       <div class="global-pairing-modal">
-        <div class="global-pairing-badge">🌐 Remote WebRTC Peer Verification</div>
-        <h3>{remoteSasPrompt.peerName || 'Remote Peer'} requests WebRTC access</h3>
+        
+        <h3>{remoteSasPrompt.peerName || 'Remote Peer'} requests WebRTC access</h3><div class="global-pairing-badge">N Remote WebRTC Peer Verification</div>
         <p>Verify this 6-digit SAS code matches on the remote screen before approving:</p>
-        <div class="global-pairing-sas" style="font-size: 1.75rem; font-weight: 700; letter-spacing: 0.14em; margin: 12px 0;">{remoteSasPrompt.sasCode}</div>
-        <div style="display: flex; gap: 10px; justify-content: center;">
+        <div class="global-pairing-sas" style="font-size: 1.75rem; font-weight: 500; letter-spacing: normal; margin: var(--space-sm) 0;">{remoteSasPrompt.sasCode}</div>
+        <div style="display: flex; gap: var(--space-xs); justify-content: center;">
           <button type="button" class="button primary" on:click={async () => {
             const p = remoteSasPrompt
             remoteSasPrompt = null
@@ -2287,8 +2287,8 @@
   {#if pairingStatus?.requiresApproval}
     <div class="global-pairing-overlay" role="dialog" aria-modal="true" aria-label="Device pairing verification">
       <div class="global-pairing-modal">
-        <div class="global-pairing-badge">🔐 Trusted Device Pairing Request</div>
-        <h3>{pairingStatus.deviceName || pairingStatus.clientId || 'Remote Device'} wants to pair</h3>
+        
+        <h3>{pairingStatus.deviceName || pairingStatus.clientId || 'Remote Device'} wants to pair</h3><div class="global-pairing-badge"> Trusted Device Pairing Request</div>
         <p>Confirm the 6-digit verification code matches on the remote screen before approving:</p>
         <div class="global-pairing-sas tabular">{pairingStatus.sas || '---'}</div>
         <div class="global-pairing-actions">

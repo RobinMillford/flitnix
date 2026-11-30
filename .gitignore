@@ -72,6 +72,13 @@ test-results/
 .claude/
 .gemini/
 
+# Hallmark artifacts (screenshots, before/after records, generated log, preflight)
+.hallmark/
+.hallmark
+
+# Wails-generated package checksum (regenerated on every dev run)
+frontend/package.json.md5
+
 # Internal documentation, architecture audits, and unpublished reports
 /docs/architecture/
 /docs/internal/
