@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { t, setLocale, tFn } from './i18n'
-  import type { main, netenv, doctor, guest, audit, devices, power, version, update, transfer, session, discovery, client, clipboard } from '../wailsjs/go/models'
+  import { main } from '../wailsjs/go/models'
+  import type { netenv, doctor, guest, audit, devices, power, version, update, transfer, session, discovery, client, clipboard } from '../wailsjs/go/models'
   import { OnFileDrop, OnFileDropOff, EventsOn, EventsOff } from '../wailsjs/runtime/runtime.js'
   import logoUrl from './assets/images/logo-universal.png'
   import { createRefreshScheduler } from './refreshScheduler'
@@ -48,7 +49,8 @@
     InspectPeerTarget, ListPeerTransfers, CancelPeerTransfer, ClearCompletedPeerTransfers,
     ResolvePeerPairingSAS,
     GetSettings, SaveSettings, ResetSettings, SelectDownloadDirectory, OpenDownloadFolder,
-    GetStorageStatus, SleepInhibition, GetAppVersion, CheckForUpdates
+    GetStorageStatus, SleepInhibition, GetAppVersion, CheckForUpdates,
+    ResolveRemoteSAS
   } from '../wailsjs/go/main/App.js'
 
   const validTabs = ['personal', 'computers', 'guest', 'templates', 'devices', 'history', 'audit', 'settings'] as const
@@ -106,7 +108,7 @@
   let pairingSasPrompt: main.PeerPairSASPrompt | null = null
 
   // Persistent Settings state
-  let settingsState: main.SettingsView = {
+  let settingsState: main.SettingsView = main.SettingsView.createFrom({
     version: 8,
     theme: getInitialTheme(),
     locale: 'system',
@@ -141,8 +143,17 @@
     destinationProfiles: [],
     activeDestinationProfileId: '',
     uploadBandwidthLimitBps: 0,
-    downloadBandwidthLimitBps: 0
-  }
+    downloadBandwidthLimitBps: 0,
+    remoteModeEnabled: false,
+    signalingUrl: '',
+    signalingAuthToken: '',
+    stunUrls: [],
+    turnUrls: [],
+    turnUsername: '',
+    turnCredential: ''
+  })
+  let requestedSettingsSection: 'general' | 'storage' | 'network' | 'appearance' | 'about' | null = null
+  let remoteSasPrompt: { peerId: string; peerName: string; sasCode: string } | null = null
   let queuePaused = false
   let settingsSavedAlert = ''
   let settingsError = ''
@@ -1502,6 +1513,9 @@
       if (ev?.type === 'history.updated') {
         historyRevision += 1
       }
+      if (ev?.type === 'remote.sas.prompt' && ev?.payload) {
+        remoteSasPrompt = ev.payload as { peerId: string; peerName: string; sasCode: string }
+      }
     })
     EventsOn('settings:changed', (s: main.SettingsView) => {
       if (!disposed && s) settingsState = s
@@ -2079,6 +2093,7 @@
               {handleResetSettings}
               {applyTheme}
               openUpdateModal={() => { updateModalOpen = true }}
+              requestedSection={requestedSettingsSection}
             />
           </div>
         {/if}
@@ -2092,7 +2107,36 @@
     report={doctorReport}
     onClose={() => { doctorOpen = false }}
     onRegenerateQR={regenerateQRAction}
+    onAction={(actionId) => {
+      if (actionId === 'open_remote_settings') {
+        requestedSettingsSection = 'network'
+        switchTab('settings')
+      }
+    }}
   />
+
+  {#if remoteSasPrompt}
+    <div class="global-pairing-overlay" role="dialog" aria-modal="true" aria-label="Remote WebRTC SAS Verification">
+      <div class="global-pairing-modal">
+        <div class="global-pairing-badge">🌐 Remote WebRTC Peer Verification</div>
+        <h3>{remoteSasPrompt.peerName || 'Remote Peer'} requests WebRTC access</h3>
+        <p>Verify this 6-digit SAS code matches on the remote screen before approving:</p>
+        <div class="global-pairing-sas" style="font-size: 1.75rem; font-weight: 700; letter-spacing: 0.14em; margin: 12px 0;">{remoteSasPrompt.sasCode}</div>
+        <div style="display: flex; gap: 10px; justify-content: center;">
+          <button type="button" class="button primary" on:click={async () => {
+            const p = remoteSasPrompt
+            remoteSasPrompt = null
+            if (p) await ResolveRemoteSAS(p.peerId, true)
+          }}>Approve Remote Peer</button>
+          <button type="button" class="button ghost" on:click={async () => {
+            const p = remoteSasPrompt
+            remoteSasPrompt = null
+            if (p) await ResolveRemoteSAS(p.peerId, false)
+          }}>Deny</button>
+        </div>
+      </div>
+    </div>
+  {/if}
 
   <!-- Update Modal -->
   <UpdateModal

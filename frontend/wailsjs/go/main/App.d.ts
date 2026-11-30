@@ -9,6 +9,7 @@ import {version} from '../models';
 import {clipboard} from '../models';
 import {netenv} from '../models';
 import {devices} from '../models';
+import {remote} from '../models';
 import {transfer} from '../models';
 import {client} from '../models';
 import {audit} from '../models';
@@ -42,6 +43,8 @@ export function CancelBatch(arg1:string):Promise<void>;
 
 export function CancelPeerTransfer(arg1:string):Promise<void>;
 
+export function CancelScheduledTransfer(arg1:string):Promise<schedule.ScheduledTransfer>;
+
 export function CancelUpload(arg1:string):Promise<void>;
 
 export function CheckForUpdates(arg1:boolean):Promise<update.CheckResult>;
@@ -59,6 +62,8 @@ export function ConnectAndSendToPeer(arg1:main.PeerSendRequest):Promise<main.Pee
 export function DeleteGuestTemplate(arg1:string):Promise<void>;
 
 export function DeleteHistoryRecord(arg1:string):Promise<void>;
+
+export function DeleteScheduledTransfer(arg1:string):Promise<void>;
 
 export function DenyPairing(arg1:string):Promise<void>;
 
@@ -90,6 +95,10 @@ export function GetClipboardSyncStatus():Promise<clipboard.StatusView>;
 
 export function GetGuestRoomState():Promise<main.GuestRoomStateView>;
 
+export function GetHistoryPreview(arg1:string):Promise<main.FilePreviewView>;
+
+export function GetHistoryThumbnail(arg1:string):Promise<string>;
+
 export function GetLocalHTTPSStatus():Promise<main.LocalHTTPSStatus>;
 
 export function GetLocalPeerInfo():Promise<main.LocalPeerInfo>;
@@ -98,17 +107,33 @@ export function GetNetworkState():Promise<netenv.NetworkState>;
 
 export function GetPairingStatus():Promise<devices.PairingStatusView>;
 
+export function GetPendingItemThumbnail(arg1:string,arg2:string):Promise<string>;
+
+export function GetPendingPeerSASPrompts():Promise<Array<main.PeerPairSASPrompt>>;
+
+export function GetRemoteFallbackLink(arg1:string):Promise<string>;
+
+export function GetRemoteStatus():Promise<remote.StatusSnapshot>;
+
 export function GetSessionShortCode(arg1:string):Promise<session.ShortCodeView>;
 
 export function GetSettings():Promise<main.SettingsView>;
 
+export function GetSharedFilePreview(arg1:string):Promise<main.FilePreviewView>;
+
+export function GetSharedFileThumbnail(arg1:string):Promise<string>;
+
 export function GetStorageStatus():Promise<transfer.StorageStatus>;
+
+export function GetUploadThumbnail(arg1:string):Promise<string>;
 
 export function GetVisibilityState():Promise<devices.VisibilityState>;
 
 export function HideWindow():Promise<void>;
 
 export function InspectPeerTarget(arg1:string,arg2:number):Promise<client.PeerProbeInfo>;
+
+export function IsQueuePaused():Promise<boolean>;
 
 export function ListAuditEvents(arg1:audit.Filter):Promise<main.AuditListResult>;
 
@@ -129,6 +154,8 @@ export function ListPeerTransfers():Promise<Array<main.PeerTransferJob>>;
 export function ListPendingBatches():Promise<Array<main.BatchView>>;
 
 export function ListPendingUploads():Promise<Array<main.UploadView>>;
+
+export function ListScheduledTransfers():Promise<Array<schedule.ScheduledTransfer>>;
 
 export function ListSessions():Promise<Array<main.SessionView>>;
 
@@ -154,18 +181,6 @@ export function PauseBatchItem(arg1:string,arg2:string):Promise<main.BatchView>;
 
 export function PauseQueue():Promise<void>;
 
-export function PrioritizeBatchItemNext(arg1:string,arg2:string):Promise<main.BatchView>;
-
-export function PrioritizeBatchNext(arg1:string):Promise<main.BatchView>;
-
-export function ReorderBatchItems(arg1:string,arg2:Array<string>):Promise<main.BatchView>;
-
-export function ResumeBatchItem(arg1:string,arg2:string):Promise<main.BatchView>;
-
-export function ResumeQueue():Promise<void>;
-
-export function IsQueuePaused():Promise<boolean>;
-
 export function PickExportDestination():Promise<string>;
 
 export function PickFilesForPeer():Promise<Array<string>>;
@@ -179,6 +194,10 @@ export function PickFolderForSharing():Promise<main.SharedSourceView>;
 export function PickGuestDestination():Promise<string>;
 
 export function PickGuestSharePaths(arg1:boolean):Promise<Array<string>>;
+
+export function PrioritizeBatchItemNext(arg1:string,arg2:string):Promise<main.BatchView>;
+
+export function PrioritizeBatchNext(arg1:string):Promise<main.BatchView>;
 
 export function QueryTransferHistory(arg1:main.HistoryFilterView):Promise<main.HistoryQueryResultView>;
 
@@ -204,6 +223,8 @@ export function RejectGuestUpload(arg1:string):Promise<void>;
 
 export function RejectUpload(arg1:string):Promise<main.UploadView>;
 
+export function RemoteSessionQR(arg1:string):Promise<string>;
+
 export function RemoveExpectedParticipant(arg1:string):Promise<void>;
 
 export function RemoveGuestSharedSource(arg1:string):Promise<void>;
@@ -214,15 +235,25 @@ export function RemoveLocalCACert():Promise<void>;
 
 export function RemoveTrustedDevice(arg1:string):Promise<void>;
 
+export function ReorderBatchItems(arg1:string,arg2:Array<string>):Promise<main.BatchView>;
+
+export function RescheduleTransfer(arg1:string,arg2:string):Promise<schedule.ScheduledTransfer>;
+
 export function ResetSettings():Promise<main.SettingsView>;
 
 export function ReshareHistoryFile(arg1:string):Promise<void>;
 
 export function ResolvePeerPairingSAS(arg1:string,arg2:boolean):Promise<void>;
 
+export function ResolveRemoteSAS(arg1:string,arg2:boolean):Promise<void>;
+
 export function RestoreWindow():Promise<void>;
 
 export function ResumeBatch(arg1:string):Promise<main.BatchView>;
+
+export function ResumeBatchItem(arg1:string,arg2:string):Promise<main.BatchView>;
+
+export function ResumeQueue():Promise<void>;
 
 export function RevealHistoryFile(arg1:string):Promise<void>;
 
@@ -240,17 +271,9 @@ export function SaveGuestTemplate(arg1:guest.Template):Promise<void>;
 
 export function SaveSettings(arg1:main.SettingsView):Promise<void>;
 
+export function SchedulePeerTransfer(arg1:main.SchedulePeerTransferRequest):Promise<schedule.ScheduledTransfer>;
+
 export function SelectDownloadDirectory():Promise<string>;
-
-export function SchedulePeerTransfer(arg1:any):Promise<schedule.ScheduledTransfer>;
-
-export function ListScheduledTransfers():Promise<Array<schedule.ScheduledTransfer>>;
-
-export function RescheduleTransfer(arg1:string,arg2:string):Promise<schedule.ScheduledTransfer>;
-
-export function CancelScheduledTransfer(arg1:string):Promise<schedule.ScheduledTransfer>;
-
-export function DeleteScheduledTransfer(arg1:string):Promise<void>;
 
 export function SendTextMessage(arg1:string,arg2:string):Promise<main.TextMessageView>;
 
@@ -280,9 +303,13 @@ export function StartGuestRoomFromTemplate(arg1:string,arg2:string):Promise<main
 
 export function StartGuestRoomWithConfig(arg1:main.GuestRoomConfigView):Promise<main.GuestRoomView>;
 
+export function StartRemoteRoom(arg1:string):Promise<remote.StatusSnapshot>;
+
 export function StartSession(arg1:string):Promise<main.SessionView>;
 
 export function StartSessionWithConfig(arg1:main.SessionConfigView):Promise<main.SessionView>;
+
+export function StopRemoteRoom():Promise<remote.StatusSnapshot>;
 
 export function SwitchDestinationProfile(arg1:string):Promise<main.SettingsView>;
 
@@ -293,15 +320,3 @@ export function ToggleWindow():Promise<void>;
 export function TriggerNearbyScan():Promise<Array<discovery.Peer>>;
 
 export function UpdateExpectedParticipant(arg1:guest.ExpectedParticipant):Promise<void>;
-
-export function GetSharedFileThumbnail(arg1:string):Promise<string>;
-
-export function GetSharedFilePreview(arg1:string):Promise<main.FilePreviewView>;
-
-export function GetPendingItemThumbnail(arg1:string,arg2:string):Promise<string>;
-
-export function GetUploadThumbnail(arg1:string):Promise<string>;
-
-export function GetHistoryThumbnail(arg1:string):Promise<string>;
-
-export function GetHistoryPreview(arg1:string):Promise<main.FilePreviewView>;

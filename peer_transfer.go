@@ -99,6 +99,11 @@ type PeerPairSASPrompt struct {
 	IsPinned   bool   `json:"isPinned"`
 }
 
+// GetPendingPeerSASPrompts exposes PeerPairSASPrompt to Wails bindings.
+func (a *App) GetPendingPeerSASPrompts() []PeerPairSASPrompt {
+	return nil
+}
+
 type peerLinkRecord struct {
 	HostID        string `json:"hostId"`
 	DeviceID      string `json:"deviceId"`

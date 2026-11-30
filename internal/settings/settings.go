@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +14,7 @@ import (
 
 const (
 	// CurrentSchemaVersion is the current version of the settings file schema.
-	CurrentSchemaVersion = 12
+	CurrentSchemaVersion = 13
 
 	DefaultHistoryRetentionDays = 90
 	DefaultHistoryMaxRecords    = 5000
@@ -103,6 +104,13 @@ type Settings struct {
 	ActiveDestinationProfileID string               `json:"activeDestinationProfileId,omitempty"`
 	UploadBandwidthLimitBps    int64                `json:"uploadBandwidthLimitBps"`
 	DownloadBandwidthLimitBps  int64                `json:"downloadBandwidthLimitBps"`
+	RemoteModeEnabled          bool                 `json:"remoteModeEnabled"`
+	SignalingURL               string               `json:"signalingUrl"`
+	SignalingAuthToken         string               `json:"signalingAuthToken,omitempty"`
+	STUNURLs                   []string             `json:"stunUrls,omitempty"`
+	TURNURLs                   []string             `json:"turnUrls,omitempty"`
+	TURNUsername               string               `json:"turnUsername,omitempty"`
+	TURNCredential             string               `json:"turnCredential,omitempty"`
 	UpdatedAt                  time.Time            `json:"updatedAt"`
 }
 
@@ -284,6 +292,16 @@ func ValidateAndNormalize(s Settings) Settings {
 	s.UploadBandwidthLimitBps = normalizeBandwidthLimitBps(s.UploadBandwidthLimitBps)
 	s.DownloadBandwidthLimitBps = normalizeBandwidthLimitBps(s.DownloadBandwidthLimitBps)
 
+	s.SignalingURL = normalizeSignalingURL(s.SignalingURL)
+	s.SignalingAuthToken = strings.TrimSpace(s.SignalingAuthToken)
+	s.STUNURLs = normalizeICEList(s.STUNURLs, "stun:", "stuns:")
+	s.TURNURLs = normalizeICEList(s.TURNURLs, "turn:", "turns:")
+	s.TURNUsername = strings.TrimSpace(s.TURNUsername)
+	s.TURNCredential = strings.TrimSpace(s.TURNCredential)
+	if s.SignalingURL == "" {
+		s.RemoteModeEnabled = false
+	}
+
 	if len(s.DestinationProfiles) > 0 {
 		seenIDs := make(map[string]bool, len(s.DestinationProfiles))
 		normalized := make([]DestinationProfile, 0, len(s.DestinationProfiles))
@@ -353,6 +371,54 @@ func normalizeBandwidthLimitBps(bps int64) int64 {
 		return MaxBandwidthLimitBps
 	}
 	return bps
+}
+
+func normalizeSignalingURL(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "ws", "wss", "http", "https":
+		return s
+	default:
+		return ""
+	}
+}
+
+func normalizeICEList(urls []string, allowedSchemes ...string) []string {
+	if len(urls) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(urls))
+	seen := make(map[string]bool, len(urls))
+	for _, raw := range urls {
+		s := strings.TrimSpace(raw)
+		if s == "" || seen[s] {
+			continue
+		}
+		lower := strings.ToLower(s)
+		valid := false
+		for _, sch := range allowedSchemes {
+			if strings.HasPrefix(lower, sch) {
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // migrateSettings migrates older configuration schemas to current schema.

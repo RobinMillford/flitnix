@@ -49,6 +49,7 @@ import (
 	"github.com/itsyamin/flitnix/internal/power"
 	"github.com/itsyamin/flitnix/internal/preview"
 	"github.com/itsyamin/flitnix/internal/qr"
+	"github.com/itsyamin/flitnix/internal/remote"
 	"github.com/itsyamin/flitnix/internal/schedule"
 	"github.com/itsyamin/flitnix/internal/server"
 	"github.com/itsyamin/flitnix/internal/session"
@@ -346,6 +347,13 @@ type SettingsView struct {
 	ActiveDestinationProfileID string                        `json:"activeDestinationProfileId,omitempty"`
 	UploadBandwidthLimitBps    int64                         `json:"uploadBandwidthLimitBps"`
 	DownloadBandwidthLimitBps  int64                         `json:"downloadBandwidthLimitBps"`
+	RemoteModeEnabled          bool                          `json:"remoteModeEnabled"`
+	SignalingURL               string                        `json:"signalingUrl"`
+	SignalingAuthToken         string                        `json:"signalingAuthToken,omitempty"`
+	STUNURLs                   []string                      `json:"stunUrls,omitempty"`
+	TURNURLs                   []string                      `json:"turnUrls,omitempty"`
+	TURNUsername               string                        `json:"turnUsername,omitempty"`
+	TURNCredential             string                        `json:"turnCredential,omitempty"`
 }
 
 // LocalHTTPSStatus describes the opt-in Local CA HTTPS state for browser & PWA sharing.
@@ -397,6 +405,9 @@ type App struct {
 	visibility     *devices.VisibilityManager
 	discovery      *discovery.Service
 	peerMgr        *peerTransferManager
+	remoteMgr      *remote.Manager
+	remoteSASMu    sync.Mutex
+	remoteSASChs   map[string]chan bool
 	bandwidth      *transfer.BandwidthController
 	scheduler      *schedule.Store
 	scheduleWake   chan struct{}
@@ -600,6 +611,7 @@ func NewApp() (*App, error) {
 		a.transfers.SetOrganizationRule(transfer.NormalizeOrganizationRule(cfg.OrganizationRule))
 		a.coordinator.SetConcurrency(cfg.TransferConcurrencyMode, cfg.TransferConcurrency)
 	}
+	a.initRemoteManager()
 	a.downloads.SetEventHook(func(d transfer.Download, isProgress bool) {
 		if a.events == nil {
 			return
@@ -1592,6 +1604,9 @@ func (a *App) shutdown(ctx context.Context) {
 		if a.discovery != nil {
 			a.discovery.Stop()
 		}
+		if a.remoteMgr != nil {
+			a.remoteMgr.Stop()
+		}
 
 		for _, s := range a.sessions.ActiveSessions() {
 			a.transfers.CancelSession(s.Key())
@@ -1854,6 +1869,7 @@ func (a *App) StartSessionWithConfig(cfg SessionConfigView) (SessionView, error)
 		a.events.PublishDesktop(events.TypeSessionCreated, sessionView(s, ""))
 	}
 	a.refreshClipboardAuthorizedPeers()
+	a.syncRemoteRoomForActiveSessions()
 	return out, nil
 }
 
@@ -2355,6 +2371,9 @@ func (a *App) EndSession(key string) error {
 		}
 	}
 	a.refreshClipboardAuthorizedPeers()
+	if a.sessions.Len() == 0 && a.remoteMgr != nil {
+		a.remoteMgr.Stop()
+	}
 	return nil
 }
 
@@ -3322,6 +3341,13 @@ func (a *App) GetSettings() SettingsView {
 		ActiveDestinationProfileID: s.ActiveDestinationProfileID,
 		UploadBandwidthLimitBps:    s.UploadBandwidthLimitBps,
 		DownloadBandwidthLimitBps:  s.DownloadBandwidthLimitBps,
+		RemoteModeEnabled:          s.RemoteModeEnabled,
+		SignalingURL:               s.SignalingURL,
+		SignalingAuthToken:         s.SignalingAuthToken,
+		STUNURLs:                   s.STUNURLs,
+		TURNURLs:                   s.TURNURLs,
+		TURNUsername:               s.TURNUsername,
+		TURNCredential:             s.TURNCredential,
 	}
 }
 
@@ -3442,6 +3468,26 @@ func (a *App) SaveSettings(view SettingsView) error {
 		ActiveDestinationProfileID: view.ActiveDestinationProfileID,
 		UploadBandwidthLimitBps:    view.UploadBandwidthLimitBps,
 		DownloadBandwidthLimitBps:  view.DownloadBandwidthLimitBps,
+		RemoteModeEnabled:          view.RemoteModeEnabled,
+		SignalingURL:               view.SignalingURL,
+		SignalingAuthToken:         view.SignalingAuthToken,
+		STUNURLs:                   view.STUNURLs,
+		TURNURLs:                   view.TURNURLs,
+		TURNUsername:               view.TURNUsername,
+		TURNCredential:             view.TURNCredential,
+	}
+	if s.RemoteModeEnabled {
+		if _, err := remote.ValidateAndNormalize(remote.Config{
+			Enabled:            s.RemoteModeEnabled,
+			SignalingURL:       s.SignalingURL,
+			SignalingAuthToken: s.SignalingAuthToken,
+			STUNURLs:           s.STUNURLs,
+			TURNURLs:           s.TURNURLs,
+			TURNUsername:       s.TURNUsername,
+			TURNCredential:     s.TURNCredential,
+		}); err != nil {
+			return err
+		}
 	}
 	prevLocalHTTPS := current.LocalHTTPSEnabled
 	if err := a.settingsStore.Save(s); err != nil {
@@ -3485,6 +3531,7 @@ func (a *App) SaveSettings(view SettingsView) error {
 	if a.netMonitor != nil {
 		_, _ = a.RefreshNetwork()
 	}
+	a.applyRemoteSettings(savedCfg)
 	return nil
 }
 
@@ -4529,13 +4576,22 @@ func (a *App) RunConnectionDiagnostics() doctor.DiagnosticReport {
 	lastContact := a.lastPhoneContact
 	a.phoneContactMu.Unlock()
 
+	var remoteEnabled bool
+	var remoteSig string
+	if a.settingsStore != nil {
+		sc := a.settingsStore.Get()
+		remoteEnabled = sc.RemoteModeEnabled
+		remoteSig = sc.SignalingURL
+	}
 	return doctor.RunDiagnostics(doctor.Params{
-		NetSource:        a.source,
-		ServerRunning:    serverRunning,
-		ServerAddr:       serverAddr,
-		ActiveIP:         activeIP,
-		ActiveIface:      activeIface,
-		LastPhoneContact: lastContact,
+		NetSource:          a.source,
+		ServerRunning:      serverRunning,
+		ServerAddr:         serverAddr,
+		ActiveIP:           activeIP,
+		ActiveIface:        activeIface,
+		LastPhoneContact:   lastContact,
+		RemoteModeEnabled:  remoteEnabled,
+		RemoteSignalingURL: remoteSig,
 	})
 }
 
@@ -4660,6 +4716,9 @@ func (a *App) RemoveTrustedDevice(id string) error {
 		}
 	}
 	a.refreshClipboardAuthorizedPeers()
+	if a.sessions.Len() == 0 && a.remoteMgr != nil {
+		a.remoteMgr.Stop()
+	}
 	return nil
 }
 

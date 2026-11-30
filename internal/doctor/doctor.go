@@ -30,6 +30,8 @@ type DiagnosticItem struct {
 	FirewallState string      `json:"firewallState,omitempty"`
 	AffectedPort  int         `json:"affectedPort,omitempty"`
 	Command       string      `json:"command,omitempty"`
+	ActionID      string      `json:"actionId,omitempty"`
+	ActionLabel   string      `json:"actionLabel,omitempty"`
 }
 
 type DiagnosticReport struct {
@@ -40,15 +42,17 @@ type DiagnosticReport struct {
 }
 
 type Params struct {
-	NetSource        netenv.Provider
-	ServerRunning    bool
-	ServerAddr       string // e.g. "192.168.1.50:43821"
-	ActiveIP         string // e.g. "192.168.1.50"
-	ActiveIface      string // e.g. "wlo1"
-	LastPhoneContact *time.Time
-	GOOS             string
-	ExecutablePath   string
-	CommandRunner    CommandRunner
+	NetSource          netenv.Provider
+	ServerRunning      bool
+	ServerAddr         string // e.g. "192.168.1.50:43821"
+	ActiveIP           string // e.g. "192.168.1.50"
+	ActiveIface        string // e.g. "wlo1"
+	LastPhoneContact   *time.Time
+	GOOS               string
+	ExecutablePath     string
+	CommandRunner      CommandRunner
+	RemoteModeEnabled  bool
+	RemoteSignalingURL string
 }
 
 func RunDiagnostics(p Params) DiagnosticReport {
@@ -266,12 +270,20 @@ func RunDiagnostics(p Params) DiagnosticReport {
 		if wifiName != "" {
 			ssidNote = fmt.Sprintf(" (%s)", wifiName)
 		}
+		actionLabel := "Enable WebRTC Remote Relay"
+		remediation := "If your phone cannot load the QR page while connected to the same Wi-Fi, your router may be isolating devices (AP/Client Isolation). Connect both devices to a private home Wi-Fi, use a mobile hotspot, or enable optional WebRTC Remote Mode with your self-hosted relay."
+		if p.RemoteModeEnabled && p.RemoteSignalingURL != "" {
+			actionLabel = "Configure Remote Relay"
+			remediation = "If AP/Client Isolation blocks LAN transfer, your mobile browser can automatically fall back to your configured WebRTC relay."
+		}
 		report.Items = append(report.Items, DiagnosticItem{
 			ID:          "connection_medium",
 			Title:       "Wi-Fi & Network Medium",
 			Status:      StatusPass,
 			Message:     fmt.Sprintf("Connected via Wi-Fi%s. Advisory: Public or guest Wi-Fi networks may enforce AP/Client Isolation.", ssidNote),
-			Remediation: "If your phone cannot load the QR page while connected to the same Wi-Fi, your router may be isolating devices. Connect both devices to a private home Wi-Fi or turn on your phone's personal hotspot.",
+			Remediation: remediation,
+			ActionID:    "open_remote_settings",
+			ActionLabel: actionLabel,
 		})
 	} else {
 		report.Items = append(report.Items, DiagnosticItem{

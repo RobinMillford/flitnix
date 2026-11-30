@@ -29,12 +29,29 @@
   // ------------------------------------------------------------------
   var token = null;
   var requestedDeviceId = null;
+  var remoteConfig = null;
+  var remoteTunnel = null;
+  var remoteConnectPromise = null;
   var frag = window.location.hash || "";
   if (frag.length > 1) {
     var cand = frag.slice(1);
     try { cand = decodeURIComponent(cand); } catch (err) { /* keep raw */ }
-    if (TOKEN_RE.test(cand)) {
-      token = cand;
+    var parts = cand.split("&");
+    var firstPart = parts[0] || "";
+    if (TOKEN_RE.test(firstPart)) {
+      token = firstPart;
+      if (parts.length > 1) {
+        var rParams = new URLSearchParams(parts.slice(1).join("&"));
+        if (rParams.get("sig")) {
+          remoteConfig = {
+            roomId: rParams.get("r") || "",
+            signalingUrl: rParams.get("sig") || "",
+            hostPubHex: rParams.get("hp") || "",
+            hostId: rParams.get("hi") || "",
+            stunUrls: rParams.get("stun") ? rParams.get("stun").split(",").filter(Boolean) : []
+          };
+        }
+      }
     } else if (cand.indexOf("device=") === 0) {
       requestedDeviceId = cand.slice(7).split("&")[0] || null;
     }
@@ -928,6 +945,64 @@
     });
   }
 
+  function activateRemoteFallback(overrideCfg) {
+    var cfg = overrideCfg || remoteConfig;
+    if (!cfg || !cfg.signalingUrl || !token || typeof window.FlitnixRemoteWebRTC === "undefined") {
+      return Promise.reject(new Error("Remote WebRTC fallback is not configured."));
+    }
+    if (remoteTunnel && remoteTunnel.connected) {
+      return Promise.resolve({ sasCode: remoteTunnel.sasCode, hostId: remoteTunnel.remoteHostId });
+    }
+    if (remoteConnectPromise) return remoteConnectPromise;
+    var tunnel = new window.FlitnixRemoteWebRTC.Tunnel({
+      signalingUrl: cfg.signalingUrl,
+      roomId: cfg.roomId || "",
+      roomSecret: token,
+      token: token,
+      hostId: cfg.hostId || "",
+      hostPubHex: cfg.hostPubHex || "",
+      stunUrls: cfg.stunUrls || [],
+      deviceName: "Mobile Browser"
+    });
+    remoteConnectPromise = tunnel.connect().then(function (res) {
+      remoteTunnel = tunnel;
+      window.FlitnixRemoteTunnel = tunnel;
+      remoteConnectPromise = null;
+      setStatus("connected", "Connected via E2E WebRTC (SAS " + res.sasCode + ")");
+      showAwarenessBanner("LAN unreachable — using E2E encrypted WebRTC relay (SAS: " + res.sasCode + ").");
+      return res;
+    }).catch(function (err) {
+      remoteConnectPromise = null;
+      throw err;
+    });
+    return remoteConnectPromise;
+  }
+
+  function handleApiResponse(res) {
+    return readBody(res).then(function (body) {
+      if (res.status === 401) { endUnauthorized(body && body.code); }
+      if (res.status === 403 && body && body.code === "qr_sharing_paused") {
+        setStatus("reconnecting", body.error || "QR sharing is currently paused by the host");
+      }
+      if (res.status === 403 && body && body.code === "pin_required") {
+        if (flowEl) flowEl.hidden = true;
+        if (pinUnlockCard) pinUnlockCard.hidden = false;
+        setStatus("checking", "Session PIN required");
+      }
+      if (res.status === 410 && body && body.code === "download_limit_reached") {
+        showAwarenessBanner(body.error || "Download limit reached for this session.");
+      }
+      if (res.status >= 200 && res.status < 300) return body;
+      var msg = body && body.error ? body.error
+        : "Request failed (" + res.status + ")";
+      var err = new Error(msg);
+      err.status = res.status;
+      err.code = body && body.code ? body.code : "";
+      err.silent = res.status === 401; // session UI already switching over
+      throw err;
+    });
+  }
+
   function api(path, opts) {
     if (token == null) {
       var denied = new Error("no session token");
@@ -938,34 +1013,30 @@
     var headers = o.headers || {};
     headers["Authorization"] = "Bearer " + token;
     headers["Accept"] = "application/json";
+    if (remoteTunnel && remoteTunnel.connected) {
+      return remoteTunnel.tunnelFetch(path, {
+        method: o.method || "GET",
+        headers: headers,
+        body: o.body
+      }).then(handleApiResponse);
+    }
     return fetch(path, {
       method: o.method || "GET",
       headers: headers,
       body: o.body,
       cache: "no-store"
-    }).then(function (res) {
-      return readBody(res).then(function (body) {
-        if (res.status === 401) { endUnauthorized(body && body.code); }
-        if (res.status === 403 && body && body.code === "qr_sharing_paused") {
-          setStatus("reconnecting", body.error || "QR sharing is currently paused by the host");
-        }
-        if (res.status === 403 && body && body.code === "pin_required") {
-          if (flowEl) flowEl.hidden = true;
-          if (pinUnlockCard) pinUnlockCard.hidden = false;
-          setStatus("checking", "Session PIN required");
-        }
-        if (res.status === 410 && body && body.code === "download_limit_reached") {
-          showAwarenessBanner(body.error || "Download limit reached for this session.");
-        }
-        if (res.status >= 200 && res.status < 300) return body;
-        var msg = body && body.error ? body.error
-          : "Request failed (" + res.status + ")";
-        var err = new Error(msg);
-        err.status = res.status;
-        err.code = body && body.code ? body.code : "";
-        err.silent = res.status === 401; // session UI already switching over
-        throw err;
-      });
+    }).then(handleApiResponse).catch(function (err) {
+      if (err && err.status) throw err;
+      if (remoteConfig && remoteConfig.signalingUrl) {
+        return activateRemoteFallback().then(function () {
+          return remoteTunnel.tunnelFetch(path, {
+            method: o.method || "GET",
+            headers: headers,
+            body: o.body
+          }).then(handleApiResponse);
+        });
+      }
+      throw err;
     });
   }
 
@@ -4114,6 +4185,34 @@
     }
     initPWAAndShareTarget();
     setupConnectCodeForm();
+    var remoteConnectBtn = document.getElementById("remote-connect-btn");
+    var remoteSigInput = document.getElementById("remote-sig-input");
+    var remoteTokInput = document.getElementById("remote-token-input");
+    var remoteErrEl = document.getElementById("remote-connect-error");
+    if (remoteConnectBtn) {
+      remoteConnectBtn.addEventListener("click", function () {
+        var sig = remoteSigInput ? remoteSigInput.value.trim() : "";
+        var tok = remoteTokInput ? remoteTokInput.value.trim() : "";
+        if (!sig || !tok) {
+          if (remoteErrEl) {
+            remoteErrEl.textContent = "Enter both signaling URL and session token/secret.";
+            remoteErrEl.hidden = false;
+          }
+          return;
+        }
+        if (remoteErrEl) remoteErrEl.hidden = true;
+        token = tok;
+        remoteConfig = { signalingUrl: sig };
+        activateRemoteFallback(remoteConfig).then(function () {
+          startConnectedSession();
+        }).catch(function (err) {
+          if (remoteErrEl) {
+            remoteErrEl.textContent = (err && err.message) || "WebRTC connection failed.";
+            remoteErrEl.hidden = false;
+          }
+        });
+      });
+    }
     pickBtn.addEventListener("click", function () { fileInput.click(); });
     if (folderInput && pickFolderBtn &&
         "webkitdirectory" in HTMLInputElement.prototype) {

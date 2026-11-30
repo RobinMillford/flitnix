@@ -96,6 +96,17 @@
         <li>Pause active VPN clients on either device if local LAN traffic is routed away.</li>
         <li>If pages fail to load, open Connection Doctor on desktop to verify TCP port 43821 in your host firewall.</li>
       </ul>
+      <div id="remote-fallback-panel" class="remote-fallback-panel" style="margin-top: 0.75rem;">
+        <p class="muted" style="font-size: 0.84rem; margin-bottom: 0.45rem;">
+          <strong>Remote WebRTC Fallback (Optional):</strong> Only use when Wi-Fi Client Isolation blocks direct LAN access and Remote Mode is enabled on desktop. Signaling relays observe connection metadata but never store files; payloads are end-to-end encrypted.
+        </p>
+        <div class="code-row" style="flex-wrap: wrap; gap: 0.45rem;">
+          <input id="remote-sig-input" class="text-input" type="url" placeholder="Signaling URL (wss://relay.example.com/ws)" aria-label="Signaling URL" style="flex: 1 1 200px;">
+          <input id="remote-token-input" class="text-input" type="password" placeholder="Session token / room secret" aria-label="Session token" style="flex: 1 1 160px;">
+          <button type="button" class="btn btn--small" id="remote-connect-btn">Connect via WebRTC</button>
+        </div>
+        <p class="code-error" id="remote-connect-error" hidden role="alert"></p>
+      </div>
     </details>
   </section>
 
@@ -256,6 +267,7 @@
 <script src="/static/sha256.min.js"></script>
 <script src="/static/nacl-fast.min.js"></script>
 <script src="/static/device-crypto.js"></script>
+<script src="/static/remote-webrtc.js"></script>
 <script src="/static/upload-client.js"></script>
 <script src="/static/app.js"></script>
 </body>
