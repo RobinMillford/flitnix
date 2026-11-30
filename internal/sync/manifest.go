@@ -169,11 +169,23 @@ func (c *HashCache) put(rel string, size, modMs int64, sha string) {
 // hashFileStable streams a regular file through SHA-256 using a bounded 64 KiB
 // buffer and detects concurrent modifications (partial writes) during hashing.
 func hashFileStable(path string, expectedSize, expectedModMs int64) (string, error) {
+	// Lstat before opening and compare inode identity afterwards: a path that
+	// was a regular file during the walk can be swapped for a symlink before
+	// the hash read. Without this check the digest could cover bytes outside
+	// the canonical watch root.
+	before, err := os.Lstat(path)
+	if err != nil || !before.Mode().IsRegular() {
+		return "", errors.New("sync: file is no longer a regular file")
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(before, opened) || !opened.Mode().IsRegular() {
+		return "", errors.New("sync: file changed during hashing")
+	}
 
 	h := sha256.New()
 	buf := make([]byte, 64*1024)

@@ -24,6 +24,7 @@ func main() {
 		authToken    = flag.String("auth-token", os.Getenv("FLITNIX_RELAY_TOKEN"), "Optional Bearer token required to join signaling rooms")
 		maxRooms     = flag.Int("max-rooms", 512, "Maximum concurrent signaling rooms")
 		maxPeers     = flag.Int("max-peers", 8, "Maximum peers per room")
+		trustProxy   = flag.Bool("trust-proxy-headers", false, "Key rate limits on X-Forwarded-For (only behind a trusted reverse proxy)")
 		turnListen   = flag.String("turn-listen", "", "Optional UDP STUN/TURN listen address (e.g. 0.0.0.0:3478)")
 		turnPublicIP = flag.String("turn-public-ip", "", "Public IP advertised by optional TURN relay")
 		turnRealm    = flag.String("turn-realm", "flitnix", "TURN authentication realm")
@@ -33,9 +34,10 @@ func main() {
 	flag.Parse()
 
 	relay := remote.NewRelayServer(remote.RelayConfig{
-		AuthToken:       *authToken,
-		MaxRooms:        *maxRooms,
-		MaxPeersPerRoom: *maxPeers,
+		AuthToken:         *authToken,
+		TrustProxyHeaders: *trustProxy,
+		MaxRooms:          *maxRooms,
+		MaxPeersPerRoom:   *maxPeers,
 	})
 
 	srv := &http.Server{

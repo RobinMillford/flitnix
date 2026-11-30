@@ -6,7 +6,8 @@
 
 <p align="center">
   <strong>Fast, private, local file transfer between your desktop and phone.</strong><br>
-  No cloud relays. No accounts. No tracking. Pure local network speed.
+  No cloud relays by default. No accounts. No tracking. Pure local network speed.
+  An optional self-hosted relay is available for remote transfers.
 </p>
 
 <p align="center">
@@ -55,6 +56,11 @@ Flitnix provides high-speed, private local file transfers between desktop comput
   - **Automatic Media Organization & Destination Profiles**: Direct-write `Flat` (default), `By Device`, `By Type`, or `By Date (YYYY-MM)` routing plus one-click destination profile switching.
   - **Bandwidth Limits & Scheduled Desktop Transfers**: Zero-overhead Unlimited default with configurable `5 MB/s`, `20 MB/s`, or custom rate limits and local persistent desktop-to-desktop scheduling.
   - **Cross-Platform File Manager Integration**: Windows Explorer multi-select + SendTo shortcut, a macOS Finder Quick Action that opens selected files through the app, and Linux Nautilus/Dolphin scripts, all coalesced safely into single batches.
+- **Optional Advanced Capabilities**:
+  - **Self-Hosted Relay & WebRTC Internet Mode**: Disabled by default and never uses third-party STUN/TURN silently. An opt-in signaling relay with Ed25519-signed, room-secret-authenticated signaling and end-to-end encrypted WebRTC data channels lets two Flitnix instances exchange files when direct LAN discovery is unavailable. Run your own relay with `flitnix-relay`.
+  - **Watch Folders & Incremental Synchronization**: Register local folders for incremental sync with a trusted desktop peer, using SHA-256 manifests, bounded debouncing, and non-destructive one-way updates by default; two-way deletions require explicit confirmation.
+  - **Consent-Based Media Optimization**: Opt-in JPEG/PNG resizing and optional HEIC/video conversion using host tools when available. Original quality is the default, and original files are never modified.
+  - **Mini Drop Mode & Find My Device**: A compact floating window for drag-and-drop receiving plus rate-limited, trusted-device ping alerts between the desktop and paired phones.
 
 ### What's New in v0.3.0
 
@@ -134,9 +140,9 @@ Flitnix provides high-speed, private local file transfers between desktop comput
   - One-click desktop diagnostics resolving connectivity issues between mobile devices and your computer.
   - Runs 7 automated checks: network adapter presence, IPv4 address validation, port 43821 availability, `/healthz` HTTP loopback probe, Wi-Fi client isolation warnings, host binding reachability, and multi-homed routing guidance.
   - Instant, bidirectional note and URL sharing strictly bounded to 64 KiB with UTF-8 validation, HTML neutralization, and protocol guards (`http://` and `https://` only).
-- **No Mobile App Required & Zero Cloud**:
+- **No Mobile App Required & Local-First**:
   - The mobile interface runs in any modern browser (Safari, Chrome, Firefox) without App Store downloads or user accounts.
-  - All transfers stream directly over your local Wi-Fi or mobile hotspot. No external cloud relays or tracking.
+  - By default all transfers stream directly over your local Wi-Fi or mobile hotspot with no external relay or tracking. An opt-in self-hosted relay and WebRTC mode is available when peers are not on the same LAN; it never uses a third-party service unless you configure one.
 
 ---
 

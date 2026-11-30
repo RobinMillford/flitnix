@@ -1,6 +1,6 @@
 # Flitnix Architecture
 
-Flitnix is an offline-first desktop application designed for private, high-speed local file transfer between computers and mobile devices without cloud intermediaries, external accounts, or mobile app installations.
+Flitnix is a local-first desktop application designed for private, high-speed file transfer between computers and mobile devices without third-party cloud services, external accounts, or mobile app installations. The default path is direct LAN transfer; an optional, strictly opt-in self-hosted WebRTC relay enables remote transfers without changing the local-first default.
 
 ---
 
@@ -25,10 +25,14 @@ Flitnix is an offline-first desktop application designed for private, high-speed
 |  |  - internal/doctor (7-Point Connection Diagnostics Engine)        |  |
 |  |  - internal/textmsg (Bounded Plaintext & Link Store)              |  |
 |  |  - internal/server (Local HTTP Server, Route Handlers, Assets)    |  |
+|  |  - internal/remote (Opt-in WebRTC / Self-Hosted Relay)            |  |
+|  |  - internal/sync (Opt-in Watch Folders & Incremental Sync)        |  |
+|  |  - internal/media (Opt-in Media Optimization)                     |  |
 |  +-------------------------------------------------------------------+  |
 +-------------------------------------------------------------------------+
                                    |
-                         Local Wi-Fi or Hotspot
+             Local Wi-Fi or Hotspot (default path)
+             Optional self-hosted WebRTC relay (opt-in)
                                    |
          +-------------------------+-------------------------+
          |                                                   |

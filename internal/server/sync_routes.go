@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
 	"strconv"
 
 	"github.com/itsyamin/flitnix/internal/session"
@@ -78,18 +77,16 @@ func handleSyncFileGet(svcs *Services) http.HandlerFunc {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		info, err := os.Lstat(targetPath)
-		if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		// openTrustedSource re-checks inode identity after opening, closing the
+		// check/use gap where a path component could be swapped for a symlink
+		// between ConfinePath and os.Open.
+		f, openedInfo, err := openTrustedSource(targetPath)
+		if err != nil {
 			writeError(w, http.StatusNotFound, "file not found")
 			return
 		}
-
-		f, err := os.Open(targetPath)
-		if err != nil {
-			writeError(w, http.StatusNotFound, "unable to open file")
-			return
-		}
 		defer f.Close()
+		info := openedInfo
 
 		h := sha256.New()
 		buf := make([]byte, 64*1024)

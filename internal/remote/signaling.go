@@ -119,11 +119,26 @@ func NewReplayCache() *ReplayCache {
 func (c *ReplayCache) CheckAndAdd(key string, now time.Time, ttl time.Duration) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if len(c.entries) > 2048 {
+	if len(c.entries) >= 2048 {
 		for k, exp := range c.entries {
 			if now.After(exp) {
 				delete(c.entries, k)
 			}
+		}
+		// A flood of valid, unexpired nonces must not grow the cache without
+		// bound. Evict the earliest-expiring entries until back under the cap.
+		for len(c.entries) >= 2048 {
+			var oldestKey string
+			var oldestExp time.Time
+			for k, exp := range c.entries {
+				if oldestKey == "" || exp.Before(oldestExp) {
+					oldestKey, oldestExp = k, exp
+				}
+			}
+			if oldestKey == "" {
+				break
+			}
+			delete(c.entries, oldestKey)
 		}
 	}
 	if exp, exists := c.entries[key]; exists && now.Before(exp) {

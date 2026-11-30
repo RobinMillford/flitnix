@@ -85,10 +85,14 @@ func (g *EchoGuard) ShouldSuppress(folderID, relPath, sha256Hex string) bool {
 		delete(g.entries, k)
 		return false
 	}
-	if ent.sha256 == "" || strings.EqualFold(ent.sha256, sha256Hex) {
-		return true
+	if sha256Hex == "" {
+		// Delete detection passes an empty digest. Only a recent remote delete
+		// should suppress it; a re-created file with any digest must propagate.
+		return ent.sha256 == ""
 	}
-	return false
+	// File entries must match the digest recorded by the remote write. An
+	// empty record (a delete) must not wildcard-suppress a local re-creation.
+	return ent.sha256 != "" && strings.EqualFold(ent.sha256, sha256Hex)
 }
 
 // ManagerDependencies injects Flitnix's existing security and transfer primitives.
@@ -110,16 +114,17 @@ type Manager struct {
 	echo      *EchoGuard
 	hashCache *HashCache
 
-	mu        stdsync.Mutex
-	running   bool
-	cancel    context.CancelFunc
-	watcher   *fsnotify.Watcher
-	watchDirs map[string]string // absDir -> folderID
-	syncSem   chan struct{}
-	debounce  map[string]*time.Timer
-	pending   map[string]struct{}
-	baselines map[string]map[string]ManifestEntry // folderID -> relPath -> ManifestEntry
-	wg        stdsync.WaitGroup
+	mu            stdsync.Mutex
+	running       bool
+	cancel        context.CancelFunc
+	watcher       *fsnotify.Watcher
+	watchDirs     map[string]string // absDir -> folderID
+	syncSem       chan struct{}
+	debounce      map[string]*time.Timer
+	debounceStart map[string]time.Time // first event in the current debounce window
+	pending       map[string]struct{}
+	baselines     map[string]map[string]ManifestEntry // folderID -> relPath -> ManifestEntry
+	wg            stdsync.WaitGroup
 }
 
 // NewManager creates a watch-folder Manager. It does not spawn watchers until Start.
@@ -128,14 +133,15 @@ func NewManager(deps ManagerDependencies) *Manager {
 		deps.DebounceWindow = DefaultDebounceWindow
 	}
 	return &Manager{
-		deps:      deps,
-		echo:      NewEchoGuard(),
-		hashCache: NewHashCache(),
-		watchDirs: make(map[string]string),
-		syncSem:   make(chan struct{}, 1), // bounded single background worker so manual transfers are never starved
-		debounce:  make(map[string]*time.Timer),
-		pending:   make(map[string]struct{}),
-		baselines: make(map[string]map[string]ManifestEntry),
+		deps:          deps,
+		echo:          NewEchoGuard(),
+		hashCache:     NewHashCache(),
+		watchDirs:     make(map[string]string),
+		syncSem:       make(chan struct{}, 1), // bounded single background worker so manual transfers are never starved
+		debounce:      make(map[string]*time.Timer),
+		debounceStart: make(map[string]time.Time),
+		pending:       make(map[string]struct{}),
+		baselines:     make(map[string]map[string]ManifestEntry),
 	}
 }
 
@@ -185,6 +191,7 @@ func (m *Manager) Stop() {
 		t.Stop()
 		delete(m.debounce, k)
 	}
+	m.debounceStart = make(map[string]time.Time)
 	m.pending = make(map[string]struct{})
 	m.watchDirs = make(map[string]string)
 	m.mu.Unlock()
@@ -297,12 +304,29 @@ func (m *Manager) handleFSEvent(ctx context.Context, ev fsnotify.Event) {
 		return
 	}
 	m.pending[folderID] = struct{}{}
+	now := time.Now()
+	delay := m.deps.DebounceWindow
+	// A folder under continuous writes must still sync eventually. Bound the
+	// total debounce window from the first event instead of restarting the
+	// full timer on every event.
+	if start, exists := m.debounceStart[folderID]; exists {
+		elapsed := now.Sub(start)
+		maxWait := m.deps.DebounceWindow * 4
+		if elapsed >= maxWait {
+			delay = time.Millisecond
+		} else {
+			delay = maxWait - elapsed
+		}
+	} else {
+		m.debounceStart[folderID] = now
+	}
 	if t, exists := m.debounce[folderID]; exists {
 		t.Stop()
 	}
-	m.debounce[folderID] = time.AfterFunc(m.deps.DebounceWindow, func() {
+	m.debounce[folderID] = time.AfterFunc(delay, func() {
 		m.mu.Lock()
 		delete(m.debounce, folderID)
+		delete(m.debounceStart, folderID)
 		delete(m.pending, folderID)
 		m.mu.Unlock()
 		if ctx.Err() != nil {

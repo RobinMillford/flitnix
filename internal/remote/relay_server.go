@@ -14,11 +14,14 @@ import (
 
 // RelayConfig configures the self-hostable signaling relay server.
 type RelayConfig struct {
-	AuthToken       string
-	MaxRooms        int
-	MaxPeersPerRoom int
-	MaxMessageBytes int64
-	RateLimitPerMin int
+	AuthToken string
+	// TrustProxyHeaders lets a relay behind a trusted reverse proxy key its
+	// rate limits on X-Forwarded-For. Never enable it on an exposed relay.
+	TrustProxyHeaders bool
+	MaxRooms          int
+	MaxPeersPerRoom   int
+	MaxMessageBytes   int64
+	RateLimitPerMin   int
 }
 
 type relayPeer struct {
@@ -105,11 +108,8 @@ func (s *RelayServer) handleHealthz(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *RelayServer) allowIP(remoteAddr string) bool {
-	host, _, err := net.SplitHostPort(remoteAddr)
-	if err != nil {
-		host = remoteAddr
-	}
+func (s *RelayServer) allowIP(r *http.Request) bool {
+	host := clientIPForRateLimit(r, s.cfg.TrustProxyHeaders)
 	now := time.Now()
 	s.rateMu.Lock()
 	defer s.rateMu.Unlock()
@@ -130,6 +130,22 @@ func (s *RelayServer) allowIP(remoteAddr string) bool {
 	}
 	b.count++
 	return true
+}
+
+func clientIPForRateLimit(r *http.Request, trustProxy bool) string {
+	remote := r.RemoteAddr
+	if trustProxy {
+		// Trust only the first hop supplied by the proxy, never a
+		// client-controlled list that could inject arbitrary addresses.
+		if forwarded := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]); forwarded != "" {
+			return forwarded
+		}
+	}
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		return remote
+	}
+	return host
 }
 
 func (s *RelayServer) authorized(r *http.Request) bool {
@@ -154,7 +170,7 @@ func (s *RelayServer) authorized(r *http.Request) bool {
 }
 
 func (s *RelayServer) handleWebSocket(w http.ResponseWriter, r *http.Request) {
-	if !s.allowIP(r.RemoteAddr) {
+	if !s.allowIP(r) {
 		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
 		return
 	}

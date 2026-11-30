@@ -26,11 +26,36 @@ type Manager struct {
 func NewManager(tempDir string) *Manager {
 	if tempDir != "" {
 		_ = os.MkdirAll(tempDir, 0o700)
+		sweepOrphanedTemps(tempDir)
 	}
 	return &Manager{
 		tempDir:   tempDir,
 		caps:      ProbeCapabilities(),
 		tempFiles: make(map[string]int64),
+	}
+}
+
+// sweepOrphanedTemps removes converted copies left behind by a crash or forced
+// shutdown. Only the app's dedicated media_tmp directory is swept; the random
+// 12-hex prefix from allocTempPath identifies our own temp files, and any
+// active copy from a still-running process is never touched across app restarts.
+func sweepOrphanedTemps(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() || e.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		name := e.Name()
+		if len(name) < 14 || name[12] != '-' {
+			continue
+		}
+		if _, err := hex.DecodeString(name[:12]); err != nil {
+			continue
+		}
+		_ = os.Remove(filepath.Join(dir, name))
 	}
 }
 
