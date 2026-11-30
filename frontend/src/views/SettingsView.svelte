@@ -1206,8 +1206,9 @@
         <div class="about-meta-col">
           <h3>Flitnix</h3>
           <p>High-speed, private, offline-first local network file transfer.</p>
+          <p class="about-subline">Optional advanced modes: self-hosted WebRTC relay, watch-folder sync, media optimization, mini drop zone &amp; device ping.</p>
           <span class="version-tag monospace">
-            {appVersionInfo ? `Version ${appVersionInfo.version}` : 'Version 0.3.2.0'}
+            {appVersionInfo ? `Version ${appVersionInfo.version}` : 'Version 0.3.3.0'}
           </span>
         </div>
       </div>
@@ -1504,6 +1505,12 @@
     margin: 2px 0 6px;
     font-size: 12.5px;
     color: var(--text-secondary);
+  }
+
+  .about-meta-col .about-subline {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    max-width: 34rem;
   }
 
   .version-tag {
