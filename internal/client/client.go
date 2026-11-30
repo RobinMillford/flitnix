@@ -61,9 +61,15 @@ type ItemResult struct {
 
 // Client executes outbound transfers against a remote Flitnix HTTP server.
 type Client struct {
-	target      *Target
-	httpClient  *http.Client
-	retryPolicy RetryPolicy
+	target       *Target
+	httpClient   *http.Client
+	retryPolicy  RetryPolicy
+	syncFolderID string
+}
+
+// SetSyncFolderID binds outbound batch declarations to an approved watch folder ID.
+func (c *Client) SetSyncFolderID(folderID string) {
+	c.syncFolderID = strings.TrimSpace(folderID)
 }
 
 // NewClient constructs an outbound transfer client for the given target.
@@ -156,6 +162,9 @@ func (c *Client) RequestAuthChallenge(ctx context.Context, deviceID string) (*Tr
 	req.Header.Set("Authorization", "Bearer "+c.target.Token())
 	req.Header.Set("Host", c.target.Host)
 	req.Header.Set("Content-Type", "application/json")
+	if c.syncFolderID != "" {
+		req.Header.Set("X-Flitnix-Sync-Folder-ID", c.syncFolderID)
+	}
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -198,6 +207,9 @@ func (c *Client) DeclareBatchWithAuth(ctx context.Context, manifest transfer.Bat
 	req.Header.Set("Authorization", "Bearer "+c.target.Token())
 	req.Header.Set("Host", c.target.Host)
 	req.Header.Set("Content-Type", "application/json")
+	if c.syncFolderID != "" {
+		req.Header.Set("X-Flitnix-Sync-Folder-ID", c.syncFolderID)
+	}
 
 	if auth != nil {
 		req.Header.Set("X-Flitnix-Device-ID", auth.DeviceID)

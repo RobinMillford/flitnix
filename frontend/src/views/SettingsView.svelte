@@ -1,11 +1,13 @@
 <script lang="ts">
-  import type { main, netenv, version, power, transfer, client, clipboard } from '../../wailsjs/go/models'
+  import { main } from '../../wailsjs/go/models'
+  import type { netenv, version, power, transfer, client, clipboard, remote } from '../../wailsjs/go/models'
   import {
     ApplyHistoryRetentionNow, QueryTransferHistory,
     GetLocalHTTPSStatus, ExportLocalCACert, RemoveLocalCACert,
     ListKnownHosts, RemoveKnownHost,
     GetClipboardSyncStatus, SetClipboardSyncPaused,
-    SelectDownloadDirectory, SwitchDestinationProfile
+    SelectDownloadDirectory, SwitchDestinationProfile,
+    GetRemoteStatus
   } from '../../wailsjs/go/main/App.js'
   import { openExternalURL, formatBytes } from '../utils'
   import logoUrl from '../assets/images/logo-universal.png'
@@ -30,8 +32,35 @@
   export let handleResetSettings: () => void = () => {}
   export let applyTheme: (theme: string) => void = () => {}
   export let openUpdateModal: () => void = () => {}
+  export let requestedSection: 'general' | 'storage' | 'network' | 'appearance' | 'about' | null = null
 
   let activeSection: 'general' | 'storage' | 'network' | 'appearance' | 'about' = 'general'
+  $: if (requestedSection) {
+    activeSection = requestedSection
+  }
+  let remoteStatus: remote.StatusSnapshot | null = null
+  let stunInputText: string = ''
+  let turnInputText: string = ''
+  $: if (settingsState) {
+    const sTxt = (settingsState.stunUrls || []).join(', ')
+    if (sTxt !== stunInputText && document.activeElement?.id !== 'remote-stun-input') {
+      stunInputText = sTxt
+    }
+    const tTxt = (settingsState.turnUrls || []).join(', ')
+    if (tTxt !== turnInputText && document.activeElement?.id !== 'remote-turn-input') {
+      turnInputText = tTxt
+    }
+  }
+  async function refreshRemoteStatus(): Promise<void> {
+    try {
+      remoteStatus = await GetRemoteStatus()
+    } catch {
+      // ignore
+    }
+  }
+  $: if (activeSection === 'network') {
+    refreshRemoteStatus()
+  }
   let historyStoreSizeBytes: number = 0
   let historyTotalRecords: number = 0
   let pruningHistory: boolean = false
@@ -70,7 +99,7 @@
       path: newProfilePath.trim(),
       organizationRule: newProfileOrg
     })
-    settingsState = { ...settingsState, destinationProfiles: profiles }
+    settingsState = main.SettingsView.createFrom({ ...settingsState, destinationProfiles: profiles })
     newProfileName = ''
     newProfilePath = ''
     newProfileOrg = 'flat'
@@ -96,11 +125,11 @@
 
   function removeDestinationProfile(profileId: string): void {
     const profiles = (settingsState.destinationProfiles ?? []).filter((p) => p.id !== profileId)
-    settingsState = {
+    settingsState = main.SettingsView.createFrom({
       ...settingsState,
       destinationProfiles: profiles,
       activeDestinationProfileId: settingsState.activeDestinationProfileId === profileId ? '' : settingsState.activeDestinationProfileId
-    }
+    })
   }
 
   async function refreshClipboardStatus(): Promise<void> {
@@ -968,6 +997,123 @@
       </div>
 
       <div class="card-section-head" style="margin-top: 24px;">
+        <h4>Remote WebRTC Mode &amp; Self-Hosted Relay (Optional)</h4>
+        <p>Disabled by default. Enable only when devices are on separate networks or Wi-Fi Client Isolation blocks direct LAN transfers.</p>
+      </div>
+
+      <div class="setting-row">
+        <label class="toggle-control-label">
+          <input
+            type="checkbox"
+            bind:checked={settingsState.remoteModeEnabled}
+          />
+          <div class="toggle-text-block">
+            <strong>Enable Optional WebRTC / Self-Hosted Relay Fallback</strong>
+            <span>Normal LAN transfers always bypass WebRTC for maximum speed. When enabled, you must supply your own signaling relay URL; Flitnix never selects third-party STUN/TURN servers automatically.</span>
+          </div>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div class="storage-card" style="display: flex; flex-direction: column; gap: 10px;">
+          <div class="storage-card-head">
+            <span class="status-tag {remoteStatus?.active ? 'ready' : settingsState.remoteModeEnabled ? 'warn' : 'neutral'}">
+              {#if remoteStatus?.active}
+                Relay Connected ({remoteStatus.connectedPeers || 0} peer(s))
+              {:else if settingsState.remoteModeEnabled}
+                Enabled (Starts with Session)
+              {:else}
+                Disabled (LAN-Only Default)
+              {/if}
+            </span>
+            {#if remoteStatus?.roomId}
+              <span class="storage-target-note monospace">Room: {remoteStatus.roomId.slice(0, 12)}…</span>
+            {/if}
+          </div>
+
+          <p class="setting-hint" style="margin: 0;">
+            <strong>Privacy Notice:</strong> Signaling and TURN servers observe connection metadata (IP addresses, timestamps, and room IDs) to route ICE/WebRTC traffic. Relay servers never store files, and all payloads remain end-to-end encrypted (DTLS + X25519/XSalsa20-Poly1305 with SAS verification).
+          </p>
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px;">
+            <div>
+              <label for="remote-signaling-url" class="info-label" style="display:block; margin-bottom:4px;">Self-Hosted Signaling URL</label>
+              <input
+                id="remote-signaling-url"
+                type="url"
+                class="text-input"
+                placeholder="wss://relay.example.com/ws"
+                bind:value={settingsState.signalingUrl}
+              />
+            </div>
+            <div>
+              <label for="remote-signaling-token" class="info-label" style="display:block; margin-bottom:4px;">Signaling Auth Token (Optional)</label>
+              <input
+                id="remote-signaling-token"
+                type="password"
+                class="text-input"
+                placeholder="Optional relay Bearer token"
+                bind:value={settingsState.signalingAuthToken}
+              />
+            </div>
+            <div>
+              <label for="remote-stun-input" class="info-label" style="display:block; margin-bottom:4px;">STUN Server URLs (Comma-separated)</label>
+              <input
+                id="remote-stun-input"
+                type="text"
+                class="text-input"
+                placeholder="stun:relay.example.com:3478"
+                value={stunInputText}
+                on:input={(e) => {
+                  const raw = (e.currentTarget as HTMLInputElement).value
+                  stunInputText = raw
+                  settingsState.stunUrls = raw.split(',').map((x) => x.trim()).filter(Boolean)
+                }}
+              />
+            </div>
+            <div>
+              <label for="remote-turn-input" class="info-label" style="display:block; margin-bottom:4px;">TURN Relay URLs (Comma-separated)</label>
+              <input
+                id="remote-turn-input"
+                type="text"
+                class="text-input"
+                placeholder="turn:relay.example.com:3478?transport=udp"
+                value={turnInputText}
+                on:input={(e) => {
+                  const raw = (e.currentTarget as HTMLInputElement).value
+                  turnInputText = raw
+                  settingsState.turnUrls = raw.split(',').map((x) => x.trim()).filter(Boolean)
+                }}
+              />
+            </div>
+            <div>
+              <label for="remote-turn-user" class="info-label" style="display:block; margin-bottom:4px;">TURN Username (Optional)</label>
+              <input
+                id="remote-turn-user"
+                type="text"
+                class="text-input"
+                placeholder="TURN username"
+                bind:value={settingsState.turnUsername}
+              />
+            </div>
+            <div>
+              <label for="remote-turn-pass" class="info-label" style="display:block; margin-bottom:4px;">TURN Credential (Optional)</label>
+              <input
+                id="remote-turn-pass"
+                type="password"
+                class="text-input"
+                placeholder="TURN password"
+                bind:value={settingsState.turnCredential}
+              />
+            </div>
+          </div>
+          {#if remoteStatus?.lastError}
+            <p class="setting-hint" style="color: var(--danger); margin: 0;">Last relay status error: {remoteStatus.lastError}</p>
+          {/if}
+        </div>
+      </div>
+
+      <div class="card-section-head" style="margin-top: 24px;">
         <h4>Pinned Peer Identities (TOFU Recovery)</h4>
         <p>Pinned Ed25519 peer certificates from Desktop-to-Desktop and CLI transfers. Remove an entry only after verifying a legitimate host key rotation.</p>
       </div>
@@ -1060,8 +1206,9 @@
         <div class="about-meta-col">
           <h3>Flitnix</h3>
           <p>High-speed, private, offline-first local network file transfer.</p>
+          <p class="about-subline">Optional advanced modes: self-hosted WebRTC relay, watch-folder sync, media optimization, mini drop zone &amp; device ping.</p>
           <span class="version-tag monospace">
-            {appVersionInfo ? `Version ${appVersionInfo.version}` : 'Version 0.3.2.0'}
+            {appVersionInfo ? `Version ${appVersionInfo.version}` : 'Version 0.3.3.0'}
           </span>
         </div>
       </div>
@@ -1358,6 +1505,12 @@
     margin: 2px 0 6px;
     font-size: 12.5px;
     color: var(--text-secondary);
+  }
+
+  .about-meta-col .about-subline {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    max-width: 34rem;
   }
 
   .version-tag {

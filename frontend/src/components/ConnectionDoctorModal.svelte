@@ -7,6 +7,7 @@
   export let report: doctor.DiagnosticReport | null = null
   export let onClose: () => void = () => {}
   export let onRegenerateQR: () => void = () => {}
+  export let onAction: (actionId: string) => void = () => {}
 
   let loading: boolean = false
   let errorMsg: string = ''
@@ -146,6 +147,17 @@
                       on:click={() => copyCommand(item.id, item.command || '')}
                     >
                       {copiedItemId === item.id ? 'Copied' : 'Copy Command'}
+                    </button>
+                  </div>
+                {/if}
+                {#if item.actionId && item.actionLabel}
+                  <div style="margin-top: 8px;">
+                    <button
+                      type="button"
+                      class="button secondary small"
+                      on:click={() => { onAction(item.actionId || ''); onClose(); }}
+                    >
+                      {item.actionLabel}
                     </button>
                   </div>
                 {/if}

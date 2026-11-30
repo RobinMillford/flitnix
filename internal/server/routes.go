@@ -26,6 +26,7 @@ import (
 	"github.com/itsyamin/flitnix/internal/events"
 	"github.com/itsyamin/flitnix/internal/preview"
 	"github.com/itsyamin/flitnix/internal/session"
+	flitsync "github.com/itsyamin/flitnix/internal/sync"
 	"github.com/itsyamin/flitnix/internal/textmsg"
 	"github.com/itsyamin/flitnix/internal/transfer"
 )
@@ -405,6 +406,9 @@ func newAPIMux(services *Services, stall time.Duration, grants *DownloadGrantSto
 	mux.Handle("GET /api/text", gate(handleTextMessageList(services)))
 	mux.Handle("GET /api/clipboard", gate(handleClipboardGet(services)))
 	mux.Handle("POST /api/clipboard", gate(handleClipboardPush(services)))
+	mux.Handle("POST /api/sync/diff", gate(handleSyncDiff(services)))
+	mux.Handle("GET /api/sync/file", gate(handleSyncFileGet(services)))
+	mux.Handle("POST /api/ping-alert", gate(handlePingAlert(services)))
 	mux.HandleFunc("GET /api/diagnostics/ping", handleDiagnosticsPing(services))
 	mux.HandleFunc("POST /api/diagnostics/ping", handleDiagnosticsPing(services))
 
@@ -1413,8 +1417,31 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 
 		orgRule := svcs.Transfers.OrganizationRule()
 		devName := sessionDeviceDisplayName(svcs, sess, authDeviceID)
+		syncFolderID := strings.TrimSpace(r.Header.Get("X-Flitnix-Sync-Folder-ID"))
+		var syncFolder *flitsync.WatchFolder
+		if syncFolderID != "" {
+			if svcs.Sync == nil || sess.Kind() != session.KindDevice || sess.DeviceID() == "" {
+				writeErrorCode(w, http.StatusForbidden, "sync batch requires an authenticated trusted device session", "untrusted_sync_peer")
+				return
+			}
+			wf, wfErr := svcs.Sync.ResolveAuthorizedFolderForPeer(syncFolderID, sess.DeviceID())
+			if wfErr != nil {
+				writeErrorCode(w, http.StatusForbidden, wfErr.Error(), "untrusted_sync_peer")
+				return
+			}
+			if manifest.Kind != transfer.BatchKindFolder {
+				writeError(w, http.StatusBadRequest, "sync batches must use folder kind")
+				return
+			}
+			syncFolder = &wf
+			// Sync batches honor the watch folder's configured policy when explicit overwrite/skip is set.
+			if wf.ConflictPolicy != "" {
+				manifest.ConflictPolicy = wf.ConflictPolicy
+			}
+		}
+
 		var resolvedRoot string
-		if manifest.Kind == transfer.BatchKindFolder {
+		if manifest.Kind == transfer.BatchKindFolder && syncFolder == nil {
 			var folderSubdir string
 			if orgRule == transfer.OrgByDevice || orgRule == transfer.OrgByDate {
 				folderSubdir = transfer.OrganizationSubdir(orgRule, manifest.RootName, devName, 0, svcs.now())
@@ -1436,7 +1463,9 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 			// Undo the on-disk root reservation: the batch will never
 			// exist, so the empty directory must not linger on the
 			// desktop's receive disk.
-			_ = svcs.Transfers.Store().DiscardFolderRoot(resolvedRoot)
+			if resolvedRoot != "" {
+				_ = svcs.Transfers.Store().DiscardFolderRoot(resolvedRoot)
+			}
 			writeBatchError(w, err)
 			return
 		}
@@ -1455,7 +1484,9 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 			// the discard sees an empty directory; nothing is removed
 			// if anything ever grew inside it.
 			if resolvedRoot != "" {
-				_ = svcs.Transfers.Store().DiscardFolderRoot(resolvedRoot)
+				if resolvedRoot != "" {
+					_ = svcs.Transfers.Store().DiscardFolderRoot(resolvedRoot)
+				}
 			}
 			for _, id := range declared {
 				_ = svcs.Transfers.Cancel(id)
@@ -1472,6 +1503,20 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 			if declareErr != nil {
 				abort(declareErr)
 				return
+			}
+			if syncFolder != nil {
+				if tErr := svcs.Transfers.SetUploadTargetDir(up.ID, syncFolder.ID, syncFolder.LocalPath); tErr != nil {
+					abort(tErr)
+					return
+				}
+				// The watch folder's conflict policy must reach the commit path,
+				// otherwise updates are published as "name (1)" duplicates.
+				if manifest.ConflictPolicy != "" {
+					if pErr := svcs.Transfers.SetUploadConflictPolicy(up.ID, transfer.NormalizeConflictPolicy(manifest.ConflictPolicy)); pErr != nil {
+						abort(pErr)
+						return
+					}
+				}
 			}
 			if devName != "" {
 				_ = svcs.Transfers.SetUploadDeviceName(up.ID, devName)
@@ -1500,7 +1545,7 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 
 		// Preflight duplicate detection (G18): only executed when skip_identical or ask is enabled,
 		// so default keep_both transfers incur zero extra disk stat or hashing overhead.
-		if activePolicy == transfer.ConflictSkipIdentical || activePolicy == transfer.ConflictAsk {
+		if syncFolder == nil && (activePolicy == transfer.ConflictSkipIdentical || activePolicy == transfer.ConflictAsk) {
 			store := svcs.Transfers.Store()
 			dupCoordIDs := make(map[string]bool)
 			var skipCoordIDs []string
@@ -1798,6 +1843,7 @@ func handleBatchContent(svcs *Services, stall time.Duration) http.HandlerFunc {
 		diagnose(svcs, "batch item done session=%s item=%s bytes=%d elapsed=%s",
 			shortKey(sess.Key()), shortID(itemID), res.Written, time.Since(start))
 		compact := r.Header.Get("X-Flitnix-Compact-Ack") == "1"
+		recordSyncCommit(svcs, contentID, res.SHA256)
 		view, completeErr := svcs.Coordinator.CompleteItemWithResolution(sess.Key(), lease, res.SHA256, res.Resolution, compact)
 		if completeErr != nil {
 			writeBatchError(w, completeErr)

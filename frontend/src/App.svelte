@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { t, setLocale, tFn } from './i18n'
-  import type { main, netenv, doctor, guest, audit, devices, power, version, update, transfer, session, discovery, client, clipboard } from '../wailsjs/go/models'
+  import { main } from '../wailsjs/go/models'
+  import type { netenv, doctor, guest, audit, devices, power, version, update, transfer, session, discovery, client, clipboard } from '../wailsjs/go/models'
   import { OnFileDrop, OnFileDropOff, EventsOn, EventsOff } from '../wailsjs/runtime/runtime.js'
   import logoUrl from './assets/images/logo-universal.png'
   import { createRefreshScheduler } from './refreshScheduler'
@@ -48,7 +49,10 @@
     InspectPeerTarget, ListPeerTransfers, CancelPeerTransfer, ClearCompletedPeerTransfers,
     ResolvePeerPairingSAS,
     GetSettings, SaveSettings, ResetSettings, SelectDownloadDirectory, OpenDownloadFolder,
-    GetStorageStatus, SleepInhibition, GetAppVersion, CheckForUpdates
+    GetStorageStatus, SleepInhibition, GetAppVersion, CheckForUpdates,
+    ResolveRemoteSAS,
+    EnterCompactMode, ExitCompactMode, SetCompactAlwaysOnTop,
+    PingConnectedDevices, IsPingAlertsMuted, SetPingAlertsMuted
   } from '../wailsjs/go/main/App.js'
 
   const validTabs = ['personal', 'computers', 'guest', 'templates', 'devices', 'history', 'audit', 'settings'] as const
@@ -106,7 +110,7 @@
   let pairingSasPrompt: main.PeerPairSASPrompt | null = null
 
   // Persistent Settings state
-  let settingsState: main.SettingsView = {
+  let settingsState: main.SettingsView = main.SettingsView.createFrom({
     version: 8,
     theme: getInitialTheme(),
     locale: 'system',
@@ -141,7 +145,71 @@
     destinationProfiles: [],
     activeDestinationProfileId: '',
     uploadBandwidthLimitBps: 0,
-    downloadBandwidthLimitBps: 0
+    downloadBandwidthLimitBps: 0,
+    remoteModeEnabled: false,
+    signalingUrl: '',
+    signalingAuthToken: '',
+    stunUrls: [],
+    turnUrls: [],
+    turnUsername: '',
+    turnCredential: ''
+  })
+  let requestedSettingsSection: 'general' | 'storage' | 'network' | 'appearance' | 'about' | null = null
+  let remoteSasPrompt: { peerId: string; peerName: string; sasCode: string } | null = null
+  let watchFoldersRevision = 0
+  let compactState: main.CompactModeState = main.CompactModeState.createFrom({
+    active: false,
+    alwaysOnTop: false,
+    savedWidth: 1024,
+    savedHeight: 768,
+    savedX: 0,
+    savedY: 0,
+    hasSavedPos: false
+  })
+  let pingMuted = false
+  let incomingPingAlert: { senderName: string; message: string } | null = null
+
+  async function enterMiniDropMode() {
+    try {
+      compactState = await EnterCompactMode(compactState.alwaysOnTop)
+    } catch (e: any) {
+      report(e)
+    }
+  }
+
+  async function exitMiniDropMode() {
+    try {
+      compactState = await ExitCompactMode()
+    } catch (e: any) {
+      report(e)
+    }
+  }
+
+  async function toggleCompactAlwaysOnTop(val: boolean) {
+    try {
+      compactState = await SetCompactAlwaysOnTop(val)
+    } catch (e: any) {
+      report(e)
+    }
+  }
+
+  async function pingDevicesAction(targetId: string = '') {
+    try {
+      const res = await PingConnectedDevices(targetId)
+      showToast(res.message, res.rateLimited ? 'warning' : res.delivered ? 'success' : 'info')
+    } catch (e: any) {
+      report(e)
+    }
+  }
+
+  async function togglePingMuteAction() {
+    try {
+      pingMuted = await SetPingAlertsMuted(!pingMuted)
+      if (pingMuted) incomingPingAlert = null
+      showToast(pingMuted ? 'Device ping alerts muted' : 'Device ping alerts enabled', 'info')
+    } catch (e: any) {
+      report(e)
+    }
   }
   let queuePaused = false
   let settingsSavedAlert = ''
@@ -1502,6 +1570,20 @@
       if (ev?.type === 'history.updated') {
         historyRevision += 1
       }
+      if (ev?.type === 'remote.sas.prompt' && ev?.payload) {
+        remoteSasPrompt = ev.payload as { peerId: string; peerName: string; sasCode: string }
+      }
+      if (ev?.type === 'sync.folders.updated') {
+        watchFoldersRevision += 1
+      }
+      if (ev?.type === 'device.ping_alert' && ev?.payload && !pingMuted) {
+        const p = ev.payload as { senderName?: string; message?: string }
+        incomingPingAlert = {
+          senderName: p.senderName || 'Connected Device',
+          message: p.message || 'Find My Device ping received'
+        }
+        showToast(incomingPingAlert.message, 'info')
+      }
     })
     EventsOn('settings:changed', (s: main.SettingsView) => {
       if (!disposed && s) settingsState = s
@@ -1550,6 +1632,45 @@
   })
 </script>
 
+{#if compactState.active}
+  <div class="compact-drop-shell" style="display:flex; flex-direction:column; justify-content:space-between; height:100vh; padding:14px; box-sizing:border-box; background:var(--bg-app); color:var(--text-primary); gap:10px;">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <img src={logoUrl} alt="Flitnix" style="width:24px; height:24px; border-radius:6px;" />
+        <strong style="font-size:14px;">Flitnix Mini Drop</strong>
+      </div>
+      <button type="button" class="button secondary small" on:click={exitMiniDropMode} title="Restore full desktop window">
+        ↗ Full Mode
+      </button>
+    </div>
+
+    <div style="flex:1; border:2px dashed var(--accent); border-radius:14px; background:var(--bg-surface); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:14px; gap:8px;">
+      <div style="font-size:28px;">📥</div>
+      <strong style="font-size:14px;">Drop files or folders here</strong>
+      <span style="font-size:12px; color:var(--text-secondary);">
+        {#if sessions.length > 0}
+          {files.length + sources.length} item(s) shared · Session active
+        {:else}
+          Shared items ready when session starts
+        {/if}
+      </span>
+      <div style="display:flex; gap:8px; margin-top:4px; flex-wrap:wrap; justify-content:center;">
+        <button type="button" class="button primary small" on:click={pickFiles} disabled={picking}>+ Files</button>
+        <button type="button" class="button secondary small" on:click={pickFolder} disabled={pickingFolder}>+ Folder</button>
+      </div>
+    </div>
+
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px;">
+      <label style="display:flex; align-items:center; gap:6px; cursor:pointer;" title="Supported on Windows, macOS, and X11; Wayland compositors may ignore always-on-top">
+        <input type="checkbox" checked={compactState.alwaysOnTop} on:change={(e) => toggleCompactAlwaysOnTop((e.currentTarget as HTMLInputElement).checked)} />
+        <span>Always on top</span>
+      </label>
+      {#if sessions.length > 0}
+        <button type="button" class="button ghost small" on:click={() => pingDevicesAction('')}>🔔 Ping</button>
+      {/if}
+    </div>
+  </div>
+{:else}
 <div class="app-shell">
   <!-- SIDEBAR -->
   <aside class="app-sidebar" aria-label={$t('nav.tabsLabel')}>
@@ -1813,6 +1934,26 @@
           <span>{sessions.length > 0 ? $t('app.sessionActive') : $t('app.sessionInactive')}</span>
         </div>
 
+        {#if sessions.length > 0}
+          <button
+            type="button"
+            class="button ghost small"
+            on:click={() => pingDevicesAction('')}
+            title="Ring connected phone/devices (Find My Device)"
+          >
+            🔔 Ping
+          </button>
+        {/if}
+
+        <button
+          type="button"
+          class="button ghost small"
+          on:click={enterMiniDropMode}
+          title="Switch to floating Mini Drop Zone"
+        >
+          📦 Mini Mode
+        </button>
+
         <button
           type="button"
           class="theme-toggle-header-btn"
@@ -1847,6 +1988,15 @@
 
     <div class="main-content-scroll">
       <div class="main-content-inner content-limit-wrap">
+        {#if incomingPingAlert}
+          <div class="alert info" role="status" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <span>🔔 <strong>{incomingPingAlert.senderName}:</strong> {incomingPingAlert.message}</span>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="button ghost small" on:click={togglePingMuteAction}>Mute</button>
+              <button type="button" class="alert-dismiss" on:click={() => incomingPingAlert = null} aria-label="Dismiss">×</button>
+            </div>
+          </div>
+        {/if}
         {#if errorText}
           <div class="alert danger" role="alert">
             <span>{errorText}</span>
@@ -1857,6 +2007,7 @@
         {#if activeTab === 'personal'}
           <div id="panel-personal" role="tabpanel" aria-labelledby="tab-personal" tabindex="0">
             <PersonalTransferView
+              onMediaShared={refresh}
               {sessions}
               {pending}
               {pendingBatches}
@@ -2031,6 +2182,7 @@
               denyPairingAction={handleDenyPairing}
               reArmPairingAction={handleReArmPairing}
               {showToast}
+              {watchFoldersRevision}
             />
           </div>
         {:else if activeTab === 'history'}
@@ -2079,6 +2231,7 @@
               {handleResetSettings}
               {applyTheme}
               openUpdateModal={() => { updateModalOpen = true }}
+              requestedSection={requestedSettingsSection}
             />
           </div>
         {/if}
@@ -2092,12 +2245,41 @@
     report={doctorReport}
     onClose={() => { doctorOpen = false }}
     onRegenerateQR={regenerateQRAction}
+    onAction={(actionId) => {
+      if (actionId === 'open_remote_settings') {
+        requestedSettingsSection = 'network'
+        switchTab('settings')
+      }
+    }}
   />
+
+  {#if remoteSasPrompt}
+    <div class="global-pairing-overlay" role="dialog" aria-modal="true" aria-label="Remote WebRTC SAS Verification">
+      <div class="global-pairing-modal">
+        <div class="global-pairing-badge">🌐 Remote WebRTC Peer Verification</div>
+        <h3>{remoteSasPrompt.peerName || 'Remote Peer'} requests WebRTC access</h3>
+        <p>Verify this 6-digit SAS code matches on the remote screen before approving:</p>
+        <div class="global-pairing-sas" style="font-size: 1.75rem; font-weight: 700; letter-spacing: 0.14em; margin: 12px 0;">{remoteSasPrompt.sasCode}</div>
+        <div style="display: flex; gap: 10px; justify-content: center;">
+          <button type="button" class="button primary" on:click={async () => {
+            const p = remoteSasPrompt
+            remoteSasPrompt = null
+            if (p) await ResolveRemoteSAS(p.peerId, true)
+          }}>Approve Remote Peer</button>
+          <button type="button" class="button ghost" on:click={async () => {
+            const p = remoteSasPrompt
+            remoteSasPrompt = null
+            if (p) await ResolveRemoteSAS(p.peerId, false)
+          }}>Deny</button>
+        </div>
+      </div>
+    </div>
+  {/if}
 
   <!-- Update Modal -->
   <UpdateModal
     isOpen={updateModalOpen}
-    currentVersion={appVersionInfo?.version || '0.3.2.0'}
+    currentVersion={appVersionInfo?.version || '0.3.3.0'}
     onClose={() => { updateModalOpen = false }}
   />
 
@@ -2136,3 +2318,4 @@
     <Toast message={toastMessage} type={toastType} onDismiss={dismissToast} />
   </div>
 </div>
+{/if}

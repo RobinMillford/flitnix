@@ -442,13 +442,24 @@ func (s *Store) OpenPartPath(root, relativePath string) (*PartFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	base := filepath.Join(s.Dir(), root)
+	return s.openPartInBase(base, relativePath)
+}
+
+// OpenPartDirectRelative stages a file directly at relativePath beneath s.Dir()
+// without an outer root folder prefix (used by confined folder synchronization).
+func (s *Store) OpenPartDirectRelative(relativePath string) (*PartFile, error) {
+	return s.openPartInBase(s.Dir(), relativePath)
+}
+
+func (s *Store) openPartInBase(base, relativePath string) (*PartFile, error) {
+	var err error
 	relativePath, err = SanitizeRelativePath(relativePath)
 	if err != nil {
 		return nil, err
 	}
 	name := filepath.Base(filepath.FromSlash(relativePath))
 	dirPart := filepath.Dir(filepath.FromSlash(relativePath))
-	base := filepath.Join(s.Dir(), root)
 	if !s.withinDir(base) {
 		return nil, fmt.Errorf("transfer: refusing folder root outside receive directory")
 	}

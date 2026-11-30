@@ -1,6 +1,6 @@
 # Flitnix Architecture
 
-Flitnix is an offline-first desktop application designed for private, high-speed local file transfer between computers and mobile devices without cloud intermediaries, external accounts, or mobile app installations.
+Flitnix is a local-first desktop application designed for private, high-speed file transfer between computers and mobile devices without third-party cloud services, external accounts, or mobile app installations. The default path is direct LAN transfer; an optional, strictly opt-in self-hosted WebRTC relay enables remote transfers without changing the local-first default.
 
 ---
 
@@ -25,10 +25,14 @@ Flitnix is an offline-first desktop application designed for private, high-speed
 |  |  - internal/doctor (7-Point Connection Diagnostics Engine)        |  |
 |  |  - internal/textmsg (Bounded Plaintext & Link Store)              |  |
 |  |  - internal/server (Local HTTP Server, Route Handlers, Assets)    |  |
+|  |  - internal/remote (Opt-in WebRTC / Self-Hosted Relay)            |  |
+|  |  - internal/sync (Opt-in Watch Folders & Incremental Sync)        |  |
+|  |  - internal/media (Opt-in Media Optimization)                     |  |
 |  +-------------------------------------------------------------------+  |
 +-------------------------------------------------------------------------+
                                    |
-                         Local Wi-Fi or Hotspot
+             Local Wi-Fi or Hotspot (default path)
+             Optional self-hosted WebRTC relay (opt-in)
                                    |
          +-------------------------+-------------------------+
          |                                                   |
@@ -237,6 +241,24 @@ Reports categorize overall health as `PASS`, `WARNING`, or `FAIL` and provide on
 - **Non-Blocking Previews & Conflict Policies**: `internal/preview` validates MIME/dimensions (`<=16384px`, `<=100MP`, `<=50 MiB`), caches bounded thumbnails in a 256-entry / 32 MiB LRU, and serves sandboxed range previews without blocking uploads. Conflict resolution runs size + SHA-256 preflight only when `skip_identical`/`ask` is active while `keep_both` remains zero-overhead default.
 - **Adaptive Concurrency & Direct Media Organization**: `transfer.Coordinator` tracks per-session `map[string]*activeLease` leases with adaptive stream caps (up to 4 small-file streams, 2 medium, 1 large sequential) and item-level Pause/Resume/Reorder/Prioritize. `Store.OpenPartOrganized` writes `.part` files directly into `SanitizeName`-validated, symlink-checked organization folders (`flat`, `by_device`, `by_type`, `by_date`) for atomic commits without post-transfer copying.
 - **Zero-Overhead Rate Limiting, Scheduling & OS Share Coalescing**: `transfer.BandwidthController` returns raw readers/writers with zero allocations when Unlimited (`0 B/s`) and scales rolling stall windows automatically when throttled (`~512 KB/s`). `internal/schedule` persists local desktop-to-desktop scheduled transfers executed under full TLS 1.3 + approval security. `shareBatchCoalescer` merges multi-file Windows SendTo/Explorer and macOS Finder Quick Action launches via `ExtractSharePaths`, while mobile assets load `system`/`light`/`dark` themes, `frontend/src/locales/en.json` strings, and in-memory category/search filters.
+
+### 2.30 Optional WebRTC & Self-Hosted Relay Mode (`internal/remote`, `cmd/flitnix-relay`, `app_remote.go`, `internal/server/assets/remote-webrtc.js`)
+- **Zero-Overhead LAN Preservation & Strict Opt-In**: `RemoteModeEnabled` defaults to `false` (`internal/settings`), keeping all normal LAN HTTP/TLS transfers on their untouched direct paths with zero WebRTC or ICE overhead when disabled. Never auto-selects third-party STUN/TURN infrastructure (`ValidateAndNormalize` rejects implicit defaults; `MetadataDisclosureText` explicitly documents signaling/TURN IP & room-ID metadata visibility while confirming relays never store files).
+- **End-to-End Authenticated Tunnel (`webrtc.go`, `crypto.go`, `tunnel.go`, `signaling.go`)**: Establishes Pion WebRTC `DataChannel` sessions over DTLS, binds WebSocket signaling envelopes with Ed25519 signatures, room-secret HMAC, and `ReplayCache` anti-replay protection, and layers an `E2ESession` (ephemeral X25519 + XSalsa20-Poly1305 authenticated key exchange bound to both endpoints' DTLS SDP fingerprints and room secret with 6-digit SAS verification and Trusted Device identity enforcement). `TunnelMux` multiplexes allowlisted `/api/*`, `/guest-api/*`, and health routes over the encrypted channel so mobile/desktop fallback reuses existing session, grant, and resumable transfer handlers.
+- **Self-Hosted Relay Binary & Diagnostics (`cmd/flitnix-relay`, `internal/doctor`)**: Standalone stateless signaling and optional UDP STUN/TURN relay (`github.com/pion/turn/v4`) supporting optional Bearer auth tokens, bounded room/peer limits, and optional TLS. Connection Doctor surfaces an `open_remote_settings` action when AP/client isolation blocks local LAN reachability, and the mobile PWA offers manual opt-in WebRTC fallback via `remote-webrtc.js`.
+
+### 2.31 Watch Folders & Incremental Folder Synchronization (`internal/sync`, `internal/server/sync_routes.go`, `app_sync.go`)
+- **Explicit Opt-In, Confinement & Safety**: `internal/sync` monitors only user-registered local folders using `fsnotify` with bounded debounce queues (`500ms`), `EchoGuard` transfer-loop suppression, `HashCache` incremental SHA-256 computation, and `IsIgnoredSyncName` exclusion of temporary `.part`/`.meta` files. `CanonicalizeRoot` and `ConfinePath` strictly confine all reads/writes inside the canonical root and refuse symlink escapes or traversal.
+- **Reused Resumable Engine & Non-Destructive Sync**: Pairs communicate strictly over mutual TLS 1.3 trusted desktop sessions (`PeerTransport` in `internal/sync/transport.go` implemented via `appPeerSyncTransport`) exchanging manifests at `POST /api/sync/diff` and fetching deltas via `GET /api/sync/file` or uploading via existing resumable chunked endpoints (`OpenPartDirectRelative`, `SetUploadTargetDir`, `X-Flitnix-Sync-Folder-ID`), preserving SHA-256 verification and atomic publication while yielding to manual transfers (`yieldActive`). Defaults to one-way non-destructive updates; two-way deletion requires separate explicit `TwoWayDeleteAuthorized` consent and refuses silent deletes.
+
+### 2.32 Consent-Based Media Compression & Compatibility (`internal/media`, `app_media.go`, `internal/server/assets/media-optimize.js`)
+- **Strict `Original Quality` Default**: Optimization is disabled by default (`PresetOriginal`), leaving standard LAN transfers on their byte-identical zero-copy path with no temporary copies or conversion latency.
+- **Capabilities Probing, Warnings & Bounded Temp Storage**: `ProbeCapabilities` inspects real host support (pure-Go JPEG/PNG decode/resize/encode plus `ffmpeg`/`magick`/`sips` for HEIC and `Share-Ready 1080p` video when installed; never claims unsupported formats are converted). Before sending, desktop (`PersonalTransferView.svelte`) and mobile (`media-optimize.js`) surface estimated output size, savings percentage, output resolution/format, quality-loss notice, and EXIF/metadata stripping warnings, converting non-destructively into bounded temp storage cleaned up after sharing/cancellation.
+
+### 2.33 Floating Mini Drop-Zone Mode & Find My Device Ping (`app_compact.go`, `internal/server/ping_alert.go`)
+- **Mini Drop Mode (`app_compact.go`, `App.svelte`)**: Toggles an optional compact floating desktop window (`340x360`, optional Always-on-Top) while saving and restoring exact pre-compact window dimensions and screen position (`EnterCompactMode`, `ExitCompactMode`, `ToggleCompactMode`) and retaining drag-and-drop file sharing with one-click return to full mode.
+- **Find My Device Ping (`ping_alert.go`, `TrustedDevicesView.svelte`, `app.js`)**: Provides bi-directional desktop <-> connected phone ping alerts via `TypeDevicePingAlert` SSE events and `POST /api/ping-alert`, guarded by `PingRateLimiter` (`DefaultPingCooldown = 5s`, returning `429` + `Retry-After`), mute toggles (`SetPingAlertsMuted`), and honest mobile browser audio/vibration handling requiring prior user gesture.
+
 
 
 

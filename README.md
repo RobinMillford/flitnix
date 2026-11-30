@@ -6,7 +6,8 @@
 
 <p align="center">
   <strong>Fast, private, local file transfer between your desktop and phone.</strong><br>
-  No cloud relays. No accounts. No tracking. Pure local network speed.
+  No cloud relays by default. No accounts. No tracking. Pure local network speed.
+  An optional self-hosted relay is available for remote transfers.
 </p>
 
 <p align="center">
@@ -55,6 +56,18 @@ Flitnix provides high-speed, private local file transfers between desktop comput
   - **Automatic Media Organization & Destination Profiles**: Direct-write `Flat` (default), `By Device`, `By Type`, or `By Date (YYYY-MM)` routing plus one-click destination profile switching.
   - **Bandwidth Limits & Scheduled Desktop Transfers**: Zero-overhead Unlimited default with configurable `5 MB/s`, `20 MB/s`, or custom rate limits and local persistent desktop-to-desktop scheduling.
   - **Cross-Platform File Manager Integration**: Windows Explorer multi-select + SendTo shortcut, a macOS Finder Quick Action that opens selected files through the app, and Linux Nautilus/Dolphin scripts, all coalesced safely into single batches.
+- **Optional Advanced Capabilities**:
+  - **Self-Hosted Relay & WebRTC Internet Mode**: Disabled by default and never uses third-party STUN/TURN silently. An opt-in signaling relay with Ed25519-signed, room-secret-authenticated signaling and end-to-end encrypted WebRTC data channels lets two Flitnix instances exchange files when direct LAN discovery is unavailable. Run your own relay with `flitnix-relay`.
+  - **Watch Folders & Incremental Synchronization**: Register local folders for incremental sync with a trusted desktop peer, using SHA-256 manifests, bounded debouncing, and non-destructive one-way updates by default; two-way deletions require explicit confirmation.
+  - **Consent-Based Media Optimization**: Opt-in JPEG/PNG resizing and optional HEIC/video conversion using host tools when available. Original quality is the default, and original files are never modified.
+  - **Mini Drop Mode & Find My Device**: A compact floating window for drag-and-drop receiving plus rate-limited, trusted-device ping alerts between the desktop and paired phones.
+
+### What's New in v0.3.3.0
+
+- **Optional Self-Hosted Relay & WebRTC Internet Mode**: Disabled by default with no silent third-party STUN/TURN. Signed, room-secret-authenticated signaling and end-to-end encrypted data channels let two desktops exchange files when they are not on the same LAN; run your own `flitnix-relay`.
+- **Watch Folders & Incremental Synchronization**: Register local folders for trusted-peer sync using SHA-256 manifests, bounded debouncing, and non-destructive one-way updates; two-way deletions require explicit confirmation.
+- **Consent-Based Media Optimization**: Opt-in image resizing and optional HEIC/video conversion when host tools are available; original quality is the default and original files are never modified.
+- **Mini Drop Mode & Find My Device**: A compact floating drop zone for drag-and-drop receiving, plus rate-limited, trusted-device ping alerts between the desktop and paired phones.
 
 ### What's New in v0.3.0
 
@@ -134,9 +147,9 @@ Flitnix provides high-speed, private local file transfers between desktop comput
   - One-click desktop diagnostics resolving connectivity issues between mobile devices and your computer.
   - Runs 7 automated checks: network adapter presence, IPv4 address validation, port 43821 availability, `/healthz` HTTP loopback probe, Wi-Fi client isolation warnings, host binding reachability, and multi-homed routing guidance.
   - Instant, bidirectional note and URL sharing strictly bounded to 64 KiB with UTF-8 validation, HTML neutralization, and protocol guards (`http://` and `https://` only).
-- **No Mobile App Required & Zero Cloud**:
+- **No Mobile App Required & Local-First**:
   - The mobile interface runs in any modern browser (Safari, Chrome, Firefox) without App Store downloads or user accounts.
-  - All transfers stream directly over your local Wi-Fi or mobile hotspot. No external cloud relays or tracking.
+  - By default all transfers stream directly over your local Wi-Fi or mobile hotspot with no external relay or tracking. An opt-in self-hosted relay and WebRTC mode is available when peers are not on the same LAN; it never uses a third-party service unless you configure one.
 
 ---
 
@@ -192,7 +205,7 @@ Every release includes a verified `SHA256SUMS.txt` manifest.
 
 ## Platform Compatibility & Project Status
 
-### Flitnix v0.3.2.0 Project & Release Status
+### Flitnix v0.3.3.0 Project & Release Status
 
 | Platform / Target | Minimum Version | Status | Verification & Readiness Notes |
 | :--- | :--- | :--- | :--- |
@@ -200,7 +213,7 @@ Every release includes a verified `SHA256SUMS.txt` manifest.
 | **Windows (Desktop)** | Windows 10 (1809+) / Windows 11 (64-bit) | **CI Pending** | Single-pass streaming and atomic collision-safe publication verified; local repeated tests pass (50/50); remote Windows GitHub Actions CI confirmation pending. Authenticode code signing pending. |
 | **macOS (Desktop)** | macOS 11.0 Big Sur or later | **Native Validation Pending** | Universal binary configuration present (`.dmg` / `.zip`); direct streaming upload engine cross-compiled; native hardware execution, code signing, and notarization pending. |
 | **Mobile Browsers** | iOS 14+ (Safari), Android 8+ (Chrome, Firefox, etc.) | **Automated Tests Passed** | Direct single-pass HTTP streaming with native progress reporting and wake-lock test suites pass; physical mobile device validation across diverse hardware pending. |
-| **Physical RF Wi-Fi & Power Loss** | All Platforms | **Deferred** | Physical multi-room RF Wi-Fi roaming, AP handoff, and hardware sudden power-loss testing are explicitly deferred to post-v0.3.2.0 evaluation tracks. |
+| **Physical RF Wi-Fi & Power Loss** | All Platforms | **Deferred** | Physical multi-room RF Wi-Fi roaming, AP handoff, and hardware sudden power-loss testing are explicitly deferred to post-v0.3.3.0 evaluation tracks. |
 
 ---
 

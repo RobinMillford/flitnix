@@ -361,7 +361,86 @@
     };
   }
 
+  function streamViaRemoteTunnel(opts, tunnel) {
+    var aborted = false;
+    var file = opts.file;
+    var total = file ? file.size : 0;
+    var chunkSize = 1024 * 1024;
+    var offset = 0;
+
+    var promise = new Promise(function (resolve, reject) {
+      function sendChunks() {
+        if (aborted) { reject(transportError("abort", "", offset)); return; }
+        var end = total === 0 ? 0 : Math.min(total, offset + chunkSize);
+        var slice = total === 0 ? new Blob([]) : file.slice(offset, end);
+        var headers = Object.assign({}, opts.headers || {}, {
+          "Content-Type": "application/offset+octet-stream",
+          "Upload-Offset": String(offset)
+        });
+        tunnel.tunnelFetch(opts.url, { method: "PATCH", headers: headers, body: slice }).then(function (resp) {
+          if (aborted) { reject(transportError("abort", "", offset)); return; }
+          if (resp.status === 204 || resp.status === 200) {
+            var srvOff = parseInt((resp.headers && resp.headers.get("Upload-Offset")) || "", 10);
+            offset = (resp.status === 200) ? total : ((!isNaN(srvOff) && srvOff >= 0) ? srvOff : end);
+            if (opts.onProgress) opts.onProgress(offset, total);
+            if (offset < total) {
+              sendChunks();
+            } else {
+              resp.text().then(function (txt) {
+                resolve({ status: 200, responseText: txt || "", offset: total });
+              });
+            }
+            return;
+          }
+          resp.text().then(function (txt) {
+            resolve({
+              status: resp.status,
+              responseText: txt || "",
+              offset: offset,
+              retryAfterMs: parseRetryAfterMs(resp.headers && resp.headers.get("Retry-After"))
+            });
+          });
+        }).catch(function (err) {
+          reject(transportError("network", (err && err.message) || "", offset));
+        });
+      }
+
+      if (opts.skipInitialHead) {
+        sendChunks();
+        return;
+      }
+      tunnel.tunnelFetch(opts.url, { method: "HEAD", headers: opts.headers || {} }).then(function (resp) {
+        if (aborted) { reject(transportError("abort", "", offset)); return; }
+        if (resp.status === 200) {
+          var srvOff = parseInt((resp.headers && resp.headers.get("Upload-Offset")) || "0", 10);
+          if (!isNaN(srvOff) && srvOff >= 0 && srvOff <= total) offset = srvOff;
+          if (total > 0 && offset === total) {
+            if (opts.onProgress) opts.onProgress(total, total);
+            resolve({ status: 200, responseText: JSON.stringify({ written: total }), offset: total });
+            return;
+          }
+          if (opts.onProgress) opts.onProgress(offset, total);
+          sendChunks();
+          return;
+        }
+        resp.text().then(function (txt) {
+          resolve({ status: resp.status, responseText: txt || "", offset: offset });
+        });
+      }).catch(function (err) {
+        reject(transportError("network", (err && err.message) || "", offset));
+      });
+    });
+
+    return {
+      promise: promise,
+      abort: function () { aborted = true; }
+    };
+  }
+
   function stream(opts) {
+    if (global.FlitnixRemoteTunnel && global.FlitnixRemoteTunnel.connected) {
+      return streamViaRemoteTunnel(opts, global.FlitnixRemoteTunnel);
+    }
     if (workerAvailable()) {
       try {
         return runInWorker("start", opts);
@@ -373,6 +452,9 @@
   }
 
   function streamResumable(opts) {
+    if (global.FlitnixRemoteTunnel && global.FlitnixRemoteTunnel.connected) {
+      return streamViaRemoteTunnel(opts, global.FlitnixRemoteTunnel);
+    }
     if (workerAvailable()) {
       try {
         return runInWorker("startResumable", opts);

@@ -29,12 +29,30 @@
   // ------------------------------------------------------------------
   var token = null;
   var requestedDeviceId = null;
+  var remoteConfig = null;
+  var remoteTunnel = null;
+  var remoteConnectPromise = null;
   var frag = window.location.hash || "";
   if (frag.length > 1) {
     var cand = frag.slice(1);
     try { cand = decodeURIComponent(cand); } catch (err) { /* keep raw */ }
-    if (TOKEN_RE.test(cand)) {
-      token = cand;
+    var parts = cand.split("&");
+    var firstPart = parts[0] || "";
+    if (TOKEN_RE.test(firstPart)) {
+      token = firstPart;
+      if (parts.length > 1) {
+        var rParams = new URLSearchParams(parts.slice(1).join("&"));
+        if (rParams.get("sig")) {
+          remoteConfig = {
+            roomId: rParams.get("r") || "",
+            signalingUrl: rParams.get("sig") || "",
+            hostPubHex: rParams.get("hp") || "",
+            hostId: rParams.get("hi") || "",
+            signalingAuthToken: rParams.get("sat") || "",
+            stunUrls: rParams.get("stun") ? rParams.get("stun").split(",").filter(Boolean) : []
+          };
+        }
+      }
     } else if (cand.indexOf("device=") === 0) {
       requestedDeviceId = cand.slice(7).split("&")[0] || null;
     }
@@ -100,6 +118,8 @@
   var pairError = document.getElementById("pair-error");
   var pickBtn = document.getElementById("pick-btn");
   var pickFolderBtn = document.getElementById("pick-folder-btn");
+  var mediaPresetSelect = document.getElementById("media-preset-select");
+  var mediaPresetWarning = document.getElementById("media-preset-warning");
   var fileInput = document.getElementById("file-input");
   var folderInput = document.getElementById("folder-input");
   var queueEl = document.getElementById("queue");
@@ -928,6 +948,65 @@
     });
   }
 
+  function activateRemoteFallback(overrideCfg) {
+    var cfg = overrideCfg || remoteConfig;
+    if (!cfg || !cfg.signalingUrl || !token || typeof window.FlitnixRemoteWebRTC === "undefined") {
+      return Promise.reject(new Error("Remote WebRTC fallback is not configured."));
+    }
+    if (remoteTunnel && remoteTunnel.connected) {
+      return Promise.resolve({ sasCode: remoteTunnel.sasCode, hostId: remoteTunnel.remoteHostId });
+    }
+    if (remoteConnectPromise) return remoteConnectPromise;
+    var tunnel = new window.FlitnixRemoteWebRTC.Tunnel({
+      signalingUrl: cfg.signalingUrl,
+      roomId: cfg.roomId || "",
+      roomSecret: token,
+      token: token,
+      relayToken: cfg.signalingAuthToken || "",
+      hostId: cfg.hostId || "",
+      hostPubHex: cfg.hostPubHex || "",
+      stunUrls: cfg.stunUrls || [],
+      deviceName: "Mobile Browser"
+    });
+    remoteConnectPromise = tunnel.connect().then(function (res) {
+      remoteTunnel = tunnel;
+      window.FlitnixRemoteTunnel = tunnel;
+      remoteConnectPromise = null;
+      setStatus("connected", "Connected via E2E WebRTC (SAS " + res.sasCode + ")");
+      showAwarenessBanner("LAN unreachable — using E2E encrypted WebRTC relay (SAS: " + res.sasCode + ").");
+      return res;
+    }).catch(function (err) {
+      remoteConnectPromise = null;
+      throw err;
+    });
+    return remoteConnectPromise;
+  }
+
+  function handleApiResponse(res) {
+    return readBody(res).then(function (body) {
+      if (res.status === 401) { endUnauthorized(body && body.code); }
+      if (res.status === 403 && body && body.code === "qr_sharing_paused") {
+        setStatus("reconnecting", body.error || "QR sharing is currently paused by the host");
+      }
+      if (res.status === 403 && body && body.code === "pin_required") {
+        if (flowEl) flowEl.hidden = true;
+        if (pinUnlockCard) pinUnlockCard.hidden = false;
+        setStatus("checking", "Session PIN required");
+      }
+      if (res.status === 410 && body && body.code === "download_limit_reached") {
+        showAwarenessBanner(body.error || "Download limit reached for this session.");
+      }
+      if (res.status >= 200 && res.status < 300) return body;
+      var msg = body && body.error ? body.error
+        : "Request failed (" + res.status + ")";
+      var err = new Error(msg);
+      err.status = res.status;
+      err.code = body && body.code ? body.code : "";
+      err.silent = res.status === 401; // session UI already switching over
+      throw err;
+    });
+  }
+
   function api(path, opts) {
     if (token == null) {
       var denied = new Error("no session token");
@@ -938,34 +1017,30 @@
     var headers = o.headers || {};
     headers["Authorization"] = "Bearer " + token;
     headers["Accept"] = "application/json";
+    if (remoteTunnel && remoteTunnel.connected) {
+      return remoteTunnel.tunnelFetch(path, {
+        method: o.method || "GET",
+        headers: headers,
+        body: o.body
+      }).then(handleApiResponse);
+    }
     return fetch(path, {
       method: o.method || "GET",
       headers: headers,
       body: o.body,
       cache: "no-store"
-    }).then(function (res) {
-      return readBody(res).then(function (body) {
-        if (res.status === 401) { endUnauthorized(body && body.code); }
-        if (res.status === 403 && body && body.code === "qr_sharing_paused") {
-          setStatus("reconnecting", body.error || "QR sharing is currently paused by the host");
-        }
-        if (res.status === 403 && body && body.code === "pin_required") {
-          if (flowEl) flowEl.hidden = true;
-          if (pinUnlockCard) pinUnlockCard.hidden = false;
-          setStatus("checking", "Session PIN required");
-        }
-        if (res.status === 410 && body && body.code === "download_limit_reached") {
-          showAwarenessBanner(body.error || "Download limit reached for this session.");
-        }
-        if (res.status >= 200 && res.status < 300) return body;
-        var msg = body && body.error ? body.error
-          : "Request failed (" + res.status + ")";
-        var err = new Error(msg);
-        err.status = res.status;
-        err.code = body && body.code ? body.code : "";
-        err.silent = res.status === 401; // session UI already switching over
-        throw err;
-      });
+    }).then(handleApiResponse).catch(function (err) {
+      if (err && err.status) throw err;
+      if (remoteConfig && remoteConfig.signalingUrl) {
+        return activateRemoteFallback().then(function () {
+          return remoteTunnel.tunnelFetch(path, {
+            method: o.method || "GET",
+            headers: headers,
+            body: o.body
+          }).then(handleApiResponse);
+        });
+      }
+      throw err;
     });
   }
 
@@ -1114,6 +1189,11 @@
       if (payload && payload.id && activeDownloadPolls[payload.id]) {
         try { activeDownloadPolls[payload.id](); } catch (e) {}
       }
+      return;
+    }
+
+    if (envType === "device.ping_alert") {
+      handleIncomingPingAlert(payload);
     }
   }
 
@@ -1363,8 +1443,8 @@
     return li;
   }
 
-  function addFiles(fileList, folder) {
-    Array.prototype.slice.call(fileList).forEach(function (f) {
+  function queuePreparedFiles(filesArr, folder) {
+    filesArr.forEach(function (f) {
       var job = {
         // name/size are cached here: paint, buildItem and the manifest
         // read the cache, so a job never has to dereference its File
@@ -1389,6 +1469,23 @@
     });
     syncWakeLock();
     pump();
+  }
+
+  function addFiles(fileList, folder) {
+    var rawFiles = Array.prototype.slice.call(fileList || []);
+    var preset = mediaPresetSelect ? mediaPresetSelect.value : "original";
+    if (!folder && preset && preset !== "original" && typeof window.FlitnixMediaOptimize !== "undefined") {
+      window.FlitnixMediaOptimize.prepareFiles(rawFiles, preset).then(function (res) {
+        if (res.convertedCount > 0 && res.savedBytes > 0) {
+          showAwarenessBanner("Media optimized (" + res.convertedCount + " image(s) converted to JPEG, saved " + formatBytes(res.savedBytes) + "; EXIF removed; originals untouched).");
+        } else if (res.notes && res.notes.length > 0) {
+          showAwarenessBanner(res.notes[0]);
+        }
+        queuePreparedFiles(res.files, folder);
+      });
+      return;
+    }
+    queuePreparedFiles(rawFiles, folder);
   }
 
   function teardownJobs() {
@@ -3564,6 +3661,7 @@
       });
     }).then(function (sessionResp) {
       token = sessionResp.token;
+      if (sessionResp.deviceId) mobilePingState.deviceId = sessionResp.deviceId;
       try {
         if (window.history && window.history.replaceState) {
           window.history.replaceState(null, "", "#device=" + encodeURIComponent(sessionResp.deviceId));
@@ -4101,6 +4199,125 @@
   }
 
   // ------------------------------------------------------------------
+  // Find My Device / Ping Alerts (G32) — local alert only, user opt-in
+  // ------------------------------------------------------------------
+  var mobilePingState = { audioEnabled: false, muted: false, audioCtx: null, deviceId: "" };
+
+  function playMobilePingChime() {
+    if (!mobilePingState.audioEnabled || mobilePingState.muted) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!mobilePingState.audioCtx) {
+        mobilePingState.audioCtx = new AC();
+      }
+      var ctx = mobilePingState.audioCtx;
+      if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+        ctx.resume().catch(function () {});
+      }
+      var now = ctx.currentTime;
+      [880, 1174.66, 880].forEach(function (freq, idx) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+        gain.gain.exponentialRampToValueAtTime(0.25, now + idx * 0.16 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.14);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.16);
+        osc.stop(now + idx * 0.16 + 0.15);
+      });
+    } catch (_) {}
+  }
+
+  function handleIncomingPingAlert(payload) {
+    if (mobilePingState.muted) return;
+    // A targeted ping is only shown on the named device; broadcasts omit the
+    // field and still reach every connected session.
+    var target = payload && payload.targetDeviceId ? String(payload.targetDeviceId) : "";
+    if (target && mobilePingState.deviceId && target.toLowerCase() !== mobilePingState.deviceId.toLowerCase()) return;
+    var banner = document.getElementById("ping-alert-banner");
+    var bannerText = document.getElementById("ping-alert-banner-text");
+    var msg = (payload && payload.message) ? payload.message : "Find My Device ping from Desktop!";
+    if (banner && bannerText) {
+      bannerText.textContent = "🔔 " + msg;
+      banner.hidden = false;
+    }
+    showAwarenessBanner("🔔 " + msg);
+    if (mobilePingState.audioEnabled && typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      try { navigator.vibrate([200, 100, 200, 100, 300]); } catch (_) {}
+    }
+    playMobilePingChime();
+  }
+
+  var mobilePingControlsInitialized = false;
+  function initMobilePingControls() {
+    // This helper is reached from two boot paths. Registering twice makes one
+    // "Ping Desktop" tap send two requests (the second gets a 429) and makes
+    // mute toggles double-fire.
+    if (mobilePingControlsInitialized) return;
+    mobilePingControlsInitialized = true;
+    var enableBtn = document.getElementById("ping-audio-enable-btn");
+    var muteBtn = document.getElementById("ping-mute-btn");
+    var pingDesktopBtn = document.getElementById("ping-desktop-btn");
+    var dismissBtn = document.getElementById("ping-alert-dismiss");
+    var banner = document.getElementById("ping-alert-banner");
+
+    if (enableBtn) {
+      enableBtn.addEventListener("click", function () {
+        mobilePingState.audioEnabled = !mobilePingState.audioEnabled;
+        if (mobilePingState.audioEnabled) {
+          mobilePingState.muted = false;
+          try {
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if (AC && !mobilePingState.audioCtx) {
+              mobilePingState.audioCtx = new AC();
+            }
+            if (mobilePingState.audioCtx && typeof mobilePingState.audioCtx.resume === "function") {
+              mobilePingState.audioCtx.resume().catch(function () {});
+            }
+          } catch (_) {}
+          enableBtn.textContent = "Ping Audio/Vibrate: On";
+          if (muteBtn) muteBtn.hidden = false;
+        } else {
+          enableBtn.textContent = "Enable Ping Alerts";
+        }
+      });
+    }
+    if (muteBtn) {
+      muteBtn.addEventListener("click", function () {
+        mobilePingState.muted = !mobilePingState.muted;
+        muteBtn.textContent = mobilePingState.muted ? "Unmute Alerts" : "Mute Alerts";
+        if (mobilePingState.muted && banner) banner.hidden = true;
+      });
+    }
+    if (dismissBtn && banner) {
+      dismissBtn.addEventListener("click", function () {
+        banner.hidden = true;
+      });
+    }
+    if (pingDesktopBtn) {
+      pingDesktopBtn.addEventListener("click", function () {
+        api("/api/ping-alert", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: "Ping from phone browser" })
+        }).then(function (res) {
+          if (res && res.muted) {
+            showAwarenessBanner("Desktop ping alerts are muted by the host.");
+          } else {
+            showAwarenessBanner("Ping sent to Flitnix desktop.");
+          }
+        }).catch(function (err) {
+          showAwarenessBanner((err && err.message) || "Ping failed.");
+        });
+      });
+    }
+  }
+
+  // ------------------------------------------------------------------
   // Boot
   // ------------------------------------------------------------------
   function boot() {
@@ -4114,6 +4331,34 @@
     }
     initPWAAndShareTarget();
     setupConnectCodeForm();
+    var remoteConnectBtn = document.getElementById("remote-connect-btn");
+    var remoteSigInput = document.getElementById("remote-sig-input");
+    var remoteTokInput = document.getElementById("remote-token-input");
+    var remoteErrEl = document.getElementById("remote-connect-error");
+    if (remoteConnectBtn) {
+      remoteConnectBtn.addEventListener("click", function () {
+        var sig = remoteSigInput ? remoteSigInput.value.trim() : "";
+        var tok = remoteTokInput ? remoteTokInput.value.trim() : "";
+        if (!sig || !tok) {
+          if (remoteErrEl) {
+            remoteErrEl.textContent = "Enter both signaling URL and session token/secret.";
+            remoteErrEl.hidden = false;
+          }
+          return;
+        }
+        if (remoteErrEl) remoteErrEl.hidden = true;
+        token = tok;
+        remoteConfig = { signalingUrl: sig };
+        activateRemoteFallback(remoteConfig).then(function () {
+          startConnectedSession();
+        }).catch(function (err) {
+          if (remoteErrEl) {
+            remoteErrEl.textContent = (err && err.message) || "WebRTC connection failed.";
+            remoteErrEl.hidden = false;
+          }
+        });
+      });
+    }
     pickBtn.addEventListener("click", function () { fileInput.click(); });
     if (folderInput && pickFolderBtn &&
         "webkitdirectory" in HTMLInputElement.prototype) {
@@ -4143,6 +4388,19 @@
       addFiles(fileInput.files, "");
       fileInput.value = "";
     });
+    if (mediaPresetSelect && mediaPresetWarning && typeof window.FlitnixMediaOptimize !== "undefined") {
+      mediaPresetSelect.addEventListener("change", function () {
+        var info = window.FlitnixMediaOptimize.describePreset(mediaPresetSelect.value);
+        if (info.preset === "original") {
+          mediaPresetWarning.hidden = true;
+          mediaPresetWarning.textContent = "";
+        } else {
+          mediaPresetWarning.hidden = false;
+          mediaPresetWarning.textContent = "Output: " + info.outputFormat + " · " + info.outputResolution + ". " + info.qualityWarning + " " + info.metadataWarning + " " + info.videoNote;
+        }
+      });
+    }
+    initMobilePingControls();
     var sendPanel = document.getElementById("send-panel");
     if (sendPanel) {
       sendPanel.addEventListener("dragover", function (e) {
@@ -4176,6 +4434,7 @@
       if (sources.length) downloadSources(sources, downloadSelectedBtn);
     });
 
+    initMobilePingControls();
     if (!token) {
       // No pairing token in this load. No session was ever opened here,
       // so nothing "ended": the status line names the real next step.

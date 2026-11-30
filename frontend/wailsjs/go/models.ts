@@ -459,6 +459,8 @@ export namespace doctor {
 	    firewallState?: string;
 	    affectedPort?: number;
 	    command?: string;
+	    actionId?: string;
+	    actionLabel?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new DiagnosticItem(source);
@@ -474,6 +476,8 @@ export namespace doctor {
 	        this.firewallState = source["firewallState"];
 	        this.affectedPort = source["affectedPort"];
 	        this.command = source["command"];
+	        this.actionId = source["actionId"];
+	        this.actionLabel = source["actionLabel"];
 	    }
 	}
 	export class DiagnosticReport {
@@ -882,6 +886,30 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class CompactModeState {
+	    active: boolean;
+	    alwaysOnTop: boolean;
+	    savedWidth: number;
+	    savedHeight: number;
+	    savedX: number;
+	    savedY: number;
+	    hasSavedPos: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new CompactModeState(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.active = source["active"];
+	        this.alwaysOnTop = source["alwaysOnTop"];
+	        this.savedWidth = source["savedWidth"];
+	        this.savedHeight = source["savedHeight"];
+	        this.savedX = source["savedX"];
+	        this.savedY = source["savedY"];
+	        this.hasSavedPos = source["hasSavedPos"];
+	    }
+	}
 	export class DownloadView {
 	    id: string;
 	    fileId: string;
@@ -938,6 +966,38 @@ export namespace main {
 		    }
 		    return a;
 		}
+	}
+	export class FilePreviewView {
+	    id: string;
+	    name: string;
+	    size: number;
+	    category: string;
+	    mimeType: string;
+	    safePreview: boolean;
+	    thumbSupported: boolean;
+	    previewUrl?: string;
+	    thumbUrl?: string;
+	    textContent?: string;
+	    truncated?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new FilePreviewView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.size = source["size"];
+	        this.category = source["category"];
+	        this.mimeType = source["mimeType"];
+	        this.safePreview = source["safePreview"];
+	        this.thumbSupported = source["thumbSupported"];
+	        this.previewUrl = source["previewUrl"];
+	        this.thumbUrl = source["thumbUrl"];
+	        this.textContent = source["textContent"];
+	        this.truncated = source["truncated"];
+	    }
 	}
 	export class GuestRoomConfigView {
 	    destinationDir: string;
@@ -1489,11 +1549,11 @@ export namespace main {
 	    peerHostId: string;
 	    sas: string;
 	    isPinned: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new PeerPairSASPrompt(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.requestId = source["requestId"];
@@ -1594,6 +1654,56 @@ export namespace main {
 		    }
 		    return a;
 		}
+	}
+	export class PingAlertResult {
+	    delivered: boolean;
+	    muted: boolean;
+	    rateLimited: boolean;
+	    retryAfterSec?: number;
+	    activeSessions: number;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PingAlertResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.delivered = source["delivered"];
+	        this.muted = source["muted"];
+	        this.rateLimited = source["rateLimited"];
+	        this.retryAfterSec = source["retryAfterSec"];
+	        this.activeSessions = source["activeSessions"];
+	        this.message = source["message"];
+	    }
+	}
+	export class SchedulePeerTransferRequest {
+	    address: string;
+	    port?: number;
+	    expectedHostId?: string;
+	    expectedPubKey?: string;
+	    peerName?: string;
+	    shortCode?: string;
+	    pairingToken?: string;
+	    paths: string[];
+	    scheduledAtIso: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SchedulePeerTransferRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.address = source["address"];
+	        this.port = source["port"];
+	        this.expectedHostId = source["expectedHostId"];
+	        this.expectedPubKey = source["expectedPubKey"];
+	        this.peerName = source["peerName"];
+	        this.shortCode = source["shortCode"];
+	        this.pairingToken = source["pairingToken"];
+	        this.paths = source["paths"];
+	        this.scheduledAtIso = source["scheduledAtIso"];
+	    }
 	}
 	export class SessionConfigView {
 	    ip: string;
@@ -1710,6 +1820,13 @@ export namespace main {
 	    activeDestinationProfileId?: string;
 	    uploadBandwidthLimitBps: number;
 	    downloadBandwidthLimitBps: number;
+	    remoteModeEnabled: boolean;
+	    signalingUrl: string;
+	    signalingAuthToken?: string;
+	    stunUrls?: string[];
+	    turnUrls?: string[];
+	    turnUsername?: string;
+	    turnCredential?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new SettingsView(source);
@@ -1752,45 +1869,36 @@ export namespace main {
 	        this.transferConcurrencyMode = source["transferConcurrencyMode"];
 	        this.transferConcurrency = source["transferConcurrency"];
 	        this.organizationRule = source["organizationRule"];
-	        this.destinationProfiles = Array.isArray(source["destinationProfiles"])
-	            ? source["destinationProfiles"].map((d: any) => new settings.DestinationProfile(d))
-	            : undefined;
+	        this.destinationProfiles = this.convertValues(source["destinationProfiles"], settings.DestinationProfile);
 	        this.activeDestinationProfileId = source["activeDestinationProfileId"];
 	        this.uploadBandwidthLimitBps = source["uploadBandwidthLimitBps"];
 	        this.downloadBandwidthLimitBps = source["downloadBandwidthLimitBps"];
+	        this.remoteModeEnabled = source["remoteModeEnabled"];
+	        this.signalingUrl = source["signalingUrl"];
+	        this.signalingAuthToken = source["signalingAuthToken"];
+	        this.stunUrls = source["stunUrls"];
+	        this.turnUrls = source["turnUrls"];
+	        this.turnUsername = source["turnUsername"];
+	        this.turnCredential = source["turnCredential"];
 	    }
-	}
-	export class FilePreviewView {
-	    id: string;
-	    name: string;
-	    size: number;
-	    category: string;
-	    mimeType: string;
-	    safePreview: boolean;
-	    thumbSupported: boolean;
-	    previewUrl?: string;
-	    thumbUrl?: string;
-	    textContent?: string;
-	    truncated?: boolean;
-
-	    static createFrom(source: any = {}) {
-	        return new FilePreviewView(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.name = source["name"];
-	        this.size = source["size"];
-	        this.category = source["category"];
-	        this.mimeType = source["mimeType"];
-	        this.safePreview = source["safePreview"];
-	        this.thumbSupported = source["thumbSupported"];
-	        this.previewUrl = source["previewUrl"];
-	        this.thumbUrl = source["thumbUrl"];
-	        this.textContent = source["textContent"];
-	        this.truncated = source["truncated"];
-	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class SharedFileView {
 	    id: string;
@@ -1948,6 +2056,143 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class WatchFolderConfigRequest {
+	    name: string;
+	    localPath: string;
+	    peerDeviceId: string;
+	    peerAddress: string;
+	    direction: string;
+	    enabled: boolean;
+	    twoWayDeleteAuthorized: boolean;
+	    conflictPolicy?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WatchFolderConfigRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.localPath = source["localPath"];
+	        this.peerDeviceId = source["peerDeviceId"];
+	        this.peerAddress = source["peerAddress"];
+	        this.direction = source["direction"];
+	        this.enabled = source["enabled"];
+	        this.twoWayDeleteAuthorized = source["twoWayDeleteAuthorized"];
+	        this.conflictPolicy = source["conflictPolicy"];
+	    }
+	}
+
+}
+
+export namespace media {
+	
+	export class Capabilities {
+	    hasFfmpeg: boolean;
+	    ffmpegPath?: string;
+	    hasImageMagick: boolean;
+	    hasSips: boolean;
+	    supportsImageCompression: boolean;
+	    supportsHeic: boolean;
+	    heicLimitationReason?: string;
+	    supportsVideoOptimization: boolean;
+	    videoLimitationReason?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Capabilities(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.hasFfmpeg = source["hasFfmpeg"];
+	        this.ffmpegPath = source["ffmpegPath"];
+	        this.hasImageMagick = source["hasImageMagick"];
+	        this.hasSips = source["hasSips"];
+	        this.supportsImageCompression = source["supportsImageCompression"];
+	        this.supportsHeic = source["supportsHeic"];
+	        this.heicLimitationReason = source["heicLimitationReason"];
+	        this.supportsVideoOptimization = source["supportsVideoOptimization"];
+	        this.videoLimitationReason = source["videoLimitationReason"];
+	    }
+	}
+	export class EstimateItem {
+	    inputPath: string;
+	    fileName: string;
+	    kind: string;
+	    preset: string;
+	    originalBytes: number;
+	    estimatedBytes: number;
+	    reductionPercent: number;
+	    outputFormat: string;
+	    outputResolution: string;
+	    qualityWarning?: string;
+	    metadataWarning?: string;
+	    supported: boolean;
+	    limitationReason?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new EstimateItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.inputPath = source["inputPath"];
+	        this.fileName = source["fileName"];
+	        this.kind = source["kind"];
+	        this.preset = source["preset"];
+	        this.originalBytes = source["originalBytes"];
+	        this.estimatedBytes = source["estimatedBytes"];
+	        this.reductionPercent = source["reductionPercent"];
+	        this.outputFormat = source["outputFormat"];
+	        this.outputResolution = source["outputResolution"];
+	        this.qualityWarning = source["qualityWarning"];
+	        this.metadataWarning = source["metadataWarning"];
+	        this.supported = source["supported"];
+	        this.limitationReason = source["limitationReason"];
+	    }
+	}
+	export class EstimateSummary {
+	    preset: string;
+	    totalOriginalBytes: number;
+	    totalEstimatedBytes: number;
+	    totalReductionPercent: number;
+	    qualityWarning?: string;
+	    metadataWarning?: string;
+	    items: EstimateItem[];
+	
+	    static createFrom(source: any = {}) {
+	        return new EstimateSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.preset = source["preset"];
+	        this.totalOriginalBytes = source["totalOriginalBytes"];
+	        this.totalEstimatedBytes = source["totalEstimatedBytes"];
+	        this.totalReductionPercent = source["totalReductionPercent"];
+	        this.qualityWarning = source["qualityWarning"];
+	        this.metadataWarning = source["metadataWarning"];
+	        this.items = this.convertValues(source["items"], EstimateItem);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 
 }
 
@@ -2075,6 +2320,107 @@ export namespace power {
 
 }
 
+export namespace remote {
+	
+	export class StatusSnapshot {
+	    enabled: boolean;
+	    active: boolean;
+	    signalingUrl?: string;
+	    roomId?: string;
+	    connectedPeers: number;
+	    stunCount: number;
+	    turnCount: number;
+	    lastError?: string;
+	    metadataWarning: string;
+	    activePeerIds?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new StatusSnapshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.active = source["active"];
+	        this.signalingUrl = source["signalingUrl"];
+	        this.roomId = source["roomId"];
+	        this.connectedPeers = source["connectedPeers"];
+	        this.stunCount = source["stunCount"];
+	        this.turnCount = source["turnCount"];
+	        this.lastError = source["lastError"];
+	        this.metadataWarning = source["metadataWarning"];
+	        this.activePeerIds = source["activePeerIds"];
+	    }
+	}
+
+}
+
+export namespace schedule {
+	
+	export class ScheduledTransfer {
+	    id: string;
+	    peerHostId?: string;
+	    peerName: string;
+	    address: string;
+	    port?: number;
+	    expectedPubKey?: string;
+	    shortCode?: string;
+	    pairingToken?: string;
+	    paths: string[];
+	    // Go type: time
+	    scheduledAt: any;
+	    // Go type: time
+	    createdAt: any;
+	    // Go type: time
+	    updatedAt: any;
+	    state: string;
+	    error?: string;
+	    transferJobId?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScheduledTransfer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.peerHostId = source["peerHostId"];
+	        this.peerName = source["peerName"];
+	        this.address = source["address"];
+	        this.port = source["port"];
+	        this.expectedPubKey = source["expectedPubKey"];
+	        this.shortCode = source["shortCode"];
+	        this.pairingToken = source["pairingToken"];
+	        this.paths = source["paths"];
+	        this.scheduledAt = this.convertValues(source["scheduledAt"], null);
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	        this.state = source["state"];
+	        this.error = source["error"];
+	        this.transferJobId = source["transferJobId"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace session {
 	
 	export class ShortCodeView {
@@ -2105,6 +2451,94 @@ export namespace session {
 	        this.active = source["active"];
 	        this.used = source["used"];
 	        this.expired = source["expired"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
+export namespace settings {
+	
+	export class DestinationProfile {
+	    id: string;
+	    name: string;
+	    path: string;
+	    organizationRule: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DestinationProfile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.organizationRule = source["organizationRule"];
+	    }
+	}
+
+}
+
+export namespace sync {
+	
+	export class WatchFolder {
+	    id: string;
+	    name: string;
+	    localPath: string;
+	    peerDeviceId: string;
+	    peerAddress: string;
+	    direction: string;
+	    enabled: boolean;
+	    paused: boolean;
+	    twoWayDeleteAuthorized: boolean;
+	    conflictPolicy?: string;
+	    // Go type: time
+	    createdAt: any;
+	    // Go type: time
+	    lastSyncAt?: any;
+	    filesSynced: number;
+	    state: string;
+	    lastError?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WatchFolder(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.localPath = source["localPath"];
+	        this.peerDeviceId = source["peerDeviceId"];
+	        this.peerAddress = source["peerAddress"];
+	        this.direction = source["direction"];
+	        this.enabled = source["enabled"];
+	        this.paused = source["paused"];
+	        this.twoWayDeleteAuthorized = source["twoWayDeleteAuthorized"];
+	        this.conflictPolicy = source["conflictPolicy"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	        this.lastSyncAt = this.convertValues(source["lastSyncAt"], null);
+	        this.filesSynced = source["filesSynced"];
+	        this.state = source["state"];
+	        this.lastError = source["lastError"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2335,74 +2769,6 @@ export namespace version {
 	        this.architecture = source["architecture"];
 	        this.fullString = source["fullString"];
 	        this.isDev = source["isDev"];
-	    }
-	}
-
-}
-
-export namespace settings {
-
-	export class DestinationProfile {
-	    id: string;
-	    name: string;
-	    path: string;
-	    organizationRule: string;
-
-	    static createFrom(source: any = {}) {
-	        return new DestinationProfile(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.name = source["name"];
-	        this.path = source["path"];
-	        this.organizationRule = source["organizationRule"];
-	    }
-	}
-
-}
-
-export namespace schedule {
-
-	export class ScheduledTransfer {
-	    id: string;
-	    peerHostId?: string;
-	    peerName: string;
-	    address: string;
-	    port?: number;
-	    expectedPubKey?: string;
-	    shortCode?: string;
-	    pairingToken?: string;
-	    paths: string[];
-	    scheduledAt: any;
-	    createdAt: any;
-	    updatedAt: any;
-	    state: string;
-	    error?: string;
-	    transferJobId?: string;
-
-	    static createFrom(source: any = {}) {
-	        return new ScheduledTransfer(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.peerHostId = source["peerHostId"];
-	        this.peerName = source["peerName"];
-	        this.address = source["address"];
-	        this.port = source["port"];
-	        this.expectedPubKey = source["expectedPubKey"];
-	        this.shortCode = source["shortCode"];
-	        this.pairingToken = source["pairingToken"];
-	        this.paths = source["paths"];
-	        this.scheduledAt = source["scheduledAt"];
-	        this.createdAt = source["createdAt"];
-	        this.updatedAt = source["updatedAt"];
-	        this.state = source["state"];
-	        this.error = source["error"];
-	        this.transferJobId = source["transferJobId"];
 	    }
 	}
 

@@ -14,6 +14,10 @@ export function AddGuestSharedPaths(arg1) {
   return window['go']['main']['App']['AddGuestSharedPaths'](arg1);
 }
 
+export function AddWatchFolder(arg1) {
+  return window['go']['main']['App']['AddWatchFolder'](arg1);
+}
+
 export function ApplyHistoryRetentionNow() {
   return window['go']['main']['App']['ApplyHistoryRetentionNow']();
 }
@@ -54,6 +58,10 @@ export function CancelPeerTransfer(arg1) {
   return window['go']['main']['App']['CancelPeerTransfer'](arg1);
 }
 
+export function CancelScheduledTransfer(arg1) {
+  return window['go']['main']['App']['CancelScheduledTransfer'](arg1);
+}
+
 export function CancelUpload(arg1) {
   return window['go']['main']['App']['CancelUpload'](arg1);
 }
@@ -88,6 +96,10 @@ export function DeleteGuestTemplate(arg1) {
 
 export function DeleteHistoryRecord(arg1) {
   return window['go']['main']['App']['DeleteHistoryRecord'](arg1);
+}
+
+export function DeleteScheduledTransfer(arg1) {
+  return window['go']['main']['App']['DeleteScheduledTransfer'](arg1);
 }
 
 export function DenyPairing(arg1) {
@@ -126,6 +138,18 @@ export function EnsurePeerSessionShortCode() {
   return window['go']['main']['App']['EnsurePeerSessionShortCode']();
 }
 
+export function EnterCompactMode(arg1) {
+  return window['go']['main']['App']['EnterCompactMode'](arg1);
+}
+
+export function EstimateMediaOptimization(arg1, arg2) {
+  return window['go']['main']['App']['EstimateMediaOptimization'](arg1, arg2);
+}
+
+export function ExitCompactMode() {
+  return window['go']['main']['App']['ExitCompactMode']();
+}
+
 export function ExportGuestCollection(arg1) {
   return window['go']['main']['App']['ExportGuestCollection'](arg1);
 }
@@ -146,8 +170,20 @@ export function GetClipboardSyncStatus() {
   return window['go']['main']['App']['GetClipboardSyncStatus']();
 }
 
+export function GetCompactModeState() {
+  return window['go']['main']['App']['GetCompactModeState']();
+}
+
 export function GetGuestRoomState() {
   return window['go']['main']['App']['GetGuestRoomState']();
+}
+
+export function GetHistoryPreview(arg1) {
+  return window['go']['main']['App']['GetHistoryPreview'](arg1);
+}
+
+export function GetHistoryThumbnail(arg1) {
+  return window['go']['main']['App']['GetHistoryThumbnail'](arg1);
 }
 
 export function GetLocalHTTPSStatus() {
@@ -158,12 +194,32 @@ export function GetLocalPeerInfo() {
   return window['go']['main']['App']['GetLocalPeerInfo']();
 }
 
+export function GetMediaCapabilities() {
+  return window['go']['main']['App']['GetMediaCapabilities']();
+}
+
 export function GetNetworkState() {
   return window['go']['main']['App']['GetNetworkState']();
 }
 
 export function GetPairingStatus() {
   return window['go']['main']['App']['GetPairingStatus']();
+}
+
+export function GetPendingItemThumbnail(arg1, arg2) {
+  return window['go']['main']['App']['GetPendingItemThumbnail'](arg1, arg2);
+}
+
+export function GetPendingPeerSASPrompts() {
+  return window['go']['main']['App']['GetPendingPeerSASPrompts']();
+}
+
+export function GetRemoteFallbackLink(arg1) {
+  return window['go']['main']['App']['GetRemoteFallbackLink'](arg1);
+}
+
+export function GetRemoteStatus() {
+  return window['go']['main']['App']['GetRemoteStatus']();
 }
 
 export function GetSessionShortCode(arg1) {
@@ -174,8 +230,20 @@ export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }
 
+export function GetSharedFilePreview(arg1) {
+  return window['go']['main']['App']['GetSharedFilePreview'](arg1);
+}
+
+export function GetSharedFileThumbnail(arg1) {
+  return window['go']['main']['App']['GetSharedFileThumbnail'](arg1);
+}
+
 export function GetStorageStatus() {
   return window['go']['main']['App']['GetStorageStatus']();
+}
+
+export function GetUploadThumbnail(arg1) {
+  return window['go']['main']['App']['GetUploadThumbnail'](arg1);
 }
 
 export function GetVisibilityState() {
@@ -188,6 +256,14 @@ export function HideWindow() {
 
 export function InspectPeerTarget(arg1, arg2) {
   return window['go']['main']['App']['InspectPeerTarget'](arg1, arg2);
+}
+
+export function IsPingAlertsMuted() {
+  return window['go']['main']['App']['IsPingAlertsMuted']();
+}
+
+export function IsQueuePaused() {
+  return window['go']['main']['App']['IsQueuePaused']();
 }
 
 export function ListAuditEvents(arg1) {
@@ -230,6 +306,10 @@ export function ListPendingUploads() {
   return window['go']['main']['App']['ListPendingUploads']();
 }
 
+export function ListScheduledTransfers() {
+  return window['go']['main']['App']['ListScheduledTransfers']();
+}
+
 export function ListSessions() {
   return window['go']['main']['App']['ListSessions']();
 }
@@ -248,6 +328,10 @@ export function ListTextMessages(arg1) {
 
 export function ListTrustedDevices() {
   return window['go']['main']['App']['ListTrustedDevices']();
+}
+
+export function ListWatchFolders() {
+  return window['go']['main']['App']['ListWatchFolders']();
 }
 
 export function OpenDownloadFolder() {
@@ -278,28 +362,8 @@ export function PauseQueue() {
   return window['go']['main']['App']['PauseQueue']();
 }
 
-export function PrioritizeBatchItemNext(arg1, arg2) {
-  return window['go']['main']['App']['PrioritizeBatchItemNext'](arg1, arg2);
-}
-
-export function PrioritizeBatchNext(arg1) {
-  return window['go']['main']['App']['PrioritizeBatchNext'](arg1);
-}
-
-export function ReorderBatchItems(arg1, arg2) {
-  return window['go']['main']['App']['ReorderBatchItems'](arg1, arg2);
-}
-
-export function ResumeBatchItem(arg1, arg2) {
-  return window['go']['main']['App']['ResumeBatchItem'](arg1, arg2);
-}
-
-export function ResumeQueue() {
-  return window['go']['main']['App']['ResumeQueue']();
-}
-
-export function IsQueuePaused() {
-  return window['go']['main']['App']['IsQueuePaused']();
+export function PauseWatchFolder(arg1) {
+  return window['go']['main']['App']['PauseWatchFolder'](arg1);
 }
 
 export function PickExportDestination() {
@@ -328,6 +392,26 @@ export function PickGuestDestination() {
 
 export function PickGuestSharePaths(arg1) {
   return window['go']['main']['App']['PickGuestSharePaths'](arg1);
+}
+
+export function PickMediaFilesForOptimization() {
+  return window['go']['main']['App']['PickMediaFilesForOptimization']();
+}
+
+export function PickWatchFolderDirectory() {
+  return window['go']['main']['App']['PickWatchFolderDirectory']();
+}
+
+export function PingConnectedDevices(arg1) {
+  return window['go']['main']['App']['PingConnectedDevices'](arg1);
+}
+
+export function PrioritizeBatchItemNext(arg1, arg2) {
+  return window['go']['main']['App']['PrioritizeBatchItemNext'](arg1, arg2);
+}
+
+export function PrioritizeBatchNext(arg1) {
+  return window['go']['main']['App']['PrioritizeBatchNext'](arg1);
 }
 
 export function QueryTransferHistory(arg1) {
@@ -378,6 +462,10 @@ export function RejectUpload(arg1) {
   return window['go']['main']['App']['RejectUpload'](arg1);
 }
 
+export function RemoteSessionQR(arg1) {
+  return window['go']['main']['App']['RemoteSessionQR'](arg1);
+}
+
 export function RemoveExpectedParticipant(arg1) {
   return window['go']['main']['App']['RemoveExpectedParticipant'](arg1);
 }
@@ -398,6 +486,18 @@ export function RemoveTrustedDevice(arg1) {
   return window['go']['main']['App']['RemoveTrustedDevice'](arg1);
 }
 
+export function RemoveWatchFolder(arg1) {
+  return window['go']['main']['App']['RemoveWatchFolder'](arg1);
+}
+
+export function ReorderBatchItems(arg1, arg2) {
+  return window['go']['main']['App']['ReorderBatchItems'](arg1, arg2);
+}
+
+export function RescheduleTransfer(arg1, arg2) {
+  return window['go']['main']['App']['RescheduleTransfer'](arg1, arg2);
+}
+
 export function ResetSettings() {
   return window['go']['main']['App']['ResetSettings']();
 }
@@ -410,12 +510,28 @@ export function ResolvePeerPairingSAS(arg1, arg2) {
   return window['go']['main']['App']['ResolvePeerPairingSAS'](arg1, arg2);
 }
 
+export function ResolveRemoteSAS(arg1, arg2) {
+  return window['go']['main']['App']['ResolveRemoteSAS'](arg1, arg2);
+}
+
 export function RestoreWindow() {
   return window['go']['main']['App']['RestoreWindow']();
 }
 
 export function ResumeBatch(arg1) {
   return window['go']['main']['App']['ResumeBatch'](arg1);
+}
+
+export function ResumeBatchItem(arg1, arg2) {
+  return window['go']['main']['App']['ResumeBatchItem'](arg1, arg2);
+}
+
+export function ResumeQueue() {
+  return window['go']['main']['App']['ResumeQueue']();
+}
+
+export function ResumeWatchFolder(arg1) {
+  return window['go']['main']['App']['ResumeWatchFolder'](arg1);
 }
 
 export function RevealHistoryFile(arg1) {
@@ -450,32 +566,12 @@ export function SaveSettings(arg1) {
   return window['go']['main']['App']['SaveSettings'](arg1);
 }
 
-export function SelectDownloadDirectory() {
-  return window['go']['main']['App']['SelectDownloadDirectory']();
-}
-
 export function SchedulePeerTransfer(arg1) {
   return window['go']['main']['App']['SchedulePeerTransfer'](arg1);
 }
 
-export function ListScheduledTransfers() {
-  return window['go']['main']['App']['ListScheduledTransfers']();
-}
-
-export function RescheduleTransfer(arg1, arg2) {
-  return window['go']['main']['App']['RescheduleTransfer'](arg1, arg2);
-}
-
-export function CancelScheduledTransfer(arg1) {
-  return window['go']['main']['App']['CancelScheduledTransfer'](arg1);
-}
-
-export function DeleteScheduledTransfer(arg1) {
-  return window['go']['main']['App']['DeleteScheduledTransfer'](arg1);
-}
-
-export function SwitchDestinationProfile(arg1) {
-  return window['go']['main']['App']['SwitchDestinationProfile'](arg1);
+export function SelectDownloadDirectory() {
+  return window['go']['main']['App']['SelectDownloadDirectory']();
 }
 
 export function SendTextMessage(arg1, arg2) {
@@ -502,6 +598,10 @@ export function SetClipboardSyncPaused(arg1) {
   return window['go']['main']['App']['SetClipboardSyncPaused'](arg1);
 }
 
+export function SetCompactAlwaysOnTop(arg1) {
+  return window['go']['main']['App']['SetCompactAlwaysOnTop'](arg1);
+}
+
 export function SetDeviceAutoApprove(arg1, arg2) {
   return window['go']['main']['App']['SetDeviceAutoApprove'](arg1, arg2);
 }
@@ -510,12 +610,28 @@ export function SetDevicePolicy(arg1, arg2) {
   return window['go']['main']['App']['SetDevicePolicy'](arg1, arg2);
 }
 
+export function SetPingAlertsMuted(arg1) {
+  return window['go']['main']['App']['SetPingAlertsMuted'](arg1);
+}
+
 export function SetQRSharingPaused(arg1) {
   return window['go']['main']['App']['SetQRSharingPaused'](arg1);
 }
 
 export function SetVisibilityMode(arg1) {
   return window['go']['main']['App']['SetVisibilityMode'](arg1);
+}
+
+export function SetWatchFolderEnabled(arg1, arg2) {
+  return window['go']['main']['App']['SetWatchFolderEnabled'](arg1, arg2);
+}
+
+export function SetWatchFolderTwoWayDelete(arg1, arg2) {
+  return window['go']['main']['App']['SetWatchFolderTwoWayDelete'](arg1, arg2);
+}
+
+export function ShareFilesWithOptimization(arg1, arg2) {
+  return window['go']['main']['App']['ShareFilesWithOptimization'](arg1, arg2);
 }
 
 export function SleepInhibition() {
@@ -534,12 +650,32 @@ export function StartGuestRoomWithConfig(arg1) {
   return window['go']['main']['App']['StartGuestRoomWithConfig'](arg1);
 }
 
+export function StartRemoteRoom(arg1) {
+  return window['go']['main']['App']['StartRemoteRoom'](arg1);
+}
+
 export function StartSession(arg1) {
   return window['go']['main']['App']['StartSession'](arg1);
 }
 
 export function StartSessionWithConfig(arg1) {
   return window['go']['main']['App']['StartSessionWithConfig'](arg1);
+}
+
+export function StopRemoteRoom() {
+  return window['go']['main']['App']['StopRemoteRoom']();
+}
+
+export function SwitchDestinationProfile(arg1) {
+  return window['go']['main']['App']['SwitchDestinationProfile'](arg1);
+}
+
+export function SyncWatchFolderNow(arg1) {
+  return window['go']['main']['App']['SyncWatchFolderNow'](arg1);
+}
+
+export function ToggleCompactMode(arg1) {
+  return window['go']['main']['App']['ToggleCompactMode'](arg1);
 }
 
 export function ToggleQuietMode() {
@@ -556,28 +692,4 @@ export function TriggerNearbyScan() {
 
 export function UpdateExpectedParticipant(arg1) {
   return window['go']['main']['App']['UpdateExpectedParticipant'](arg1);
-}
-
-export function GetSharedFileThumbnail(arg1) {
-  return window['go']['main']['App']['GetSharedFileThumbnail'](arg1);
-}
-
-export function GetSharedFilePreview(arg1) {
-  return window['go']['main']['App']['GetSharedFilePreview'](arg1);
-}
-
-export function GetPendingItemThumbnail(arg1, arg2) {
-  return window['go']['main']['App']['GetPendingItemThumbnail'](arg1, arg2);
-}
-
-export function GetUploadThumbnail(arg1) {
-  return window['go']['main']['App']['GetUploadThumbnail'](arg1);
-}
-
-export function GetHistoryThumbnail(arg1) {
-  return window['go']['main']['App']['GetHistoryThumbnail'](arg1);
-}
-
-export function GetHistoryPreview(arg1) {
-  return window['go']['main']['App']['GetHistoryPreview'](arg1);
 }

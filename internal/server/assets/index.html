@@ -96,6 +96,17 @@
         <li>Pause active VPN clients on either device if local LAN traffic is routed away.</li>
         <li>If pages fail to load, open Connection Doctor on desktop to verify TCP port 43821 in your host firewall.</li>
       </ul>
+      <div id="remote-fallback-panel" class="remote-fallback-panel" style="margin-top: 0.75rem;">
+        <p class="muted" style="font-size: 0.84rem; margin-bottom: 0.45rem;">
+          <strong>Remote WebRTC Fallback (Optional):</strong> Only use when Wi-Fi Client Isolation blocks direct LAN access and Remote Mode is enabled on desktop. Signaling relays observe connection metadata but never store files; payloads are end-to-end encrypted.
+        </p>
+        <div class="code-row" style="flex-wrap: wrap; gap: 0.45rem;">
+          <input id="remote-sig-input" class="text-input" type="url" placeholder="Signaling URL (wss://relay.example.com/ws)" aria-label="Signaling URL" style="flex: 1 1 200px;">
+          <input id="remote-token-input" class="text-input" type="password" placeholder="Session token / room secret" aria-label="Session token" style="flex: 1 1 160px;">
+          <button type="button" class="btn btn--small" id="remote-connect-btn">Connect via WebRTC</button>
+        </div>
+        <p class="code-error" id="remote-connect-error" hidden role="alert"></p>
+      </div>
     </details>
   </section>
 
@@ -125,6 +136,18 @@
         Mobile browsers throttle or pause transfers when the screen turns off or the tab is hidden. Keep this tab open for best reliability.
       </p>
       <div class="awareness-card__control" id="wake-lock-container"></div>
+      <div id="ping-alert-controls" style="margin-top: 0.65rem; padding-top: 0.6rem; border-top: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 0.4rem;">
+        <div style="display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center;">
+          <button type="button" class="btn btn--small btn--ghost" id="ping-audio-enable-btn">Enable Ping Alerts</button>
+          <button type="button" class="btn btn--small btn--ghost" id="ping-mute-btn" hidden>Mute Alerts</button>
+          <button type="button" class="btn btn--small btn--ghost" id="ping-desktop-btn">Ping Desktop</button>
+        </div>
+        <p class="muted" style="font-size: 0.78rem; margin: 0;">Local alert only (no GPS). Sound and vibration require user opt-in and only fire while this browser page is active.</p>
+        <div id="ping-alert-banner" hidden role="alert" style="padding: 0.55rem 0.7rem; border-radius: 8px; background: rgba(59,130,246,0.18); border: 1px solid rgba(59,130,246,0.5); display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+          <span id="ping-alert-banner-text"></span>
+          <button type="button" class="btn btn--small btn--ghost" id="ping-alert-dismiss">Dismiss</button>
+        </div>
+      </div>
     </section>
 
     <section class="panel" id="send-panel">
@@ -137,6 +160,17 @@
         </div>
       </div>
       <p class="muted" data-i18n="mobile.sendDesc">Select photos, videos, documents, or folders in original quality. Each transfer starts after desktop approval.</p>
+      <div class="media-opt-row" style="margin: 0.45rem 0 0.6rem; display: flex; flex-direction: column; gap: 0.3rem;">
+        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+          <label for="media-preset-select" class="muted" style="font-size: 0.84rem;">Media quality:</label>
+          <select id="media-preset-select" class="theme-select" aria-label="Media quality preset">
+            <option value="original" selected>Original Quality (Recommended)</option>
+            <option value="smaller_jpeg">Smaller JPEG (Images, strips EXIF)</option>
+            <option value="resize_1920">Resize Images (Max 1920px, strips EXIF)</option>
+          </select>
+        </div>
+        <p id="media-preset-warning" class="muted" hidden style="font-size: 0.8rem; margin: 0;"></p>
+      </div>
       <input id="file-input" type="file" multiple hidden>
       <input id="folder-input" type="file" webkitdirectory directory multiple hidden>
       <ul class="queue" id="queue" aria-live="polite"></ul>
@@ -256,6 +290,8 @@
 <script src="/static/sha256.min.js"></script>
 <script src="/static/nacl-fast.min.js"></script>
 <script src="/static/device-crypto.js"></script>
+<script src="/static/remote-webrtc.js"></script>
+<script src="/static/media-optimize.js"></script>
 <script src="/static/upload-client.js"></script>
 <script src="/static/app.js"></script>
 </body>
