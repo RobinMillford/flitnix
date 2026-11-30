@@ -449,9 +449,22 @@ func (s *Service) DeclareBatchItemWithDigest(sessionKey, root, relativePath, raw
 
 // DeclareBatchItemPreReserved records a batch item whose storage capacity was
 // already atomically reserved by an enclosing batch reservation.
+//
+// Watch-folder sync batches intentionally declare an empty receive root plus a
+// non-empty folder-relative path: publication goes through a per-upload Store
+// override installed by SetUploadTargetDir, which commits with
+// OpenPartDirectRelative. The only invalid pairing is a root without a
+// relative path. Relative paths are validated here as well as at commit time.
 func (s *Service) DeclareBatchItemPreReserved(sessionKey, root, relativePath, rawName string, size int64, expectedSHA256, deviceID string) (Upload, error) {
-	if (root == "") != (relativePath == "") {
+	if root != "" && relativePath == "" {
 		return Upload{}, ErrInvalidUpload
+	}
+	if relativePath != "" {
+		clean, err := SanitizeRelativePath(relativePath)
+		if err != nil {
+			return Upload{}, err
+		}
+		relativePath = clean
 	}
 	return s.declareWithQuota(sessionKey, rawName, root, relativePath, size, true, expectedSHA256, deviceID, false)
 }

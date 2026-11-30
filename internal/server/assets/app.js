@@ -3659,6 +3659,7 @@
       });
     }).then(function (sessionResp) {
       token = sessionResp.token;
+      if (sessionResp.deviceId) mobilePingState.deviceId = sessionResp.deviceId;
       try {
         if (window.history && window.history.replaceState) {
           window.history.replaceState(null, "", "#device=" + encodeURIComponent(sessionResp.deviceId));
@@ -4198,7 +4199,7 @@
   // ------------------------------------------------------------------
   // Find My Device / Ping Alerts (G32) — local alert only, user opt-in
   // ------------------------------------------------------------------
-  var mobilePingState = { audioEnabled: false, muted: false, audioCtx: null };
+  var mobilePingState = { audioEnabled: false, muted: false, audioCtx: null, deviceId: "" };
 
   function playMobilePingChime() {
     if (!mobilePingState.audioEnabled || mobilePingState.muted) return;
@@ -4231,6 +4232,10 @@
 
   function handleIncomingPingAlert(payload) {
     if (mobilePingState.muted) return;
+    // A targeted ping is only shown on the named device; broadcasts omit the
+    // field and still reach every connected session.
+    var target = payload && payload.targetDeviceId ? String(payload.targetDeviceId) : "";
+    if (target && mobilePingState.deviceId && target.toLowerCase() !== mobilePingState.deviceId.toLowerCase()) return;
     var banner = document.getElementById("ping-alert-banner");
     var bannerText = document.getElementById("ping-alert-banner-text");
     var msg = (payload && payload.message) ? payload.message : "Find My Device ping from Desktop!";
@@ -4245,7 +4250,13 @@
     playMobilePingChime();
   }
 
+  var mobilePingControlsInitialized = false;
   function initMobilePingControls() {
+    // This helper is reached from two boot paths. Registering twice makes one
+    // "Ping Desktop" tap send two requests (the second gets a 429) and makes
+    // mute toggles double-fire.
+    if (mobilePingControlsInitialized) return;
+    mobilePingControlsInitialized = true;
     var enableBtn = document.getElementById("ping-audio-enable-btn");
     var muteBtn = document.getElementById("ping-mute-btn");
     var pingDesktopBtn = document.getElementById("ping-desktop-btn");

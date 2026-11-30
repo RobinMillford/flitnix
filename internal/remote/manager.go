@@ -543,8 +543,15 @@ func (m *Manager) runManagedHandshake(
 		return
 	}
 
+	// Browser clients send the session token in the proof step, after checking
+	// the host identity pin. Go clients may still use the legacy hello field.
+	authToken := peerHello.AuthToken
+	if peerProof.AuthToken != "" {
+		authToken = peerProof.AuthToken
+	}
+
 	// Enforce Trusted Devices, Visibility, Active Session, and SAS confirmation.
-	if !m.authorizePeer(peerHello.IdentityID, peerHello.DeviceName, sasDisp, peerHello.AuthToken) {
+	if !m.authorizePeer(peerHello.IdentityID, peerHello.DeviceName, sasDisp, authToken) {
 		fail(ErrPeerRejected)
 		return
 	}

@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -59,6 +61,26 @@ func TestCompactModeWindowRestoreAndMultiMonitor(t *testing.T) {
 	}
 	if mock.w != 1440 || mock.h != 900 || mock.x != -1920 || mock.y != 120 {
 		t.Fatalf("expected window restored to 1440x900 @ (-1920,120), got %dx%d @ (%d,%d)", mock.w, mock.h, mock.x, mock.y)
+	}
+}
+
+func TestCompactModeRestoresSmallWindowExactly(t *testing.T) {
+	app := newIsolatedApp(t)
+	t.Cleanup(func() { app.shutdown(context.Background()) })
+	app.startup(context.Background())
+
+	mock := &mockWindowOps{w: 500, h: 400, x: 40, y: 60}
+	app.compactMgr = &compactManager{ops: mock}
+	app.EnterCompactMode(false)
+	restored := app.ExitCompactMode()
+	if restored.Active {
+		t.Fatalf("compact mode still active: %+v", restored)
+	}
+	if mock.w != 500 || mock.h != 400 || mock.x != 40 || mock.y != 60 {
+		t.Fatalf("small window not restored exactly: %dx%d @ (%d,%d)", mock.w, mock.h, mock.x, mock.y)
+	}
+	if mock.minW > 300 || mock.minH > 300 {
+		t.Fatalf("exit permanently enlarged the minimum size to %dx%d", mock.minW, mock.minH)
 	}
 }
 
@@ -125,7 +147,22 @@ func TestPingConnectedDevicesRateLimitMuteAndAuth(t *testing.T) {
 
 func TestHTTPPingAlertEndpointRateLimitAndMute(t *testing.T) {
 	sessMgr := session.NewManager(session.Config{})
-	sess, _ := sessMgr.Create()
+	devStore, err := devices.NewStore("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev, err := devStore.Add("Ping Phone", pub, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := sessMgr.CreateForDevice(dev.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	hub := events.NewHub()
 	defer hub.Close()
 
@@ -133,6 +170,7 @@ func TestHTTPPingAlertEndpointRateLimitAndMute(t *testing.T) {
 	srv := server.New(server.Config{
 		Services: &server.Services{
 			Sessions:    sessMgr,
+			Devices:     devStore,
 			Events:      hub,
 			PingLimiter: server.NewPingRateLimiter(5*time.Second, time.Now),
 			IsPingMuted: func() bool { return muted },
@@ -149,6 +187,19 @@ func TestHTTPPingAlertEndpointRateLimitAndMute(t *testing.T) {
 	unauthResp.Body.Close()
 	if unauthResp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("expected 401 unauthorized, got %d", unauthResp.StatusCode)
+	}
+
+	// A valid but untrusted QR session cannot ping the desktop.
+	qrSess, _ := sessMgr.Create()
+	qrReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/ping-alert", bytes.NewReader([]byte(`{}`)))
+	qrReq.Header.Set("Authorization", "Bearer "+qrSess.Token())
+	qrResp, err := http.DefaultClient.Do(qrReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	qrResp.Body.Close()
+	if qrResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("untrusted QR ping = %d; want 403", qrResp.StatusCode)
 	}
 
 	// Authenticated first ping succeeds.

@@ -167,17 +167,19 @@ func (a *App) ExitCompactMode() CompactModeState {
 	if !m.state.Active {
 		return m.state
 	}
+	// Restore the exact geometry captured on entry. Clamping small windows to
+	// fullMinWidth/Height or forcing that permanent minimum here would make the
+	// original size impossible to recover (and prevents shrinking it again).
 	restoreW := m.state.SavedWidth
 	restoreH := m.state.SavedHeight
-	if restoreW < fullMinWidth || restoreH < fullMinHeight {
-		restoreW = defaultFullWidth
-		restoreH = defaultFullHeight
+	if restoreW <= 0 || restoreH <= 0 {
+		restoreW, restoreH = defaultFullWidth, defaultFullHeight
 	}
 	m.state.Active = false
 	m.state.AlwaysOnTop = false
 
 	m.ops.SetAlwaysOnTop(false)
-	m.ops.SetMinSize(fullMinWidth, fullMinHeight)
+	m.ops.SetMinSize(compactMinWidth, compactMinHeight)
 	m.ops.SetSize(restoreW, restoreH)
 	if m.state.HasSavedPos {
 		m.ops.SetPosition(m.state.SavedX, m.state.SavedY)
@@ -239,10 +241,9 @@ func (a *App) PingConnectedDevices(targetDeviceID string) (PingAlertResult, erro
 		}, nil
 	}
 
+	// One cooldown for the desktop sender: alternating target IDs must not
+	// bypass the rate limit.
 	rateKey := "desktop-ping"
-	if targetID != "" {
-		rateKey = "desktop-ping:" + targetID
-	}
 	if a.pingLimiter != nil {
 		if ok, retry := a.pingLimiter.Allow(rateKey); !ok {
 			secs := int(math.Ceil(retry.Seconds()))

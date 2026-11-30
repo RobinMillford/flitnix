@@ -29,6 +29,17 @@ function loadRemoteEnv() {
   return ctx
 }
 
+test('remote handshake sends the session token only after host pin verification', () => {
+  const src = fs.readFileSync(path.join(assetsDir, 'remote-webrtc.js'), 'utf8')
+  const helloStart = src.indexOf('step: "hello"')
+  const proofStart = src.indexOf('step: "proof"')
+  assert.ok(helloStart > 0 && proofStart > helloStart, 'expected hello before proof in handshake')
+  const helloBlock = src.slice(helloStart, src.indexOf('}));', helloStart))
+  assert.ok(!helloBlock.includes('authToken'), 'session token must not be sent in hello')
+  const proofBlock = src.slice(proofStart, src.indexOf('}));', proofStart))
+  assert.match(proofBlock, /authToken:\s*cfg\.token/, 'session token must be sent in proof')
+})
+
 test('FlitnixRemoteWebRTC derives deterministic roomId and rejects missing signaling URL', async () => {
   const ctx = loadRemoteEnv()
   const mod = ctx.FlitnixRemoteWebRTC

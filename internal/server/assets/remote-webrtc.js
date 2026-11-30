@@ -380,8 +380,7 @@
           publicKeyHex: bytesToHex(kp.publicKey),
           deviceName: cfg.deviceName || "Mobile Browser",
           commitHex: bytesToHex(commit),
-          dtlsFingerprint: localDTLS,
-          authToken: cfg.token || ""
+          dtlsFingerprint: localDTLS
         }));
 
         nextHS().then(function (hostHello) {
@@ -424,10 +423,17 @@
             var tHash = sha256Bytes(transcript);
             var sas = deriveSAS(kShared, nh, tHash);
 
+            // Disclose the session token only after the host's Ed25519 public
+            // key was checked against the QR pin above. A relay that does not
+            // know the pinned key cannot harvest the token by forging hello.
+            if (cfg.token && !cfg.hostPubHex && !cfg.hostId) {
+              throw new Error("Host identity pin is required before sending a session token over a relay. Use the full QR link (it includes the host identity) instead of a bare signaling URL and token.");
+            }
             var clientProof = bytesToHex(getNacl().sign.detached(concatBytes(utf8Bytes(CLIENT_PROOF_TAG), tHash), kp.secretKey));
             dc.send(JSON.stringify({
               step: "proof",
-              proofSigHex: clientProof
+              proofSigHex: clientProof,
+              authToken: cfg.token || ""
             }));
 
             return nextHS().then(function (hostProof) {

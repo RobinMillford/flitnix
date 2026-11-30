@@ -28,7 +28,7 @@ const (
 
 	// Keep WebRTC SCTP DataChannel chunks <= 32 KiB for broad browser compatibility
 	// and bounded per-stream memory usage.
-	maxTunnelChunkSize = 32 * 1024
+	maxTunnelChunkSize   = 32 * 1024
 	maxConcurrentStreams = 16
 )
 
@@ -152,7 +152,8 @@ func isAllowedTunnelPath(rawPath string) bool {
 	}
 	return rawPath == "/ping" ||
 		rawPath == "/healthz" ||
-		strings.HasPrefix(rawPath, "/api/")
+		strings.HasPrefix(rawPath, "/api/") ||
+		strings.HasPrefix(rawPath, "/guest-api/")
 }
 
 func (m *TunnelMux) onReqStart(streamID uint32, payload []byte) {

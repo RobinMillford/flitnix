@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/itsyamin/flitnix/internal/events"
+	"github.com/itsyamin/flitnix/internal/session"
 )
 
 const DefaultPingCooldown = 5 * time.Second
@@ -77,8 +78,21 @@ func handlePingAlert(svcs *Services) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
+		// Pinging the desktop is a trusted-device capability: a valid QR
+		// session is not enough. Cooldown is keyed by the enrolled device so
+		// minting a fresh session cannot bypass it.
+		if sess.DeviceID() == "" || sess.Kind() != session.KindDevice {
+			writeErrorCode(w, http.StatusForbidden, "ping requires a trusted device", "untrusted_ping_peer")
+			return
+		}
+		if svcs.Devices != nil {
+			if _, ok := svcs.Devices.Get(sess.DeviceID()); !ok {
+				writeErrorCode(w, http.StatusForbidden, "device is no longer trusted", "untrusted_ping_peer")
+				return
+			}
+		}
 		if svcs.PingLimiter != nil {
-			if ok, retry := svcs.PingLimiter.Allow("sess:" + sess.Key()); !ok {
+			if ok, retry := svcs.PingLimiter.Allow("device:" + sess.DeviceID()); !ok {
 				secs := int(math.Ceil(retry.Seconds()))
 				if secs < 1 {
 					secs = 1

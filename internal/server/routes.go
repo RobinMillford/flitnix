@@ -1485,8 +1485,8 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 			// if anything ever grew inside it.
 			if resolvedRoot != "" {
 				if resolvedRoot != "" {
-				_ = svcs.Transfers.Store().DiscardFolderRoot(resolvedRoot)
-			}
+					_ = svcs.Transfers.Store().DiscardFolderRoot(resolvedRoot)
+				}
 			}
 			for _, id := range declared {
 				_ = svcs.Transfers.Cancel(id)
@@ -1508,6 +1508,14 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 				if tErr := svcs.Transfers.SetUploadTargetDir(up.ID, syncFolder.ID, syncFolder.LocalPath); tErr != nil {
 					abort(tErr)
 					return
+				}
+				// The watch folder's conflict policy must reach the commit path,
+				// otherwise updates are published as "name (1)" duplicates.
+				if manifest.ConflictPolicy != "" {
+					if pErr := svcs.Transfers.SetUploadConflictPolicy(up.ID, transfer.NormalizeConflictPolicy(manifest.ConflictPolicy)); pErr != nil {
+						abort(pErr)
+						return
+					}
 				}
 			}
 			if devName != "" {
