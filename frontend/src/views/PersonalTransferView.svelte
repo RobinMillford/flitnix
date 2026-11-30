@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { main, netenv, transfer, devices, session, clipboard } from '../../wailsjs/go/models'
+  import { GetSharedFilePreview, GetUploadThumbnail, GetPendingItemThumbnail } from '../../wailsjs/go/main/App.js'
   import { formatBytes, percent, speed, calcEta, fmtTime, openExternalURL } from '../utils'
   import ProgressBar from '../components/ProgressBar.svelte'
+  import FilePreviewModal from '../components/FilePreviewModal.svelte'
 
   export let sessions: main.SessionView[] = []
   export let pending: main.UploadView[] = []
@@ -45,12 +47,47 @@
   export let clearAllShared: () => void = () => {}
   export let decide: (u: main.UploadView, approve: boolean) => void = () => {}
   export let decideBatch: (b: main.BatchView, approve: boolean) => void = () => {}
+  export let decideBatchWithPolicy: (b: main.BatchView, policy: string) => void = () => {}
   export let cancelUpload: (id: string) => void = () => {}
   export let cancelBatch: (b: main.BatchView) => void = () => {}
   export let pauseBatch: (b: main.BatchView) => void = () => {}
   export let resumeBatch: (b: main.BatchView) => void = () => {}
   export let discardBatch: (b: main.BatchView) => void = () => {}
   export let discardUpload: (id: string) => void = () => {}
+  export let queuePaused: boolean = false
+  export let toggleQueuePaused: () => void = () => {}
+  export let pauseBatchItem: (batchId: string, itemId: string) => void = () => {}
+  export let resumeBatchItem: (batchId: string, itemId: string) => void = () => {}
+  export let prioritizeBatchItem: (batchId: string, itemId: string) => void = () => {}
+  export let prioritizeBatch: (b: main.BatchView) => void = () => {}
+  export let reorderBatchItems: (batchId: string, itemIds: string[]) => void = () => {}
+
+  let expandedBatchQueueIds: Record<string, boolean> = {}
+  let dragItemState: { batchId: string; itemId: string } | null = null
+
+  function toggleBatchQueueDetails(batchId: string) {
+    expandedBatchQueueIds = { ...expandedBatchQueueIds, [batchId]: !expandedBatchQueueIds[batchId] }
+  }
+
+  function onQueueItemDragStart(batchId: string, itemId: string) {
+    dragItemState = { batchId, itemId }
+  }
+
+  function onQueueItemDrop(batch: main.BatchView, targetItemId: string) {
+    if (!dragItemState || dragItemState.batchId !== batch.id || dragItemState.itemId === targetItemId) {
+      dragItemState = null
+      return
+    }
+    const ids = batch.items.map((it) => it.id)
+    const fromIdx = ids.indexOf(dragItemState.itemId)
+    const toIdx = ids.indexOf(targetItemId)
+    dragItemState = null
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return
+    const nextIds = [...ids]
+    const [moved] = nextIds.splice(fromIdx, 1)
+    nextIds.splice(toIdx, 0, moved)
+    reorderBatchItems(batch.id, nextIds)
+  }
   export let sendTextAction: () => void = () => {}
   export let clearTextAction: () => void = () => {}
   export let copyTextToClipboard: (text: string) => void = () => {}
@@ -81,6 +118,78 @@
   }
 
   let networkDetailsOpen: boolean = false
+  let sharedViewMode: 'list' | 'grid' = 'list'
+  let failedSharedThumbs: Record<string, boolean> = {}
+  let pendingThumbUrls: Record<string, string> = {}
+
+  let previewOpen = false
+  let previewLoading = false
+  let previewData: main.FilePreviewView | null = null
+  let previewError = ''
+  let previewIndex = -1
+
+  $: previewableFiles = files.filter((f) => f.previewSupported)
+
+  async function openSharedPreview(fileId: string): Promise<void> {
+    previewIndex = previewableFiles.findIndex((f) => f.id === fileId)
+    previewOpen = true
+    previewLoading = true
+    previewError = ''
+    previewData = null
+    try {
+      previewData = await GetSharedFilePreview(fileId)
+    } catch (err: any) {
+      previewError = err?.message || String(err)
+    } finally {
+      previewLoading = false
+    }
+  }
+
+  function stepSharedPreview(delta: number): void {
+    const nextIdx = previewIndex + delta
+    if (nextIdx >= 0 && nextIdx < previewableFiles.length) {
+      void openSharedPreview(previewableFiles[nextIdx].id)
+    }
+  }
+
+  async function refreshPendingThumbs(): Promise<void> {
+    const nextMap: Record<string, string> = {}
+    for (const u of pending) {
+      if (!u.thumbSupported) continue
+      const key = `u:${u.id}`
+      if (pendingThumbUrls[key]) {
+        nextMap[key] = pendingThumbUrls[key]
+        continue
+      }
+      try {
+        const url = await GetUploadThumbnail(u.id)
+        if (url) nextMap[key] = url
+      } catch {
+        // fallback to badge
+      }
+    }
+    for (const b of pendingBatches) {
+      for (const item of b.items.slice(0, 4)) {
+        if (!item.thumbSupported) continue
+        const key = `b:${b.id}:${item.id}`
+        if (pendingThumbUrls[key]) {
+          nextMap[key] = pendingThumbUrls[key]
+          continue
+        }
+        try {
+          const url = await GetPendingItemThumbnail(b.id, item.id)
+          if (url) nextMap[key] = url
+        } catch {
+          // fallback to badge
+        }
+      }
+    }
+    pendingThumbUrls = nextMap
+  }
+
+  $: if (pending.length > 0 || pendingBatches.length > 0) {
+    void refreshPendingThumbs()
+  }
 
   $: currentNetwork = interfaces.length === 1
     ? interfaces[0]
@@ -120,6 +229,9 @@
     const item = currentItem(b)
     if (b.state === 'paused') return 'Paused — partial bytes saved'
     if (b.state === 'interrupted') return item ? `Interrupted on ${item.displayName} — ready to resume` : 'Interrupted — ready to resume'
+    if (b.state === 'completed' && b.skippedCount && b.skippedCount > 0) {
+      return `Completed (${b.skippedCount} duplicate${b.skippedCount === 1 ? '' : 's'} skipped)`
+    }
     if (item && item.resumable && item.state === 'transferring') return `Resuming ${item.displayName}`
     if (item && item.state === 'transferring') return `Uploading ${item.displayName}`
     return 'Queued'
@@ -578,10 +690,18 @@
         <div class="dock-title-group">
           <span class="dock-pulse"></span>
           <h4>Active Transfers</h4>
+          {#if queuePaused}
+            <span class="badge warn">Queue Paused</span>
+          {/if}
         </div>
-        <span class="dock-badge">
-          {uploads.filter(activeUpload).length + downloads.filter(activeDownload).length + batches.filter(activeBatch).length} in progress
-        </span>
+        <div class="header-right-actions">
+          <button type="button" class="button ghost small" on:click={toggleQueuePaused} disabled={isBusy('queue-toggle')}>
+            {queuePaused ? 'Resume Queue' : 'Pause Queue'}
+          </button>
+          <span class="dock-badge">
+            {uploads.filter(activeUpload).length + downloads.filter(activeDownload).length + batches.filter(activeBatch).length} in progress
+          </span>
+        </div>
       </div>
 
       <div class="dock-cards-list">
@@ -622,6 +742,14 @@
                 <span>↙ Receiving Batch from Phone</span>
               </div>
               <div class="header-right-actions">
+                {#if b.items.length > 1}
+                  <button type="button" class="button ghost small" on:click={() => toggleBatchQueueDetails(b.id)}>
+                    {expandedBatchQueueIds[b.id] ? 'Hide Queue' : `Queue (${b.items.length})`}
+                  </button>
+                {/if}
+                {#if batches.filter(activeBatch).length > 1}
+                  <button type="button" class="button ghost small" on:click={() => prioritizeBatch(b)} disabled={isBusy(`prio-batch:${b.id}`)}>Prioritize Batch</button>
+                {/if}
                 {#if b.state === 'paused'}
                   <button type="button" class="button primary small" on:click={() => resumeBatch(b)} disabled={isBusy(`resume-batch:${b.id}`)}>Resume</button>
                   <button type="button" class="cancel-text-btn" on:click={() => discardBatch(b)} disabled={isBusy(`discard-batch:${b.id}`)}>Discard Partial Upload</button>
@@ -650,6 +778,35 @@
                 {batchStateLabel(b)}
               </span>
             </div>
+
+            {#if expandedBatchQueueIds[b.id] && b.items.length > 0}
+              <div class="batch-queue-items" role="list" aria-label="Batch queue items">
+                {#each b.items as it (it.id)}
+                  <div
+                    class="batch-queue-row"
+                    role="listitem"
+                    draggable={it.state === 'queued' || it.state === 'interrupted' || it.state === 'paused'}
+                    on:dragstart={() => onQueueItemDragStart(b.id, it.id)}
+                    on:dragover={(e) => e.preventDefault()}
+                    on:drop={() => onQueueItemDrop(b, it.id)}
+                  >
+                    <span class="queue-drag-handle" title="Drag to reorder">⋮⋮</span>
+                    <span class="queue-item-name" title={it.displayName}>{it.displayName}</span>
+                    <span class="queue-item-meta tabular">{formatBytes(it.transferred)}/{formatBytes(it.declaredSize)} · {it.state}</span>
+                    <div class="queue-item-actions">
+                      {#if it.state === 'queued' || it.state === 'interrupted'}
+                        <button type="button" class="button ghost small" on:click={() => prioritizeBatchItem(b.id, it.id)} disabled={isBusy(`prio-item:${b.id}:${it.id}`)}>Next</button>
+                        <button type="button" class="button ghost small" on:click={() => pauseBatchItem(b.id, it.id)} disabled={isBusy(`pause-item:${b.id}:${it.id}`)}>Pause</button>
+                      {:else if it.state === 'paused'}
+                        <button type="button" class="button primary small" on:click={() => resumeBatchItem(b.id, it.id)} disabled={isBusy(`resume-item:${b.id}:${it.id}`)}>Resume</button>
+                      {:else if it.state === 'transferring'}
+                        <button type="button" class="button ghost small" on:click={() => pauseBatchItem(b.id, it.id)} disabled={isBusy(`pause-item:${b.id}:${it.id}`)}>Pause</button>
+                      {/if}
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            {/if}
           </div>
         {/each}
 
@@ -743,36 +900,89 @@
         {#if files.length > 0 || sources.length > 0}
           <div class="shared-summary-strip">
             <span>Selected: <strong>{totalSharedFiles} items</strong> ({formatBytes(totalSharedBytes)})</span>
-            <button type="button" class="button ghost small clear-btn" on:click={clearAllShared}>
-              Clear All
-            </button>
+            <div class="shared-strip-controls">
+              <div class="view-mode-toggle" role="group" aria-label="View mode">
+                <button
+                  type="button"
+                  class="button ghost small"
+                  class:active-mode={sharedViewMode === 'list'}
+                  on:click={() => { sharedViewMode = 'list' }}
+                  aria-pressed={sharedViewMode === 'list'}
+                >
+                  List
+                </button>
+                <button
+                  type="button"
+                  class="button ghost small"
+                  class:active-mode={sharedViewMode === 'grid'}
+                  on:click={() => { sharedViewMode = 'grid' }}
+                  aria-pressed={sharedViewMode === 'grid'}
+                >
+                  Grid
+                </button>
+              </div>
+              <button type="button" class="button ghost small clear-btn" on:click={clearAllShared}>
+                Clear All
+              </button>
+            </div>
           </div>
 
-          <div class="shared-items-list">
+          <div class="shared-items-list" class:shared-items-grid={sharedViewMode === 'grid'}>
             <!-- Files -->
             {#each files as f (f.id)}
-              <div class="shared-item-row">
-                <span class="file-ext-chip">{getExt(f.name)}</span>
+              <div class="shared-item-row" class:grid-card={sharedViewMode === 'grid'}>
+                {#if f.thumbSupported && !failedSharedThumbs[f.id]}
+                  <button
+                    type="button"
+                    class="shared-thumb-btn"
+                    on:click={() => openSharedPreview(f.id)}
+                    title="Preview {f.name}"
+                    aria-label="Preview {f.name}"
+                  >
+                    <img
+                      src="/local-preview/shared/{f.id}/thumb"
+                      alt={f.name}
+                      class="shared-thumb-img"
+                      loading="lazy"
+                      on:error={() => { failedSharedThumbs = { ...failedSharedThumbs, [f.id]: true } }}
+                    />
+                  </button>
+                {:else}
+                  <span class="file-ext-chip">{getExt(f.name)}</span>
+                {/if}
                 <div class="item-details">
                   <span class="item-name" title={f.name}>{f.name}</span>
                   <span class="item-size tabular">{formatBytes(f.size)}</span>
                 </div>
-                <button
-                  type="button"
-                  class="remove-item-btn"
-                  on:click={() => revoke(f.id)}
-                  disabled={isBusy(`revoke:${f.id}`)}
-                  title="Remove file"
-                  aria-label="Remove {f.name}"
-                >
-                  ×
-                </button>
+                <div class="shared-item-actions">
+                  {#if f.previewSupported}
+                    <button
+                      type="button"
+                      class="button ghost small preview-item-btn"
+                      on:click={() => openSharedPreview(f.id)}
+                      title="Preview {f.name}"
+                      aria-label="Preview {f.name}"
+                    >
+                      Preview
+                    </button>
+                  {/if}
+                  <button
+                    type="button"
+                    class="remove-item-btn"
+                    on:click={() => revoke(f.id)}
+                    disabled={isBusy(`revoke:${f.id}`)}
+                    title="Remove file"
+                    aria-label="Remove {f.name}"
+                  >
+                    ×
+                  </button>
+                </div>
               </div>
             {/each}
 
             <!-- Folder Sources -->
             {#each sources.filter((s) => s.kind === 'folder') as s (s.id)}
-              <div class="shared-item-row folder-row">
+              <div class="shared-item-row folder-row" class:grid-card={sharedViewMode === 'grid'}>
                 <span class="file-ext-chip folder">DIR</span>
                 <div class="item-details">
                   <span class="item-name" title={s.rootName || s.name}>{s.rootName || s.name}</span>
@@ -833,6 +1043,9 @@
                 </div>
               </div>
               <div class="request-info">
+                {#if pendingThumbUrls[`u:${u.id}`]}
+                  <img src={pendingThumbUrls[`u:${u.id}`]} alt={u.name} class="inbox-thumb-preview" />
+                {/if}
                 <strong title={u.name}>{u.name}</strong>
                 <span class="tabular">
                   {formatBytes(u.size)} · Pending Approval
@@ -884,6 +1097,15 @@
               </div>
               <div class="request-info">
                 <strong title={batchName(b)}>Batch: {batchName(b)}</strong>
+                {#if b.items.some((it) => pendingThumbUrls[`b:${b.id}:${it.id}`])}
+                  <div class="inbox-thumb-strip">
+                    {#each b.items.slice(0, 4) as it (it.id)}
+                      {#if pendingThumbUrls[`b:${b.id}:${it.id}`]}
+                        <img src={pendingThumbUrls[`b:${b.id}:${it.id}`]} alt={it.displayName} class="inbox-thumb-mini" title={it.displayName} />
+                      {/if}
+                    {/each}
+                  </div>
+                {/if}
                 <span class="tabular">
                   {formatBytes(b.declaredTotalBytes)} · {b.totalItemCount} files
                   {#if b.storageFits === false}
@@ -892,6 +1114,11 @@
                     · Fits on disk
                   {/if}
                 </span>
+                {#if b.duplicateCount && b.duplicateCount > 0}
+                  <span class="approval-reason-hint">
+                    {b.duplicateCount} {b.duplicateCount === 1 ? 'file already exists' : 'files already exist'} identically on disk
+                  </span>
+                {/if}
                 {#if b.approvalReason}
                   <span class="approval-reason-hint">{b.approvalReason}</span>
                 {/if}
@@ -900,14 +1127,41 @@
                 {/if}
               </div>
               <div class="request-actions">
-                <button
-                  type="button"
-                  class="button success small"
-                  on:click={() => decideBatch(b, true)}
-                  disabled={isBusy(`approve-batch:${b.id}`) || b.storageFits === false}
-                >
-                  Approve
-                </button>
+                {#if (b.duplicateCount && b.duplicateCount > 0) || b.conflictPolicy === 'ask'}
+                  <button
+                    type="button"
+                    class="button success small"
+                    on:click={() => decideBatchWithPolicy(b, 'skip_identical')}
+                    disabled={isBusy(`approve-batch:${b.id}`) || b.storageFits === false}
+                  >
+                    Skip Duplicates
+                  </button>
+                  <button
+                    type="button"
+                    class="button secondary small"
+                    on:click={() => decideBatchWithPolicy(b, 'keep_both')}
+                    disabled={isBusy(`approve-batch:${b.id}`) || b.storageFits === false}
+                  >
+                    Keep Both
+                  </button>
+                  <button
+                    type="button"
+                    class="button ghost small"
+                    on:click={() => decideBatchWithPolicy(b, 'overwrite')}
+                    disabled={isBusy(`approve-batch:${b.id}`) || b.storageFits === false}
+                  >
+                    Overwrite
+                  </button>
+                {:else}
+                  <button
+                    type="button"
+                    class="button success small"
+                    on:click={() => decideBatch(b, true)}
+                    disabled={isBusy(`approve-batch:${b.id}`) || b.storageFits === false}
+                  >
+                    Approve
+                  </button>
+                {/if}
                 <button
                   type="button"
                   class="button danger small"
@@ -1077,6 +1331,18 @@
     </div>
   </section>
 </div>
+
+<FilePreviewModal
+  isOpen={previewOpen}
+  loading={previewLoading}
+  preview={previewData}
+  error={previewError}
+  canPrev={previewIndex > 0}
+  canNext={previewIndex >= 0 && previewIndex + 1 < previewableFiles.length}
+  onPrev={() => stepSharedPreview(-1)}
+  onNext={() => stepSharedPreview(1)}
+  onClose={() => { previewOpen = false }}
+/>
 
 <style>
   .personal-view-container {
@@ -2267,6 +2533,150 @@
   .short-code-actions {
     display: flex;
     gap: 6px;
+  }
+
+  .shared-strip-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .view-mode-toggle {
+    display: inline-flex;
+    gap: 4px;
+  }
+
+  .view-mode-toggle .active-mode {
+    background: var(--accent-subtle);
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .shared-items-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+    max-height: 320px;
+  }
+
+  .shared-item-row.grid-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .shared-thumb-btn {
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    background: var(--bg-surface);
+    overflow: hidden;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .shared-item-row:not(.grid-card) .shared-thumb-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .shared-item-row.grid-card .shared-thumb-btn {
+    width: 100%;
+    height: 104px;
+  }
+
+  .shared-thumb-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .shared-item-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  .preview-item-btn {
+    padding: 2px 7px;
+    font-size: 11px;
+  }
+
+  .inbox-thumb-preview {
+    width: 72px;
+    height: 72px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    margin-bottom: 6px;
+  }
+
+  .inbox-thumb-strip {
+    display: flex;
+    gap: 6px;
+    margin: 4px 0 6px;
+    flex-wrap: wrap;
+  }
+
+  .inbox-thumb-mini {
+    width: 44px;
+    height: 44px;
+    object-fit: cover;
+    border-radius: 5px;
+    border: 1px solid var(--border-subtle);
+  }
+
+  .batch-queue-items {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+
+  .batch-queue-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: var(--surface-subtle, rgba(127, 127, 127, 0.06));
+    font-size: 12px;
+  }
+
+  .queue-drag-handle {
+    cursor: grab;
+    opacity: 0.55;
+    user-select: none;
+  }
+
+  .queue-item-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+
+  .queue-item-meta {
+    opacity: 0.72;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .queue-item-actions {
+    display: inline-flex;
+    gap: 4px;
   }
 
   @keyframes fadeIn {

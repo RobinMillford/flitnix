@@ -34,9 +34,15 @@ Unicode true
 ####
 !include "wails_tools.nsh"
 
-# The version information for this two must consist of 4 parts
-VIProductVersion "${INFO_PRODUCTVERSION}.0"
-VIFileVersion    "${INFO_PRODUCTVERSION}.0"
+# The version information for these two must consist of 4 parts
+!searchparse /noerrors "${INFO_PRODUCTVERSION}" "" _VER_1 "." _VER_2 "." _VER_3 "." _VER_4
+!if "${_VER_4}" == ""
+  VIProductVersion "${INFO_PRODUCTVERSION}.0"
+  VIFileVersion    "${INFO_PRODUCTVERSION}.0"
+!else
+  VIProductVersion "${INFO_PRODUCTVERSION}"
+  VIFileVersion    "${INFO_PRODUCTVERSION}"
+!endif
 
 VIAddVersionKey "CompanyName"     "${INFO_COMPANYNAME}"
 VIAddVersionKey "FileDescription" "${INFO_PRODUCTNAME} Installer"
@@ -102,15 +108,17 @@ Section
     !insertmacro wails.associateFiles
     !insertmacro wails.associateCustomProtocols
 
-    # Windows Explorer context menu integration
-    # Files
+    # Windows Explorer context menu and multi-select SendTo integration
+    # Files (MultiSelectModel=Player + SingleInstanceLock coalesces selected files into one batch)
     WriteRegStr SHCTX "Software\Classes\*\shell\Flitnix" "" "Share with Flitnix"
     WriteRegStr SHCTX "Software\Classes\*\shell\Flitnix" "Icon" '"$INSTDIR\${PRODUCT_EXECUTABLE}",0'
+    WriteRegStr SHCTX "Software\Classes\*\shell\Flitnix" "MultiSelectModel" "Player"
     WriteRegStr SHCTX "Software\Classes\*\shell\Flitnix\command" "" '"$INSTDIR\${PRODUCT_EXECUTABLE}" "%1"'
 
     # Folders / Directories
     WriteRegStr SHCTX "Software\Classes\Directory\shell\Flitnix" "" "Share with Flitnix"
     WriteRegStr SHCTX "Software\Classes\Directory\shell\Flitnix" "Icon" '"$INSTDIR\${PRODUCT_EXECUTABLE}",0'
+    WriteRegStr SHCTX "Software\Classes\Directory\shell\Flitnix" "MultiSelectModel" "Player"
     WriteRegStr SHCTX "Software\Classes\Directory\shell\Flitnix\command" "" '"$INSTDIR\${PRODUCT_EXECUTABLE}" "%1"'
 
     # Directory Background
@@ -118,16 +126,20 @@ Section
     WriteRegStr SHCTX "Software\Classes\Directory\Background\shell\Flitnix" "Icon" '"$INSTDIR\${PRODUCT_EXECUTABLE}",0'
     WriteRegStr SHCTX "Software\Classes\Directory\Background\shell\Flitnix\command" "" '"$INSTDIR\${PRODUCT_EXECUTABLE}" "%V"'
 
+    # Windows SendTo menu shortcut (delivers all multi-selected files as a single argv batch)
+    CreateShortcut "$SENDTO\Flitnix.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
+
     !insertmacro wails.writeUninstaller
 SectionEnd
 
 Section "uninstall"
     !insertmacro wails.setShellContext
 
-    # Clean up Windows Explorer context menu integration
+    # Clean up Windows Explorer context menu and SendTo integration
     DeleteRegKey SHCTX "Software\Classes\*\shell\Flitnix"
     DeleteRegKey SHCTX "Software\Classes\Directory\shell\Flitnix"
     DeleteRegKey SHCTX "Software\Classes\Directory\Background\shell\Flitnix"
+    Delete "$SENDTO\Flitnix.lnk"
 
     RMDir /r "$AppData\${PRODUCT_EXECUTABLE}" # Remove the WebView2 DataPath
 

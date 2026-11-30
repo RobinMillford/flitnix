@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#07111f">
 <meta name="description" content="Flitnix Guest Drop Box: upload files directly to the host desktop without an app.">
 <title>Flitnix Guest Drop Box</title>
@@ -68,13 +68,13 @@
   padding: 1.5rem 1rem;
   text-align: center;
   margin: 1rem 0;
-  background: rgba(18, 37, 58, 0.4);
+  background: var(--surface-secondary);
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .drop-zone:hover, .drop-zone--dragover {
   border-color: var(--accent);
-  background: rgba(34, 211, 238, 0.08);
+  background: var(--surface-raised);
 }
 .progress-bar-bg {
   width: 100%;
@@ -108,7 +108,7 @@
 .badge--pending { background: rgba(244, 199, 106, 0.15); color: var(--accent-warn); }
 .badge--approved { background: rgba(20, 184, 166, 0.15); color: var(--accent-teal); }
 .badge--uploading { background: rgba(34, 211, 238, 0.15); color: var(--accent); }
-.badge--completed { background: rgba(45, 212, 191, 0.2); color: #7ff0df; }
+.badge--completed { background: rgba(20, 184, 166, 0.2); color: var(--accent-teal); }
 .badge--rejected { background: rgba(248, 113, 113, 0.15); color: var(--danger); }
 .badge--failed { background: rgba(248, 113, 113, 0.15); color: var(--danger); }
 .queue-item {
@@ -125,14 +125,21 @@
 <main class="app" data-app="guest-drop-box">
 
   <header class="app__header">
-    <div class="brand">
-      <img class="brand__mark" src="/static/logo-mark.png" alt="Flitnix" width="42" height="27">
-      <div>
-        <h1 class="brand__name">Flitnix</h1>
-        <span class="badge badge--uploading" style="margin-top: 0.2rem;">Guest Drop Box</span>
+    <div class="header-bar">
+      <div class="brand">
+        <img class="brand__mark" src="/static/logo-mark.png" alt="Flitnix" width="42" height="27">
+        <div>
+          <h1 class="brand__name">Flitnix</h1>
+          <span class="badge badge--uploading" style="margin-top: 0.2rem;" data-i18n="mobile.guestTitle">Guest Drop Box</span>
+        </div>
       </div>
+      <select id="guest-theme-select" class="theme-select" aria-label="Color theme">
+        <option value="system" data-i18n="mobile.themeSystem">Auto theme</option>
+        <option value="light" data-i18n="mobile.themeLight">Light</option>
+        <option value="dark" data-i18n="mobile.themeDark">Dark</option>
+      </select>
     </div>
-    <p class="tagline" id="room-mode-tagline">Local room · No cloud relays</p>
+    <p class="tagline" id="room-mode-tagline" data-i18n="mobile.guestTagline">Local room · No cloud relays</p>
   </header>
 
   <!-- Room Info Header (Title, Instructions, Deadline) -->

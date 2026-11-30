@@ -24,6 +24,7 @@ import (
 	"github.com/itsyamin/flitnix/internal/clipboard"
 	"github.com/itsyamin/flitnix/internal/devices"
 	"github.com/itsyamin/flitnix/internal/events"
+	"github.com/itsyamin/flitnix/internal/preview"
 	"github.com/itsyamin/flitnix/internal/session"
 	"github.com/itsyamin/flitnix/internal/textmsg"
 	"github.com/itsyamin/flitnix/internal/transfer"
@@ -363,6 +364,7 @@ func newAPIMux(services *Services, stall time.Duration, grants *DownloadGrantSto
 	// The event stream exposes transfer metadata, so it is subject to the same
 	// PIN gate as the file and grant endpoints. Status/verify stay outside it.
 	mux.Handle("GET /api/events", gate(handlePersonalEvents(services, shutdownCh)))
+	mux.Handle("GET /api/session-info", gate(handleSessionInfo(services)))
 	mux.HandleFunc("GET /api/pin/status", handleSessionPINStatus(services))
 	mux.HandleFunc("POST /api/pin/verify", handleSessionPINVerify(services, pinLimiter))
 	mux.Handle("POST /api/uploads", gate(handleUploadDeclare(services, stall)))
@@ -370,14 +372,31 @@ func newAPIMux(services *Services, stall time.Duration, grants *DownloadGrantSto
 	mux.Handle("HEAD /api/uploads/{id}/content", gate(handleUploadHead(services)))
 	mux.Handle("PATCH /api/uploads/{id}/content", gate(handleUploadPatch(services, stall)))
 	mux.Handle("PUT /api/uploads/{id}/content", gate(handleUploadContent(services, stall)))
+	mux.Handle("PUT /api/uploads/{id}/thumb", gate(handleUploadThumbUpload(services)))
+	mux.Handle("GET /api/uploads/{id}/thumb", gate(handleUploadThumbGet(services)))
+	mux.Handle("POST /api/batches/preflight", gate(handleBatchPreflight(services)))
 	mux.Handle("POST /api/batches", gate(handleBatchCreate(services)))
 	mux.Handle("GET /api/batches/{id}", gate(handleBatchStatus(services)))
+	mux.Handle("GET /api/queue", gate(handleQueueStatus(services)))
+	mux.Handle("POST /api/queue/pause", gate(handleQueuePause(services)))
+	mux.Handle("POST /api/queue/resume", gate(handleQueueResume(services)))
+	mux.Handle("POST /api/batches/{id}/pause", gate(handleBatchPause(services)))
+	mux.Handle("POST /api/batches/{id}/resume", gate(handleBatchResume(services)))
+	mux.Handle("POST /api/batches/{id}/prioritize", gate(handleBatchPrioritize(services)))
+	mux.Handle("POST /api/batches/{id}/reorder", gate(handleBatchReorder(services)))
+	mux.Handle("POST /api/batches/{id}/items/{itemID}/pause", gate(handleBatchItemPause(services)))
+	mux.Handle("POST /api/batches/{id}/items/{itemID}/resume", gate(handleBatchItemResume(services)))
+	mux.Handle("POST /api/batches/{id}/items/{itemID}/prioritize", gate(handleBatchItemPrioritize(services)))
 	mux.Handle("DELETE /api/batches/{id}/items/{itemID}", gate(handleBatchItemCancel(services)))
 	mux.Handle("HEAD /api/batches/{batchID}/items/{itemID}/content", gate(handleBatchHead(services)))
 	mux.Handle("PATCH /api/batches/{batchID}/items/{itemID}/content", gate(handleBatchPatch(services, stall)))
 	mux.Handle("PUT /api/batches/{batchID}/items/{itemID}/content", gate(handleBatchContent(services, stall)))
+	mux.Handle("PUT /api/batches/{batchID}/items/{itemID}/thumb", gate(handleBatchItemThumbUpload(services)))
+	mux.Handle("GET /api/batches/{batchID}/items/{itemID}/thumb", gate(handleBatchItemThumbGet(services)))
 	mux.Handle("GET /api/files", gate(serveFilesList(services)))
 	mux.Handle("GET /api/files/{id}/download", gate(serveFileDownload(services, grants, stall)))
+	mux.Handle("GET /api/files/{id}/thumb", gate(serveFileThumb(services)))
+	mux.Handle("GET /api/files/{id}/preview", gate(serveFilePreview(services)))
 	mux.Handle("GET /api/sources", gate(serveSourcesList(services)))
 	mux.Handle("GET /api/sources/{id}/items", gate(serveSourceItems(services)))
 	mux.Handle("POST /api/download-grants", gate(createDownloadGrant(services, grants)))
@@ -448,6 +467,123 @@ func handleSessionPINStatus(svcs *Services) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, resp)
 	}
+}
+
+func handleSessionInfo(svcs *Services) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		hints := SessionHints{
+			Theme:           "system",
+			Locale:          "system",
+			ConflictPolicy:  string(transfer.ConflictKeepBoth),
+			Concurrency:     transfer.DefaultConcurrentStreams,
+			ConcurrencyMode: transfer.ConcurrencyAuto,
+		}
+		if svcs != nil && svcs.SessionHints != nil {
+			hints = svcs.SessionHints()
+		} else if svcs != nil {
+			if svcs.Transfers != nil {
+				hints.ConflictPolicy = string(svcs.Transfers.ConflictPolicy())
+			}
+			if svcs.Coordinator != nil {
+				hints.ConcurrencyMode, hints.Concurrency = svcs.Coordinator.ConcurrencyConfig()
+			}
+		}
+		writeJSON(w, http.StatusOK, hints)
+	}
+}
+
+func handleBatchPreflight(svcs *Services) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		sess := sessionFrom(r)
+		if sess == nil || svcs.Transfers == nil {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		policy := svcs.Transfers.ConflictPolicy()
+		if policy == transfer.ConflictKeepBoth || policy == transfer.ConflictOverwrite {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"policy":     string(policy),
+				"duplicates": []any{},
+			})
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBatchMetadataBytes))
+		if err != nil || len(body) > maxBatchMetadataBytes {
+			writeError(w, http.StatusRequestEntityTooLarge, "preflight payload too large")
+			return
+		}
+		var req struct {
+			Kind     transfer.BatchKind `json:"kind"`
+			RootName string             `json:"rootName"`
+			Items    []struct {
+				DisplayName  string `json:"displayName"`
+				RelativePath string `json:"relativePath"`
+				Size         int64  `json:"size"`
+				SHA256       string `json:"sha256"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(body, &req); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid preflight JSON")
+			return
+		}
+		type dupEntry struct {
+			Index       int    `json:"index"`
+			DisplayName string `json:"displayName"`
+			Exists      bool   `json:"exists"`
+			Identical   bool   `json:"identical"`
+		}
+		var dups []dupEntry
+		store := svcs.Transfers.Store()
+		orgRule := svcs.Transfers.OrganizationRule()
+		devName := sessionDeviceDisplayName(svcs, sess, r.Header.Get("X-Flitnix-Device-ID"))
+		now := svcs.now()
+		for i, it := range req.Items {
+			root := ""
+			rel := ""
+			name := it.DisplayName
+			orgSubdir := ""
+			if req.Kind == transfer.BatchKindFolder {
+				root = req.RootName
+				rel = it.RelativePath
+				if orgRule == transfer.OrgByDevice || orgRule == transfer.OrgByDate {
+					orgSubdir = transfer.OrganizationSubdir(orgRule, name, devName, 0, now)
+				}
+			} else if orgRule != transfer.OrgFlat {
+				orgSubdir = transfer.OrganizationSubdir(orgRule, name, devName, 0, now)
+			}
+			res, derr := store.CheckDuplicateInSubdir(orgSubdir, root, rel, name, it.SHA256, it.Size)
+			if derr == nil && res.Exists && !res.UnsafeTarget {
+				dups = append(dups, dupEntry{
+					Index:       i,
+					DisplayName: name,
+					Exists:      res.Exists,
+					Identical:   res.Identical,
+				})
+			}
+		}
+		if dups == nil {
+			dups = []dupEntry{}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"policy":     string(policy),
+			"duplicates": dups,
+		})
+	}
+}
+
+func sessionDeviceDisplayName(svcs *Services, sess *session.Session, explicitDevID string) string {
+	if svcs != nil && svcs.Devices != nil {
+		id := explicitDevID
+		if id == "" && sess != nil {
+			id = sess.DeviceID()
+		}
+		if id != "" {
+			if dev, ok := svcs.Devices.Get(id); ok && strings.TrimSpace(dev.Name) != "" {
+				return dev.Name
+			}
+		}
+	}
+	return "Phone"
 }
 
 func handleSessionPINVerify(svcs *Services, limiter *deviceSessionLimiter) http.HandlerFunc {
@@ -660,6 +796,24 @@ type stallBodyReader struct {
 	stall      time.Duration // <= 0 disables
 	lastExtend time.Time
 	bytesSince int64
+}
+
+func effectiveUploadStream(svcs *Services, ctx context.Context, r io.ReadCloser, baseStall time.Duration) (io.ReadCloser, time.Duration) {
+	if svcs == nil || svcs.Bandwidth == nil {
+		return r, baseStall
+	}
+	lim := svcs.Bandwidth.UploadLimitBps()
+	if lim <= 0 {
+		return r, baseStall
+	}
+	return svcs.Bandwidth.WrapUploadReader(ctx, r), transfer.EffectiveStallTimeout(baseStall, lim)
+}
+
+func effectiveDownloadStall(svcs *Services, baseStall time.Duration) time.Duration {
+	if svcs == nil || svcs.Bandwidth == nil {
+		return baseStall
+	}
+	return transfer.EffectiveStallTimeout(baseStall, svcs.Bandwidth.DownloadLimitBps())
 }
 
 func (b *stallBodyReader) Read(p []byte) (int, error) {
@@ -894,6 +1048,9 @@ func handleUploadDeclare(svcs *Services, _ time.Duration) http.HandlerFunc {
 		up, err := svcs.Transfers.DeclareWithDigest(sess.Key(), meta.Name, meta.Size, meta.SHA256, authDeviceID)
 		switch {
 		case err == nil:
+			if devName := sessionDeviceDisplayName(svcs, sess, authDeviceID); devName != "" {
+				_ = svcs.Transfers.SetUploadDeviceName(up.ID, devName)
+			}
 			if meta.LastModifiedMs > 0 {
 				if mErr := svcs.Transfers.SetUploadModTime(up.ID, meta.LastModifiedMs); mErr != nil {
 					_ = svcs.Transfers.Cancel(up.ID)
@@ -1059,10 +1216,11 @@ func handleUploadContent(svcs *Services, stall time.Duration) http.HandlerFunc {
 				defer pLease.Release()
 			}
 		}
+		rawBody, effStall := effectiveUploadStream(svcs, r.Context(), r.Body, stall)
 		body := &stallBodyReader{
-			ReadCloser: r.Body,
+			ReadCloser: rawBody,
 			rc:         http.NewResponseController(w),
-			stall:      stall,
+			stall:      effStall,
 		}
 		res, err := svcs.Transfers.SubmitContentWithPublish(id, sess.Key(), body, func(up transfer.Upload) {
 			svcs.EmitPersonalProgress(sess.Key(), "up:"+id, events.TypeUploadProgress, toUploadJSON(up))
@@ -1127,6 +1285,9 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 			return
 		}
 		manifest = validated.BatchManifest
+		activePolicy := svcs.Transfers.ConflictPolicy()
+		// Host policy is authoritative; clients cannot silently escalate to overwrite.
+		manifest.ConflictPolicy = string(activePolicy)
 
 		authDeviceID := r.Header.Get("X-Flitnix-Device-ID")
 		authNonce := r.Header.Get("X-Flitnix-Nonce")
@@ -1250,9 +1411,15 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 			}
 		}
 
+		orgRule := svcs.Transfers.OrganizationRule()
+		devName := sessionDeviceDisplayName(svcs, sess, authDeviceID)
 		var resolvedRoot string
 		if manifest.Kind == transfer.BatchKindFolder {
-			resolvedRoot, err = svcs.Transfers.Store().AllocateFolderRoot(manifest.RootName)
+			var folderSubdir string
+			if orgRule == transfer.OrgByDevice || orgRule == transfer.OrgByDate {
+				folderSubdir = transfer.OrganizationSubdir(orgRule, manifest.RootName, devName, 0, svcs.now())
+			}
+			resolvedRoot, err = svcs.Transfers.Store().AllocateFolderRootOrganized(folderSubdir, manifest.RootName)
 			if err != nil {
 				if quotaTempID != "" {
 					svcs.Transfers.Quota().Release(quotaTempID)
@@ -1306,6 +1473,9 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 				abort(declareErr)
 				return
 			}
+			if devName != "" {
+				_ = svcs.Transfers.SetUploadDeviceName(up.ID, devName)
+			}
 			if !autoApproveBatch && batchApprovalReason != "" {
 				_ = svcs.Transfers.SetApprovalReason(up.ID, batchApprovalReason)
 			}
@@ -1327,7 +1497,67 @@ func handleBatchCreate(svcs *Services) http.HandlerFunc {
 			svcs.Transfers.Quota().Replace(quotaTempID, sess.Key(), svcs.Transfers.Store().Dir(), quotaItems)
 			quotaTempID = ""
 		}
-		if autoApproveBatch {
+
+		// Preflight duplicate detection (G18): only executed when skip_identical or ask is enabled,
+		// so default keep_both transfers incur zero extra disk stat or hashing overhead.
+		if activePolicy == transfer.ConflictSkipIdentical || activePolicy == transfer.ConflictAsk {
+			store := svcs.Transfers.Store()
+			dupCoordIDs := make(map[string]bool)
+			var skipCoordIDs []string
+			var skipContentIDs []string
+			skipPaths := make(map[string]string)
+			for i, item := range view.Items {
+				if item.SHA256 == "" {
+					continue
+				}
+				var root, rel, orgSubdir string
+				if manifest.Kind == transfer.BatchKindFolder {
+					root, rel = manifest.RootName, item.RelativePath
+					if orgRule == transfer.OrgByDevice || orgRule == transfer.OrgByDate {
+						orgSubdir = transfer.OrganizationSubdir(orgRule, manifest.RootName, devName, item.LastModifiedMs, svcs.now())
+					}
+				} else if orgRule != transfer.OrgFlat {
+					orgSubdir = transfer.OrganizationSubdir(orgRule, item.DisplayName, devName, item.LastModifiedMs, svcs.now())
+				}
+				dres, derr := store.CheckDuplicateInSubdir(orgSubdir, root, rel, item.DisplayName, item.SHA256, item.DeclaredSize)
+				if derr == nil && dres.Identical && !dres.UnsafeTarget {
+					dupCoordIDs[item.ID] = true
+					if activePolicy == transfer.ConflictSkipIdentical {
+						skipCoordIDs = append(skipCoordIDs, item.ID)
+						if i < len(declared) {
+							cid := declared[i]
+							skipContentIDs = append(skipContentIDs, cid)
+							skipPaths[cid] = dres.ExistingPath
+						}
+					}
+				}
+			}
+			if len(dupCoordIDs) > 0 {
+				if marked, mErr := svcs.Coordinator.MarkDuplicateItems(sess.Key(), view.ID, dupCoordIDs); mErr == nil {
+					view = marked
+				}
+			}
+			if activePolicy == transfer.ConflictSkipIdentical && len(skipCoordIDs) > 0 {
+				_ = svcs.Transfers.SkipBatchItems(skipContentIDs, skipPaths)
+				if skippedView, sErr := svcs.Coordinator.SkipDuplicateItems(sess.Key(), view.ID, skipCoordIDs); sErr == nil {
+					view = skippedView
+				}
+				// Filter remaining non-skipped items for auto-approval
+				skipSet := make(map[string]bool, len(skipContentIDs))
+				for _, cid := range skipContentIDs {
+					skipSet[cid] = true
+				}
+				remDeclared := declared[:0]
+				for _, cid := range declared {
+					if !skipSet[cid] {
+						remDeclared = append(remDeclared, cid)
+					}
+				}
+				declared = remDeclared
+			}
+		}
+
+		if autoApproveBatch && len(declared) > 0 {
 			if decErr := svcs.Transfers.DecideBatchItems(declared, true); decErr != nil {
 				abort(decErr)
 				return
@@ -1455,9 +1685,16 @@ func handleBatchContent(svcs *Services, stall time.Duration) http.HandlerFunc {
 		batchID, itemID := r.PathValue("batchID"), r.PathValue("itemID")
 		sess.Begin()
 		defer sess.End()
-		// Claim exactly the named item, and only if it is the queue's next
-		// one. A stray request therefore never leaves another item leased.
-		lease, err := svcs.Coordinator.ClaimItem(sess.Key(), batchID, itemID)
+		// Claim the named item. Parallel workers opt into bounded concurrent claiming
+		// via X-Flitnix-Stream: parallel; standard requests preserve strict FIFO
+		// next-item verification.
+		var lease transfer.TransferLease
+		var err error
+		if r.Header.Get("X-Flitnix-Stream") == "parallel" {
+			lease, err = svcs.Coordinator.ClaimItemConcurrent(sess.Key(), batchID, itemID)
+		} else {
+			lease, err = svcs.Coordinator.ClaimItem(sess.Key(), batchID, itemID)
+		}
 		if err != nil {
 			writeBatchError(w, err)
 			return
@@ -1496,7 +1733,8 @@ func handleBatchContent(svcs *Services, stall time.Duration) http.HandlerFunc {
 				defer pLease.Release()
 			}
 		}
-		body := &stallBodyReader{ReadCloser: r.Body, rc: http.NewResponseController(w), stall: stall}
+		rawBody, effStall := effectiveUploadStream(svcs, r.Context(), r.Body, stall)
+		body := &stallBodyReader{ReadCloser: rawBody, rc: http.NewResponseController(w), stall: effStall}
 		start := time.Now()
 		// Quarter marks of large streams are the only mid-stream
 		// diagnostics lines; small streams are described by their
@@ -1559,29 +1797,30 @@ func handleBatchContent(svcs *Services, stall time.Duration) http.HandlerFunc {
 		}
 		diagnose(svcs, "batch item done session=%s item=%s bytes=%d elapsed=%s",
 			shortKey(sess.Key()), shortID(itemID), res.Written, time.Since(start))
-		var (
-			view        transfer.BatchView
-			completeErr error
-		)
-		if r.Header.Get("X-Flitnix-Compact-Ack") == "1" {
-			view, completeErr = svcs.Coordinator.CompleteItemCompact(sess.Key(), lease, res.SHA256)
-		} else {
-			view, completeErr = svcs.Coordinator.CompleteItem(sess.Key(), lease, res.SHA256)
-		}
+		compact := r.Header.Get("X-Flitnix-Compact-Ack") == "1"
+		view, completeErr := svcs.Coordinator.CompleteItemWithResolution(sess.Key(), lease, res.SHA256, res.Resolution, compact)
 		if completeErr != nil {
 			writeBatchError(w, completeErr)
 			return
 		}
-		if fullView, vErr := svcs.Coordinator.GetBatch(sess.Key(), batchID); vErr == nil {
-			svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, fullView)
+		isTerminal := view.State == transfer.BatchStateCompleted ||
+			view.State == transfer.BatchStateFailed ||
+			view.State == transfer.BatchStateCanceled
+		if !compact || isTerminal {
+			if fullView, vErr := svcs.Coordinator.GetBatch(sess.Key(), batchID); vErr == nil {
+				svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, fullView)
+			} else {
+				svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, view)
+			}
 		} else {
-			svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, view)
+			svcs.EmitPersonalProgress(sess.Key(), "batch-state:"+batchID, events.TypeBatchUpdated, view)
 		}
 		writeJSON(w, http.StatusOK, struct {
-			Written int64              `json:"written"`
-			SHA256  string             `json:"sha256"`
-			Batch   transfer.BatchView `json:"batch"`
-		}{res.Written, res.SHA256, view})
+			Written    int64              `json:"written"`
+			SHA256     string             `json:"sha256"`
+			Resolution string             `json:"resolution,omitempty"`
+			Batch      transfer.BatchView `json:"batch"`
+		}{res.Written, res.SHA256, res.Resolution, view})
 	}
 }
 
@@ -1617,8 +1856,13 @@ func writeBatchError(w http.ResponseWriter, err error) {
 	case errors.Is(err, transfer.ErrBatchNotFound), errors.Is(err, transfer.ErrItemNotFound),
 		errors.Is(err, transfer.ErrWrongSession):
 		writeError(w, http.StatusNotFound, "batch not found")
-	case errors.Is(err, transfer.ErrQueuePaused), errors.Is(err, transfer.ErrNoEligibleItem),
-		errors.Is(err, transfer.ErrInvalidTransition), errors.Is(err, transfer.ErrLeaseInvalid):
+	case errors.Is(err, transfer.ErrQueuePaused):
+		writeErrorCode(w, http.StatusConflict, "transfer queue is paused", "paused")
+	case errors.Is(err, transfer.ErrNoEligibleItem):
+		// Losing a concurrency claim is temporary; the mobile client retries
+		// from the saved offset instead of marking the file as failed.
+		writeErrorCode(w, http.StatusConflict, "no batch item is available yet", "queue_busy")
+	case errors.Is(err, transfer.ErrInvalidTransition), errors.Is(err, transfer.ErrLeaseInvalid):
 		writeError(w, http.StatusConflict, "batch item is not eligible")
 	case errors.Is(err, transfer.ErrInvalidBatch), errors.Is(err, transfer.ErrInvalidFilename),
 		errors.Is(err, transfer.ErrInvalidRelativePath):
@@ -1670,13 +1914,24 @@ func writeUploadStreamError(w http.ResponseWriter, err error) {
 // fileJSON is the phone-visible view of a shared file. The disk path stays
 // private; the ID is opaque and keys the download endpoint.
 type fileJSON struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Size int64  `json:"size"`
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Size             int64  `json:"size"`
+	Category         string `json:"category,omitempty"`
+	ThumbSupported   bool   `json:"thumbSupported,omitempty"`
+	PreviewSupported bool   `json:"previewSupported,omitempty"`
 }
 
 func toFileJSON(sf transfer.SharedFile) fileJSON {
-	return fileJSON{ID: sf.ID, Name: sf.Name, Size: sf.Size}
+	info := preview.Classify(sf.Name, nil)
+	return fileJSON{
+		ID:               sf.ID,
+		Name:             sf.Name,
+		Size:             sf.Size,
+		Category:         info.Category,
+		ThumbSupported:   info.ThumbSupported,
+		PreviewSupported: info.SafePreview,
+	}
 }
 
 // serveFilesList serves GET /api/files: everything the desktop currently
@@ -1805,6 +2060,7 @@ func serveFileDownload(svcs *Services, grants *DownloadGrantStore, stall time.Du
 				sess:       sess,
 				downloads:  svcs.Downloads,
 				downloadID: downloadID,
+				bw:         svcs.Bandwidth,
 			}
 			http.ServeContent(w, r, sf.Name, info.ModTime(), seeker)
 			seeker.flush()
@@ -1831,7 +2087,11 @@ func serveFileDownload(svcs *Services, grants *DownloadGrantStore, stall time.Du
 		out := &stallWriter{
 			w:     w,
 			rc:    http.NewResponseController(w),
-			stall: stall,
+			stall: effectiveDownloadStall(svcs, stall),
+		}
+		var bwCtrl *transfer.BandwidthController
+		if svcs.Bandwidth != nil && svcs.Bandwidth.DownloadLimitBps() > 0 {
+			bwCtrl = svcs.Bandwidth
 		}
 
 		bufPtr := transfer.GetCopyBuffer()
@@ -1877,6 +2137,9 @@ func serveFileDownload(svcs *Services, grants *DownloadGrantStore, stall time.Du
 				wn, werr := out.Write(buf[:n])
 				written += int64(wn)
 				sinceCheck += int64(wn)
+				if werr == nil && bwCtrl != nil {
+					_ = bwCtrl.WaitDownload(r.Context(), wn)
+				}
 				now := time.Now()
 				if svcs.Downloads != nil && (written-lastReported >= 256*1024 || now.Sub(lastProgressTime) >= 250*time.Millisecond || written == size) {
 					svcs.Downloads.Progress(downloadID, written)

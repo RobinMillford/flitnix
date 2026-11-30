@@ -774,6 +774,11 @@ export namespace main {
 	    resumable?: boolean;
 	    sha256?: string;
 	    error?: string;
+	    category?: string;
+	    thumbSupported?: boolean;
+	    previewSupported?: boolean;
+	    duplicateMatch?: boolean;
+	    resolution?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new BatchItemView(source);
@@ -793,6 +798,11 @@ export namespace main {
 	        this.resumable = source["resumable"];
 	        this.sha256 = source["sha256"];
 	        this.error = source["error"];
+	        this.category = source["category"];
+	        this.thumbSupported = source["thumbSupported"];
+	        this.previewSupported = source["previewSupported"];
+	        this.duplicateMatch = source["duplicateMatch"];
+	        this.resolution = source["resolution"];
 	    }
 	}
 	export class BatchView {
@@ -819,6 +829,9 @@ export namespace main {
 	    deviceName?: string;
 	    trustedDevice?: boolean;
 	    approvalReason?: string;
+	    conflictPolicy?: string;
+	    duplicateCount?: number;
+	    skippedCount?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new BatchView(source);
@@ -846,6 +859,9 @@ export namespace main {
 	        this.deviceName = source["deviceName"];
 	        this.trustedDevice = source["trustedDevice"];
 	        this.approvalReason = source["approvalReason"];
+	        this.conflictPolicy = source["conflictPolicy"];
+	        this.duplicateCount = source["duplicateCount"];
+	        this.skippedCount = source["skippedCount"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1081,6 +1097,9 @@ export namespace main {
 	    totalBytes: number;
 	    // Go type: time
 	    created: any;
+	    category?: string;
+	    thumbSupported?: boolean;
+	    previewSupported?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new SharedSourceView(source);
@@ -1095,6 +1114,9 @@ export namespace main {
 	        this.itemCount = source["itemCount"];
 	        this.totalBytes = source["totalBytes"];
 	        this.created = this.convertValues(source["created"], null);
+	        this.category = source["category"];
+	        this.thumbSupported = source["thumbSupported"];
+	        this.previewSupported = source["previewSupported"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1290,6 +1312,9 @@ export namespace main {
 	    canOpen: boolean;
 	    canReveal: boolean;
 	    canReshare: boolean;
+	    category?: string;
+	    thumbSupported?: boolean;
+	    previewSupported?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new HistoryRecordView(source);
@@ -1314,6 +1339,9 @@ export namespace main {
 	        this.canOpen = source["canOpen"];
 	        this.canReveal = source["canReveal"];
 	        this.canReshare = source["canReshare"];
+	        this.category = source["category"];
+	        this.thumbSupported = source["thumbSupported"];
+	        this.previewSupported = source["previewSupported"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1674,6 +1702,14 @@ export namespace main {
 	    requireEncryptedTransport: boolean;
 	    localHttpsEnabled: boolean;
 	    autoClipboardSync: boolean;
+	    conflictPolicy: string;
+	    transferConcurrencyMode: string;
+	    transferConcurrency: number;
+	    organizationRule: string;
+	    destinationProfiles?: settings.DestinationProfile[];
+	    activeDestinationProfileId?: string;
+	    uploadBandwidthLimitBps: number;
+	    downloadBandwidthLimitBps: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new SettingsView(source);
@@ -1712,6 +1748,48 @@ export namespace main {
 	        this.requireEncryptedTransport = source["requireEncryptedTransport"];
 	        this.localHttpsEnabled = source["localHttpsEnabled"];
 	        this.autoClipboardSync = source["autoClipboardSync"];
+	        this.conflictPolicy = source["conflictPolicy"];
+	        this.transferConcurrencyMode = source["transferConcurrencyMode"];
+	        this.transferConcurrency = source["transferConcurrency"];
+	        this.organizationRule = source["organizationRule"];
+	        this.destinationProfiles = Array.isArray(source["destinationProfiles"])
+	            ? source["destinationProfiles"].map((d: any) => new settings.DestinationProfile(d))
+	            : undefined;
+	        this.activeDestinationProfileId = source["activeDestinationProfileId"];
+	        this.uploadBandwidthLimitBps = source["uploadBandwidthLimitBps"];
+	        this.downloadBandwidthLimitBps = source["downloadBandwidthLimitBps"];
+	    }
+	}
+	export class FilePreviewView {
+	    id: string;
+	    name: string;
+	    size: number;
+	    category: string;
+	    mimeType: string;
+	    safePreview: boolean;
+	    thumbSupported: boolean;
+	    previewUrl?: string;
+	    thumbUrl?: string;
+	    textContent?: string;
+	    truncated?: boolean;
+
+	    static createFrom(source: any = {}) {
+	        return new FilePreviewView(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.size = source["size"];
+	        this.category = source["category"];
+	        this.mimeType = source["mimeType"];
+	        this.safePreview = source["safePreview"];
+	        this.thumbSupported = source["thumbSupported"];
+	        this.previewUrl = source["previewUrl"];
+	        this.thumbUrl = source["thumbUrl"];
+	        this.textContent = source["textContent"];
+	        this.truncated = source["truncated"];
 	    }
 	}
 	export class SharedFileView {
@@ -1720,6 +1798,9 @@ export namespace main {
 	    size: number;
 	    // Go type: time
 	    created: any;
+	    category?: string;
+	    thumbSupported?: boolean;
+	    previewSupported?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new SharedFileView(source);
@@ -1731,6 +1812,9 @@ export namespace main {
 	        this.name = source["name"];
 	        this.size = source["size"];
 	        this.created = this.convertValues(source["created"], null);
+	        this.category = source["category"];
+	        this.thumbSupported = source["thumbSupported"];
+	        this.previewSupported = source["previewSupported"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1812,6 +1896,10 @@ export namespace main {
 	    deviceName?: string;
 	    trustedDevice?: boolean;
 	    approvalReason?: string;
+	    category?: string;
+	    thumbSupported?: boolean;
+	    previewSupported?: boolean;
+	    resolution?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new UploadView(source);
@@ -1836,6 +1924,10 @@ export namespace main {
 	        this.deviceName = source["deviceName"];
 	        this.trustedDevice = source["trustedDevice"];
 	        this.approvalReason = source["approvalReason"];
+	        this.category = source["category"];
+	        this.thumbSupported = source["thumbSupported"];
+	        this.previewSupported = source["previewSupported"];
+	        this.resolution = source["resolution"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2243,6 +2335,74 @@ export namespace version {
 	        this.architecture = source["architecture"];
 	        this.fullString = source["fullString"];
 	        this.isDev = source["isDev"];
+	    }
+	}
+
+}
+
+export namespace settings {
+
+	export class DestinationProfile {
+	    id: string;
+	    name: string;
+	    path: string;
+	    organizationRule: string;
+
+	    static createFrom(source: any = {}) {
+	        return new DestinationProfile(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.organizationRule = source["organizationRule"];
+	    }
+	}
+
+}
+
+export namespace schedule {
+
+	export class ScheduledTransfer {
+	    id: string;
+	    peerHostId?: string;
+	    peerName: string;
+	    address: string;
+	    port?: number;
+	    expectedPubKey?: string;
+	    shortCode?: string;
+	    pairingToken?: string;
+	    paths: string[];
+	    scheduledAt: any;
+	    createdAt: any;
+	    updatedAt: any;
+	    state: string;
+	    error?: string;
+	    transferJobId?: string;
+
+	    static createFrom(source: any = {}) {
+	        return new ScheduledTransfer(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.peerHostId = source["peerHostId"];
+	        this.peerName = source["peerName"];
+	        this.address = source["address"];
+	        this.port = source["port"];
+	        this.expectedPubKey = source["expectedPubKey"];
+	        this.shortCode = source["shortCode"];
+	        this.pairingToken = source["pairingToken"];
+	        this.paths = source["paths"];
+	        this.scheduledAt = source["scheduledAt"];
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
+	        this.state = source["state"];
+	        this.error = source["error"];
+	        this.transferJobId = source["transferJobId"];
 	    }
 	}
 

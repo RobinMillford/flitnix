@@ -11,7 +11,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
-	"time"
 
 	"github.com/itsyamin/flitnix/internal/secfile"
 )
@@ -415,11 +414,14 @@ func (s *Store) AllocateFolderRoot(raw string) (string, error) {
 // data cannot be harmed, and a missing root is already-discarded success.
 // The store owns receive paths, so the routes never join filesystem names.
 func (s *Store) DiscardFolderRoot(raw string) error {
-	root, err := sanitizeRootName(raw)
+	orgSubdir, root, err := SplitOrganizedRoot(raw)
 	if err != nil {
 		return err
 	}
 	path := filepath.Join(s.Dir(), root)
+	if orgSubdir != "" {
+		path = filepath.Join(s.Dir(), orgSubdir, root)
+	}
 	if !s.withinDir(path) {
 		return fmt.Errorf("transfer: refusing folder root outside receive directory")
 	}
@@ -453,6 +455,9 @@ func (s *Store) OpenPartPath(root, relativePath string) (*PartFile, error) {
 	if err := s.prepareDir(base, dirPerm); err != nil {
 		return nil, err
 	}
+	if err := s.ensureNoSymlinkBelowReceiveRoot(base); err != nil {
+		return nil, err
+	}
 	dir := base
 	if dirPart != "." {
 		parts := strings.Split(filepath.ToSlash(dirPart), "/")
@@ -462,6 +467,9 @@ func (s *Store) OpenPartPath(root, relativePath string) (*PartFile, error) {
 				return nil, fmt.Errorf("transfer: refusing path outside receive directory")
 			}
 			if err := s.prepareDir(dir, dirPerm); err != nil {
+				return nil, err
+			}
+			if err := s.ensureNoSymlinkBelowReceiveRoot(dir); err != nil {
 				return nil, err
 			}
 		}
@@ -533,55 +541,8 @@ func (p *PartFile) Write(b []byte) (int, error) {
 // producing a risky result. The error tells the caller where the part file
 // is.
 func (p *PartFile) Commit() (string, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.decided {
-		return "", errors.New("transfer: part file already committed or aborted")
-	}
-	p.decided = true
-
-	if err := p.f.Sync(); err != nil {
-		p.f.Close()
-		_ = os.Remove(p.path)
-		if IsNoSpaceError(err) {
-			return "", fmt.Errorf("%w: %v", ErrInsufficientStorage, err)
-		}
-		return "", fmt.Errorf("transfer: fsync of received data failed: %w", err)
-	}
-	if err := p.f.Close(); err != nil {
-		_ = os.Remove(p.path)
-		return "", fmt.Errorf("transfer: closing received file failed: %w", err)
-	}
-	if p.modTimeMs > 0 && p.store.PreserveModTimes() {
-		modTime := time.UnixMilli(p.modTimeMs)
-		_ = os.Chtimes(p.path, modTime, modTime)
-	}
-
-	for n := 0; n < commitVariants; n++ {
-		final := filepath.Join(p.finalDir, variantName(p.name, n))
-		if !p.store.withinDir(final) {
-			// Unreachable while OpenPart keeps enforcing the base-name
-			// contract; kept as defense in depth against future changes.
-			return "", fmt.Errorf("transfer: refusing to write outside the receive directory: %s", final)
-		}
-		err := p.store.linkFile(p.path, final)
-		if err == nil {
-			_ = os.Remove(p.path) // drop the temporary link; the data survives
-			return final, nil
-		}
-		switch {
-		case os.IsExist(err):
-			continue // genuine collision: try the next variant
-		case isLinkUnsupported(err):
-			return "", fmt.Errorf(
-				"transfer: atomic commit failed: the filesystem rejected hard links; the completed data is kept at %s",
-				p.path,
-			)
-		default:
-			return "", fmt.Errorf("transfer: committing file: %w", err)
-		}
-	}
-	return "", fmt.Errorf("transfer: could not find a free filename for %q after %d variants", p.name, commitVariants)
+	final, _, err := p.CommitWithPolicy(ConflictKeepBoth, "")
+	return final, err
 }
 
 // Abort closes and deletes the part file. It is idempotent and safe to call

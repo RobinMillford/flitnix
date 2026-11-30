@@ -25,7 +25,9 @@
     StartSession, StartSessionWithConfig, EndSession, ListSessions, ListPendingUploads, RecentUploads,
     RecentDownloads, ApproveUpload, RejectUpload, CancelUpload, DiscardUpload,
     ListPendingBatches, ListBatches, ApproveBatch, RejectBatch, CancelBatch,
-    PauseBatch, ResumeBatch, DiscardBatch,
+    PauseBatch, ResumeBatch, DiscardBatch, ApproveBatchWithPolicy,
+    PauseQueue, ResumeQueue, IsQueuePaused,
+    PauseBatchItem, ResumeBatchItem, PrioritizeBatchItemNext, PrioritizeBatchNext, ReorderBatchItems,
     PickFilesForSharing, PickFolderForSharing, AddDroppedSources,
     ListSharedFiles, ListSharedSources, RevokeSharedFile, RevokeSharedSource, ReceiveDirectory,
     ListNetworkInterfaces, SessionQR, SessionHTTPSQR, ServerAddress, GetNetworkState, RefreshNetwork,
@@ -131,8 +133,17 @@
     historyMaxRecords: 5000,
     requireEncryptedTransport: false,
     localHttpsEnabled: false,
-    autoClipboardSync: false
+    autoClipboardSync: false,
+    conflictPolicy: 'keep_both',
+    transferConcurrencyMode: 'auto',
+    transferConcurrency: 4,
+    organizationRule: 'flat',
+    destinationProfiles: [],
+    activeDestinationProfileId: '',
+    uploadBandwidthLimitBps: 0,
+    downloadBandwidthLimitBps: 0
   }
+  let queuePaused = false
   let settingsSavedAlert = ''
   let settingsError = ''
   let savingSettings = false
@@ -304,9 +315,9 @@
       ListSharedFiles(), ListSharedSources(), ReceiveDirectory(), ServerAddress(),
       ListPendingBatches(), ListBatches(), GetGuestRoomState(), GetPairingStatus(),
       SleepInhibition(), GetStorageStatus(), GetVisibilityState(),
-      ListNearbyPeers(), ListPeerTransfers(), GetLocalPeerInfo(), GetLocalHTTPSStatus(), GetClipboardSyncStatus()
+      ListNearbyPeers(), ListPeerTransfers(), GetLocalPeerInfo(), GetLocalHTTPSStatus(), GetClipboardSyncStatus(), IsQueuePaused()
     ]),
-    ([s, p, u, d, f, sourceList, dir, addr, b, allBatches, grState, pStatus, sleepStatus, stStatus, visState, peersList, peerJobs, localPeer, httpsSt, clipSt]) => {
+    ([s, p, u, d, f, sourceList, dir, addr, b, allBatches, grState, pStatus, sleepStatus, stStatus, visState, peersList, peerJobs, localPeer, httpsSt, clipSt, qPaused]) => {
       sessions = s ?? []; pending = p ?? []; uploads = u ?? []; downloads = d ?? []
       files = f ?? []; sources = sourceList ?? []; pendingBatches = b ?? []
       batches = allBatches ?? []
@@ -321,6 +332,7 @@
       localPeerInfo = localPeer ?? null
       localHttpsStatus = httpsSt ?? null
       clipboardStatus = clipSt ?? null
+      queuePaused = !!qPaused
       if (!localHttpsStatus?.active && qrUseHttps) {
         qrUseHttps = false
       }
@@ -521,6 +533,15 @@
     }).catch((e) => report(e, k)).finally(() => setBusy(k, false))
   }
 
+  function decideBatchWithPolicy(batch: main.BatchView, policy: string): void {
+    const k = `approve-batch:${batch.id}`; if (isBusy(k)) return
+    setBusy(k, true)
+    ApproveBatchWithPolicy(batch.id, policy).then(() => {
+      liveAnnouncement = tFn('announcements.batchApproved', { name: batch.rootName || 'batch' })
+      refresh()
+    }).catch((e) => report(e, k)).finally(() => setBusy(k, false))
+  }
+
   function cancelBatch(batch: main.BatchView): void {
     const k = `cancel-batch:${batch.id}`; if (isBusy(k)) return
     setBusy(k, true)
@@ -546,6 +567,53 @@
       liveAnnouncement = 'Transfer paused'
       refresh()
     }).catch((e) => report(e, k)).finally(() => setBusy(k, false))
+  }
+
+  function toggleQueuePaused(): void {
+    const k = 'queue-toggle'; if (isBusy(k)) return
+    setBusy(k, true)
+    const action = queuePaused ? ResumeQueue() : PauseQueue()
+    action.then(() => {
+      queuePaused = !queuePaused
+      liveAnnouncement = queuePaused ? 'Queue paused' : 'Queue resumed'
+      refresh()
+    }).catch((e) => report(e, k)).finally(() => setBusy(k, false))
+  }
+
+  function pauseBatchItem(batchId: string, itemId: string): void {
+    const k = `pause-item:${batchId}:${itemId}`; if (isBusy(k)) return
+    setBusy(k, true)
+    PauseBatchItem(batchId, itemId).then(() => refresh()).catch((e) => report(e, k)).finally(() => setBusy(k, false))
+  }
+
+  function resumeBatchItem(batchId: string, itemId: string): void {
+    const k = `resume-item:${batchId}:${itemId}`; if (isBusy(k)) return
+    setBusy(k, true)
+    ResumeBatchItem(batchId, itemId).then(() => refresh()).catch((e) => report(e, k)).finally(() => setBusy(k, false))
+  }
+
+  function prioritizeBatchItem(batchId: string, itemId: string): void {
+    const k = `prio-item:${batchId}:${itemId}`; if (isBusy(k)) return
+    setBusy(k, true)
+    PrioritizeBatchItemNext(batchId, itemId).then(() => {
+      liveAnnouncement = 'File moved to front of queue'
+      refresh()
+    }).catch((e) => report(e, k)).finally(() => setBusy(k, false))
+  }
+
+  function prioritizeBatch(batch: main.BatchView): void {
+    const k = `prio-batch:${batch.id}`; if (isBusy(k)) return
+    setBusy(k, true)
+    PrioritizeBatchNext(batch.id).then(() => {
+      liveAnnouncement = 'Batch prioritized next'
+      refresh()
+    }).catch((e) => report(e, k)).finally(() => setBusy(k, false))
+  }
+
+  function reorderBatchItems(batchId: string, itemIds: string[]): void {
+    const k = `reorder-batch:${batchId}`; if (isBusy(k)) return
+    setBusy(k, true)
+    ReorderBatchItems(batchId, itemIds).then(() => refresh()).catch((e) => report(e, k)).finally(() => setBusy(k, false))
   }
 
   function resumeBatch(batch: main.BatchView): void {
@@ -1406,6 +1474,13 @@
     EventsOn('peer-pair:sas', (prompt: main.PeerPairSASPrompt) => {
       if (!disposed) pairingSasPrompt = prompt
     })
+    EventsOn('shares:added', (ev: { count?: number }) => {
+      if (!disposed && ev?.count && ev.count > 0) {
+        const msg = ev.count === 1 ? 'Added 1 item from File Manager to Share queue' : `Added ${ev.count} items from File Manager to Share queue`
+        showToast(msg, 'success')
+        refresh()
+      }
+    })
     GetAppVersion().then((v) => {
       appVersionInfo = v
     }).catch(report)
@@ -1823,11 +1898,19 @@
               {clearAllShared}
               {decide}
               {decideBatch}
+              {decideBatchWithPolicy}
               {cancelUpload}
               {cancelBatch}
               {pauseBatch}
               {resumeBatch}
               {discardBatch}
+              {queuePaused}
+              {toggleQueuePaused}
+              {pauseBatchItem}
+              {resumeBatchItem}
+              {prioritizeBatchItem}
+              {prioritizeBatch}
+              {reorderBatchItems}
               {discardUpload}
               {sendTextAction}
               {clearTextAction}
@@ -2014,7 +2097,7 @@
   <!-- Update Modal -->
   <UpdateModal
     isOpen={updateModalOpen}
-    currentVersion={appVersionInfo?.version || '0.2.7.4'}
+    currentVersion={appVersionInfo?.version || '0.3.2.0'}
     onClose={() => { updateModalOpen = false }}
   />
 

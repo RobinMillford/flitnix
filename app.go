@@ -47,7 +47,9 @@ import (
 	"github.com/itsyamin/flitnix/internal/netenv"
 	"github.com/itsyamin/flitnix/internal/notify"
 	"github.com/itsyamin/flitnix/internal/power"
+	"github.com/itsyamin/flitnix/internal/preview"
 	"github.com/itsyamin/flitnix/internal/qr"
+	"github.com/itsyamin/flitnix/internal/schedule"
 	"github.com/itsyamin/flitnix/internal/server"
 	"github.com/itsyamin/flitnix/internal/session"
 	"github.com/itsyamin/flitnix/internal/settings"
@@ -190,23 +192,27 @@ type TextMessageView struct {
 // in flight or finished). Received file paths are deliberately not part of
 // the projection: the UI names uploads by their opaque ID and state.
 type UploadView struct {
-	ID              string    `json:"id"`
-	Name            string    `json:"name"`
-	Size            int64     `json:"size"`
-	Created         time.Time `json:"created"`
-	State           string    `json:"state"`
-	Uploaded        int64     `json:"uploaded"`
-	Speed           float64   `json:"speed"`
-	SHA256          string    `json:"sha256,omitempty"`
-	Reason          string    `json:"reason,omitempty"`
-	Resumable       bool      `json:"resumable,omitempty"`
-	CommittedOffset int64     `json:"committedOffset,omitempty"`
-	StorageFits     bool      `json:"storageFits"`
-	StorageWarning  string    `json:"storageWarning,omitempty"`
-	DeviceID        string    `json:"deviceId,omitempty"`
-	DeviceName      string    `json:"deviceName,omitempty"`
-	TrustedDevice   bool      `json:"trustedDevice,omitempty"`
-	ApprovalReason  string    `json:"approvalReason,omitempty"`
+	ID               string    `json:"id"`
+	Name             string    `json:"name"`
+	Size             int64     `json:"size"`
+	Created          time.Time `json:"created"`
+	State            string    `json:"state"`
+	Uploaded         int64     `json:"uploaded"`
+	Speed            float64   `json:"speed"`
+	SHA256           string    `json:"sha256,omitempty"`
+	Reason           string    `json:"reason,omitempty"`
+	Resumable        bool      `json:"resumable,omitempty"`
+	CommittedOffset  int64     `json:"committedOffset,omitempty"`
+	StorageFits      bool      `json:"storageFits"`
+	StorageWarning   string    `json:"storageWarning,omitempty"`
+	DeviceID         string    `json:"deviceId,omitempty"`
+	DeviceName       string    `json:"deviceName,omitempty"`
+	TrustedDevice    bool      `json:"trustedDevice,omitempty"`
+	ApprovalReason   string    `json:"approvalReason,omitempty"`
+	Category         string    `json:"category,omitempty"`
+	ThumbSupported   bool      `json:"thumbSupported,omitempty"`
+	PreviewSupported bool      `json:"previewSupported,omitempty"`
+	Resolution       string    `json:"resolution,omitempty"`
 }
 
 type DownloadView struct {
@@ -228,38 +234,49 @@ type DownloadView struct {
 // SharedFileView is the UI projection of one file currently shared with
 // phones. The local filesystem path is deliberately not exposed.
 type SharedFileView struct {
-	ID      string    `json:"id"`
-	Name    string    `json:"name"`
-	Size    int64     `json:"size"`
-	Created time.Time `json:"created"`
+	ID               string    `json:"id"`
+	Name             string    `json:"name"`
+	Size             int64     `json:"size"`
+	Created          time.Time `json:"created"`
+	Category         string    `json:"category,omitempty"`
+	ThumbSupported   bool      `json:"thumbSupported,omitempty"`
+	PreviewSupported bool      `json:"previewSupported,omitempty"`
 }
 
 // SharedSourceView describes a desktop selection without exposing its local
 // path. Folder sources are prepared for a later archive-transfer phase and
 // are not yet listed as downloadable phone files.
 type SharedSourceView struct {
-	ID         string    `json:"id"`
-	Kind       string    `json:"kind"`
-	Name       string    `json:"name"`
-	RootName   string    `json:"rootName,omitempty"`
-	ItemCount  int       `json:"itemCount"`
-	TotalBytes int64     `json:"totalBytes"`
-	Created    time.Time `json:"created"`
+	ID               string    `json:"id"`
+	Kind             string    `json:"kind"`
+	Name             string    `json:"name"`
+	RootName         string    `json:"rootName,omitempty"`
+	ItemCount        int       `json:"itemCount"`
+	TotalBytes       int64     `json:"totalBytes"`
+	Created          time.Time `json:"created"`
+	Category         string    `json:"category,omitempty"`
+	ThumbSupported   bool      `json:"thumbSupported,omitempty"`
+	PreviewSupported bool      `json:"previewSupported,omitempty"`
 }
 
 type BatchItemView struct {
-	ID             string `json:"id"`
-	BatchID        string `json:"batchId"`
-	Sequence       int    `json:"sequence"`
-	RelativePath   string `json:"relativePath,omitempty"`
-	DisplayName    string `json:"displayName"`
-	DeclaredSize   int64  `json:"declaredSize"`
-	LastModifiedMs int64  `json:"lastModifiedMs,omitempty"`
-	Transferred    int64  `json:"transferred"`
-	State          string `json:"state"`
-	Resumable      bool   `json:"resumable,omitempty"`
-	SHA256         string `json:"sha256,omitempty"`
-	Error          string `json:"error,omitempty"`
+	ID               string `json:"id"`
+	BatchID          string `json:"batchId"`
+	Sequence         int    `json:"sequence"`
+	RelativePath     string `json:"relativePath,omitempty"`
+	DisplayName      string `json:"displayName"`
+	DeclaredSize     int64  `json:"declaredSize"`
+	LastModifiedMs   int64  `json:"lastModifiedMs,omitempty"`
+	Transferred      int64  `json:"transferred"`
+	State            string `json:"state"`
+	Resumable        bool   `json:"resumable,omitempty"`
+	SHA256           string `json:"sha256,omitempty"`
+	Error            string `json:"error,omitempty"`
+	Category         string `json:"category,omitempty"`
+	ThumbSupported   bool   `json:"thumbSupported,omitempty"`
+	PreviewSupported bool   `json:"previewSupported,omitempty"`
+	DuplicateMatch   bool   `json:"duplicateMatch,omitempty"`
+	Resolution       string `json:"resolution,omitempty"`
 }
 
 type BatchView struct {
@@ -283,41 +300,52 @@ type BatchView struct {
 	DeviceName         string          `json:"deviceName,omitempty"`
 	TrustedDevice      bool            `json:"trustedDevice,omitempty"`
 	ApprovalReason     string          `json:"approvalReason,omitempty"`
+	ConflictPolicy     string          `json:"conflictPolicy,omitempty"`
+	DuplicateCount     int             `json:"duplicateCount,omitempty"`
+	SkippedCount       int             `json:"skippedCount,omitempty"`
 }
 
 // SettingsView is the UI projection of persistent user settings.
 type SettingsView struct {
-	Version                   int    `json:"version"`
-	Theme                     string `json:"theme"`
-	Locale                    string `json:"locale"`
-	DownloadDir               string `json:"downloadDir"`
-	EffectiveDir              string `json:"effectiveDir"`
-	AutoStartSession          bool   `json:"autoStartSession"`
-	PreserveModTimes          bool   `json:"preserveModTimes"`
-	PreferredInterface        string `json:"preferredInterface"`
-	VisibilityMode            string `json:"visibilityMode,omitempty"`
-	VisibilityPreviousMode    string `json:"visibilityPreviousMode,omitempty"`
-	VisibilityExpiresAt       string `json:"visibilityExpiresAt,omitempty"`
-	QRSharingPaused           bool   `json:"qrSharingPaused,omitempty"`
-	MinimizeToTray            bool   `json:"minimizeToTray"`
-	LaunchOnLogin             bool   `json:"launchOnLogin"`
-	TraySupported             bool   `json:"traySupported,omitempty"`
-	AutostartSupported        bool   `json:"autostartSupported,omitempty"`
-	NotificationsEnabled      bool   `json:"notificationsEnabled"`
-	QuietMode                 bool   `json:"quietMode"`
-	HideNotificationFilenames bool   `json:"hideNotificationFilenames"`
-	NotifyIncomingTransfers   bool   `json:"notifyIncomingTransfers"`
-	NotifyCompletedTransfers  bool   `json:"notifyCompletedTransfers"`
-	NotifyFailedTransfers     bool   `json:"notifyFailedTransfers"`
-	NotifyQuickText           bool   `json:"notifyQuickText"`
-	NotifyPairingRequests     bool   `json:"notifyPairingRequests"`
-	NotifyGuestRequests       bool   `json:"notifyGuestRequests"`
-	NotificationsSupported    bool   `json:"notificationsSupported,omitempty"`
-	HistoryRetentionDays      int    `json:"historyRetentionDays"`
-	HistoryMaxRecords         int    `json:"historyMaxRecords"`
-	RequireEncryptedTransport bool   `json:"requireEncryptedTransport"`
-	LocalHTTPSEnabled         bool   `json:"localHttpsEnabled"`
-	AutoClipboardSync         bool   `json:"autoClipboardSync"`
+	Version                    int                           `json:"version"`
+	Theme                      string                        `json:"theme"`
+	Locale                     string                        `json:"locale"`
+	DownloadDir                string                        `json:"downloadDir"`
+	EffectiveDir               string                        `json:"effectiveDir"`
+	AutoStartSession           bool                          `json:"autoStartSession"`
+	PreserveModTimes           bool                          `json:"preserveModTimes"`
+	PreferredInterface         string                        `json:"preferredInterface"`
+	VisibilityMode             string                        `json:"visibilityMode,omitempty"`
+	VisibilityPreviousMode     string                        `json:"visibilityPreviousMode,omitempty"`
+	VisibilityExpiresAt        string                        `json:"visibilityExpiresAt,omitempty"`
+	QRSharingPaused            bool                          `json:"qrSharingPaused,omitempty"`
+	MinimizeToTray             bool                          `json:"minimizeToTray"`
+	LaunchOnLogin              bool                          `json:"launchOnLogin"`
+	TraySupported              bool                          `json:"traySupported,omitempty"`
+	AutostartSupported         bool                          `json:"autostartSupported,omitempty"`
+	NotificationsEnabled       bool                          `json:"notificationsEnabled"`
+	QuietMode                  bool                          `json:"quietMode"`
+	HideNotificationFilenames  bool                          `json:"hideNotificationFilenames"`
+	NotifyIncomingTransfers    bool                          `json:"notifyIncomingTransfers"`
+	NotifyCompletedTransfers   bool                          `json:"notifyCompletedTransfers"`
+	NotifyFailedTransfers      bool                          `json:"notifyFailedTransfers"`
+	NotifyQuickText            bool                          `json:"notifyQuickText"`
+	NotifyPairingRequests      bool                          `json:"notifyPairingRequests"`
+	NotifyGuestRequests        bool                          `json:"notifyGuestRequests"`
+	NotificationsSupported     bool                          `json:"notificationsSupported,omitempty"`
+	HistoryRetentionDays       int                           `json:"historyRetentionDays"`
+	HistoryMaxRecords          int                           `json:"historyMaxRecords"`
+	RequireEncryptedTransport  bool                          `json:"requireEncryptedTransport"`
+	LocalHTTPSEnabled          bool                          `json:"localHttpsEnabled"`
+	AutoClipboardSync          bool                          `json:"autoClipboardSync"`
+	ConflictPolicy             string                        `json:"conflictPolicy"`
+	TransferConcurrencyMode    string                        `json:"transferConcurrencyMode"`
+	TransferConcurrency        int                           `json:"transferConcurrency"`
+	OrganizationRule           string                        `json:"organizationRule"`
+	DestinationProfiles        []settings.DestinationProfile `json:"destinationProfiles,omitempty"`
+	ActiveDestinationProfileID string                        `json:"activeDestinationProfileId,omitempty"`
+	UploadBandwidthLimitBps    int64                         `json:"uploadBandwidthLimitBps"`
+	DownloadBandwidthLimitBps  int64                         `json:"downloadBandwidthLimitBps"`
 }
 
 // LocalHTTPSStatus describes the opt-in Local CA HTTPS state for browser & PWA sharing.
@@ -338,43 +366,48 @@ type LocalHTTPSStatus struct {
 type App struct {
 	ctx context.Context
 
-	store         *transfer.Store
-	quota         *transfer.QuotaManager
-	dataDir       string
-	recoveryDir   string
-	settingsStore *settings.Store
-	autostart     *autostart.Manager
-	tray          *tray.Service
-	notify        *notify.Manager
-	trayIcon      []byte
-	startHidden   bool
-	windowHidden  atomic.Bool
-	quitRequested atomic.Bool
-	sessions      *session.Manager
-	shortCodes    *session.ShortCodeManager
-	transfers     *transfer.Service
-	coordinator   *transfer.Coordinator
-	registry      *transfer.Registry
-	downloads     *transfer.DownloadRegistry
-	guestMgr      *guest.Manager
-	textStore     *textmsg.Store
-	clipboardMgr  *clipboard.Coordinator
-	auditStore    *audit.Store
-	historyStore  *history.Store
-	templateStore *guest.TemplateStore
-	devicesStore  *devices.Store
-	hostIdentity  *devices.HostIdentity
-	localHTTPS    *server.LocalHTTPSManager
-	pairing       *devices.PairingCoordinator
-	visibility    *devices.VisibilityManager
-	discovery     *discovery.Service
-	peerMgr       *peerTransferManager
-	events        *events.Hub
-	inhibitor     power.Inhibitor
-	updater       *update.Service
-	startupMu     sync.Mutex
-	startupDone   bool
-	initialShares []string
+	store          *transfer.Store
+	quota          *transfer.QuotaManager
+	dataDir        string
+	recoveryDir    string
+	settingsStore  *settings.Store
+	autostart      *autostart.Manager
+	tray           *tray.Service
+	notify         *notify.Manager
+	trayIcon       []byte
+	startHidden    bool
+	windowHidden   atomic.Bool
+	quitRequested  atomic.Bool
+	sessions       *session.Manager
+	shortCodes     *session.ShortCodeManager
+	transfers      *transfer.Service
+	coordinator    *transfer.Coordinator
+	registry       *transfer.Registry
+	downloads      *transfer.DownloadRegistry
+	guestMgr       *guest.Manager
+	textStore      *textmsg.Store
+	clipboardMgr   *clipboard.Coordinator
+	auditStore     *audit.Store
+	historyStore   *history.Store
+	templateStore  *guest.TemplateStore
+	devicesStore   *devices.Store
+	hostIdentity   *devices.HostIdentity
+	localHTTPS     *server.LocalHTTPSManager
+	pairing        *devices.PairingCoordinator
+	visibility     *devices.VisibilityManager
+	discovery      *discovery.Service
+	peerMgr        *peerTransferManager
+	bandwidth      *transfer.BandwidthController
+	scheduler      *schedule.Store
+	scheduleWake   chan struct{}
+	shareCoalescer *shareBatchCoalescer
+	events         *events.Hub
+	thumbCache     *preview.ThumbCache
+	inhibitor      power.Inhibitor
+	updater        *update.Service
+	startupMu      sync.Mutex
+	startupDone    bool
+	initialShares  []string
 
 	phoneContactMu   sync.Mutex
 	lastPhoneContact *time.Time
@@ -483,6 +516,15 @@ func NewApp() (*App, error) {
 		initialVis.TemporaryExpiresAt = cur.VisibilityExpiresAt
 	}
 	visMgr := devices.NewVisibilityManager(initialVis, time.Now)
+	schedStore, err := schedule.NewStore(dataDir, time.Now)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "flitnix: schedule store initialization warning: %v\n", err)
+	}
+	var upBps, downBps int64
+	if settingsStore != nil {
+		cfg := settingsStore.Get()
+		upBps, downBps = cfg.UploadBandwidthLimitBps, cfg.DownloadBandwidthLimitBps
+	}
 
 	a := &App{
 		store:         store,
@@ -506,11 +548,28 @@ func NewApp() (*App, error) {
 		localHTTPS:    server.NewLocalHTTPSManager(filepath.Join(dataDir, "local_ca")),
 		pairing:       pairingCoord,
 		visibility:    visMgr,
+		bandwidth:     transfer.NewBandwidthController(upBps, downBps),
+		scheduler:     schedStore,
+		scheduleWake:  make(chan struct{}, 1),
 		events:        events.NewHub(),
+		thumbCache:    preview.NewThumbCache(0, 0),
 		inhibitor:     power.New(),
 		source:        netenv.DefaultSource(),
 		updater:       update.New(update.Config{RepoOwner: "RobinMillford", RepoName: "flitnix"}),
 	}
+	a.shareCoalescer = newShareBatchCoalescer(defaultShareCoalesceWindow, func(paths []string) {
+		// Add all OS-provided paths as one batch only after the debounce, so a
+		// multi-select from Explorer/Finder produces a single shared folder root
+		// and a single notification rather than one per file.
+		views, err := a.AddDroppedSources(paths)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "flitnix: OS share integration partial error: %v\n", err)
+		}
+		if len(views) > 0 && a.ctx != nil && a.ctx.Value("frontend") != nil {
+			runtime.EventsEmit(a.ctx, "shares:added", map[string]any{"count": len(views)})
+		}
+		a.bringToFront()
+	})
 	hostIDForClip := ""
 	if hostIdentity != nil {
 		hostIDForClip = hostIdentity.HostID
@@ -535,7 +594,11 @@ func NewApp() (*App, error) {
 		},
 	})
 	if settingsStore != nil {
-		a.clipboardMgr.SetEnabled(settingsStore.Get().AutoClipboardSync)
+		cfg := settingsStore.Get()
+		a.clipboardMgr.SetEnabled(cfg.AutoClipboardSync)
+		a.transfers.SetConflictPolicy(transfer.NormalizeConflictPolicy(cfg.ConflictPolicy))
+		a.transfers.SetOrganizationRule(transfer.NormalizeOrganizationRule(cfg.OrganizationRule))
+		a.coordinator.SetConcurrency(cfg.TransferConcurrencyMode, cfg.TransferConcurrency)
 	}
 	a.downloads.SetEventHook(func(d transfer.Download, isProgress bool) {
 		if a.events == nil {
@@ -696,6 +759,13 @@ func (a *App) startup(ctx context.Context) {
 	if a.discovery != nil {
 		a.discovery.Start(bgCtx)
 	}
+	if a.scheduler != nil {
+		a.bgWg.Add(1)
+		go func() {
+			defer a.bgWg.Done()
+			a.runSchedulerLoop(bgCtx)
+		}()
+	}
 	if a.events != nil {
 		a.bgWg.Add(1)
 		go func() {
@@ -802,30 +872,68 @@ fi
 	_ = os.WriteFile(scriptPath, []byte(content), 0o755)
 }
 
+func (a *App) enqueueExternalSharePaths(normPaths []string) {
+	a.enqueueExternalSharePathsMode(normPaths, false)
+}
+
+// enqueueExternalSharePathsMode adds OS-provided paths to the shared registry.
+// Debounced mode is used for real per-file OS launches; explicit mode adds the
+// paths immediately for single-launch multi-file arguments (CLI/second-instance
+// delivery with a full batch in one call).
+func (a *App) enqueueExternalSharePathsMode(normPaths []string, immediate bool) {
+	if len(normPaths) == 0 {
+		a.bringToFront()
+		return
+	}
+	a.startupMu.Lock()
+	if !a.startupDone {
+		existing := make(map[string]bool, len(a.initialShares))
+		for _, p := range a.initialShares {
+			existing[p] = true
+		}
+		for _, p := range normPaths {
+			if !existing[p] {
+				existing[p] = true
+				a.initialShares = append(a.initialShares, p)
+			}
+		}
+		a.startupMu.Unlock()
+		a.bringToFront()
+		return
+	}
+	a.startupMu.Unlock()
+
+	// Let the coalescer own the actual insertion for per-file OS launches:
+	// Explorer/Finder commonly starts one instance per selected file, and
+	// adding each invocation separately would split one selection into many
+	// batches. A single launch carrying several paths is already one batch.
+	if a.shareCoalescer != nil && !immediate {
+		a.shareCoalescer.Enqueue(normPaths)
+		return
+	}
+	views, err := a.AddDroppedSources(normPaths)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "flitnix: OS share integration partial error: %v\n", err)
+	}
+	if len(views) > 0 && a.ctx != nil && a.ctx.Value("frontend") != nil {
+		runtime.EventsEmit(a.ctx, "shares:added", map[string]any{"count": len(views)})
+	}
+	a.bringToFront()
+}
+
 // onSecondInstanceLaunch is invoked when a second instance of Flitnix launches.
 // It extracts file and folder arguments from the second instance, normalizes them
-// relative to the second instance's working directory, queues them into the share
-// registry, and restores/shows the application window.
+// relative to the second instance's working directory, coalesces rapid invocations
+// into one share batch, and restores/shows the application window.
 func (a *App) onSecondInstanceLaunch(data options.SecondInstanceData) {
 	cleanedArgs, _ := stripBackgroundFlag(data.Args)
 	normPaths := ExtractSharePaths(cleanedArgs, data.WorkingDirectory, func(raw string, err error) {
 		fmt.Fprintf(os.Stderr, "flitnix: second-instance invalid path %q: %v\n", raw, err)
 	})
-
-	if len(normPaths) > 0 {
-		a.startupMu.Lock()
-		if !a.startupDone {
-			a.initialShares = append(a.initialShares, normPaths...)
-			a.startupMu.Unlock()
-			a.bringToFront()
-			return
-		}
-		a.startupMu.Unlock()
-
-		_, _ = a.AddDroppedSources(normPaths)
-	}
-
-	a.bringToFront()
+	// Multiple arguments in one second-instance invocation are already a
+	// batch, even when they normalize to one unique path (duplicates). Do not
+	// wait for the per-file debounce in that case.
+	a.enqueueExternalSharePathsMode(normPaths, len(cleanedArgs) > 1)
 }
 
 // onMacFileOpen is invoked when macOS opens files with the running application.
@@ -833,21 +941,7 @@ func (a *App) onMacFileOpen(filePath string) {
 	normPaths := ExtractSharePaths([]string{filePath}, "", func(raw string, err error) {
 		fmt.Fprintf(os.Stderr, "flitnix: mac open-file invalid path %q: %v\n", raw, err)
 	})
-
-	if len(normPaths) > 0 {
-		a.startupMu.Lock()
-		if !a.startupDone {
-			a.initialShares = append(a.initialShares, normPaths...)
-			a.startupMu.Unlock()
-			a.bringToFront()
-			return
-		}
-		a.startupMu.Unlock()
-
-		_, _ = a.AddDroppedSources(normPaths)
-	}
-
-	a.bringToFront()
+	a.enqueueExternalSharePaths(normPaths)
 }
 
 // bringToFront restores a minimized window and brings it to the foreground.
@@ -1488,6 +1582,9 @@ func (a *App) shutdown(ctx context.Context) {
 		}
 		a.startupMu.Unlock()
 		a.bgWg.Wait()
+		if a.shareCoalescer != nil {
+			a.shareCoalescer.Close()
+		}
 
 		if a.netMonitor != nil {
 			a.netMonitor.Stop()
@@ -1618,8 +1715,11 @@ func (a *App) startServerLocked(listen string) error {
 			Visibility:     a.visibility,
 			Inhibitor:      a.inhibitor,
 			Events:         a.events,
+			Thumbs:         a.thumbCache,
+			Bandwidth:      a.bandwidth,
 			OnPhoneContact: a.recordPhoneContact,
 			Diagnose:       a.logTransferDiagnostics,
+			SessionHints:   a.sessionHints,
 		},
 	})
 	serveCtx, cancel := context.WithCancel(context.Background())
@@ -2499,6 +2599,93 @@ func (a *App) discardEmptyRoots(key string) {
 	}
 }
 
+// ApproveBatchWithPolicy approves a pending batch using an explicit conflict
+// policy override ("keep_both", "skip_identical", or "overwrite").
+func (a *App) ApproveBatchWithPolicy(id, policy string) (BatchView, error) {
+	normPolicy := transfer.NormalizeConflictPolicy(policy)
+	if normPolicy == transfer.ConflictAsk {
+		normPolicy = transfer.ConflictKeepBoth
+	}
+	a.batchMu.Lock()
+	defer a.batchMu.Unlock()
+	key, err := a.findBatchSession(id)
+	if err != nil {
+		return BatchView{}, err
+	}
+	v, err := a.coordinator.GetBatch(key, id)
+	if err != nil {
+		return BatchView{}, err
+	}
+	switch {
+	case v.ApprovalState == transfer.ApprovalApproved &&
+		v.State != transfer.BatchStateCanceled && v.State != transfer.BatchStateRejected:
+		return batchView(v), nil
+	case v.ApprovalState != transfer.ApprovalPending || v.State != transfer.BatchStatePending:
+		return BatchView{}, fmt.Errorf("%w: the batch is %s and can no longer be approved",
+			transfer.ErrInvalidTransition, v.State)
+	}
+	if updated, perr := a.coordinator.SetBatchConflictPolicy(key, id, normPolicy); perr == nil {
+		v = updated
+	}
+
+	var skipCoordIDs []string
+	var skipContentIDs []string
+	for _, item := range v.Items {
+		if item.State != transfer.ItemStatePending {
+			continue
+		}
+		cid, cerr := a.coordinator.ItemContentID(key, id, item.ID)
+		if cerr != nil {
+			continue
+		}
+		_ = a.transfers.SetUploadConflictPolicy(cid, normPolicy)
+		if normPolicy == transfer.ConflictSkipIdentical && item.DuplicateMatch {
+			skipCoordIDs = append(skipCoordIDs, item.ID)
+			skipContentIDs = append(skipContentIDs, cid)
+		}
+	}
+	if len(skipCoordIDs) > 0 {
+		_ = a.transfers.SkipBatchItems(skipContentIDs, nil)
+		if skipped, serr := a.coordinator.SkipDuplicateItems(key, id, skipCoordIDs); serr == nil {
+			v = skipped
+		}
+		if v.State == transfer.BatchStateCompleted {
+			bv := batchView(v)
+			if a.events != nil {
+				a.events.PublishPersonal(key, events.TypeBatchUpdated, bv)
+			}
+			return bv, nil
+		}
+	}
+
+	ids, err := a.batchApprovableContentIDs(key, v)
+	if err != nil {
+		return BatchView{}, err
+	}
+	if len(ids) == 0 {
+		return BatchView{}, fmt.Errorf("%w: the batch has no items left to approve",
+			transfer.ErrInvalidTransition)
+	}
+	if err := a.transfers.DecideBatchItems(ids, true); err != nil {
+		if errors.Is(err, transfer.ErrInsufficientStorage) {
+			return BatchView{}, err
+		}
+		a.cancelContent(ids)
+		_, _ = a.coordinator.CancelBatch(key, id)
+		return BatchView{}, err
+	}
+	if _, err := a.coordinator.ApproveBatch(key, id); err != nil {
+		a.cancelContent(ids)
+		return BatchView{}, err
+	}
+	v, err = a.coordinator.GetBatch(key, id)
+	bv := batchView(v)
+	if err == nil && a.events != nil {
+		a.events.PublishPersonal(key, events.TypeBatchUpdated, bv)
+	}
+	return bv, err
+}
+
 // ApproveBatch approves a pending batch exactly once. The batch is the only
 // approval authority for its items: their upload records are decided together,
 // atomically, and only then does the coordinator release the batch to the
@@ -2675,6 +2862,136 @@ func (a *App) ResumeBatch(id string) (BatchView, error) {
 	}
 	for _, cid := range contentIDs {
 		_ = a.transfers.Resume(cid)
+	}
+	bv := batchView(v)
+	if a.events != nil {
+		a.events.PublishPersonal(key, events.TypeBatchUpdated, bv)
+	}
+	return bv, nil
+}
+
+// PauseQueue pauses new item claims across all active personal sessions without
+// canceling in-flight transfers.
+func (a *App) PauseQueue() error {
+	keys := a.coordinator.SessionKeys()
+	for _, k := range keys {
+		_ = a.coordinator.PauseSession(k)
+	}
+	return nil
+}
+
+// ResumeQueue resumes queue claiming across all active personal sessions.
+func (a *App) ResumeQueue() error {
+	keys := a.coordinator.SessionKeys()
+	for _, k := range keys {
+		_ = a.coordinator.ResumeSession(k)
+	}
+	return nil
+}
+
+// IsQueuePaused reports whether any active personal session queue is paused.
+func (a *App) IsQueuePaused() bool {
+	for _, k := range a.coordinator.SessionKeys() {
+		if snap, err := a.coordinator.QueueStatus(k); err == nil && snap.Paused {
+			return true
+		}
+	}
+	return false
+}
+
+// PauseBatchItem pauses a single item in a batch without stalling siblings.
+func (a *App) PauseBatchItem(batchID, itemID string) (BatchView, error) {
+	a.batchMu.Lock()
+	defer a.batchMu.Unlock()
+	key, err := a.findBatchSession(batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	v, cid, err := a.coordinator.PauseItem(key, batchID, itemID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	if cid != "" {
+		_ = a.transfers.Pause(cid)
+	}
+	bv := batchView(v)
+	if a.events != nil {
+		a.events.PublishPersonal(key, events.TypeBatchUpdated, bv)
+	}
+	return bv, nil
+}
+
+// ResumeBatchItem resumes a single paused item in a batch.
+func (a *App) ResumeBatchItem(batchID, itemID string) (BatchView, error) {
+	a.batchMu.Lock()
+	defer a.batchMu.Unlock()
+	key, err := a.findBatchSession(batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	v, cid, err := a.coordinator.ResumeItem(key, batchID, itemID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	if cid != "" {
+		_ = a.transfers.Resume(cid)
+	}
+	bv := batchView(v)
+	if a.events != nil {
+		a.events.PublishPersonal(key, events.TypeBatchUpdated, bv)
+	}
+	return bv, nil
+}
+
+// PrioritizeBatchItemNext moves an item to the front of queued work.
+func (a *App) PrioritizeBatchItemNext(batchID, itemID string) (BatchView, error) {
+	a.batchMu.Lock()
+	defer a.batchMu.Unlock()
+	key, err := a.findBatchSession(batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	v, err := a.coordinator.PrioritizeItemNext(key, batchID, itemID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	bv := batchView(v)
+	if a.events != nil {
+		a.events.PublishPersonal(key, events.TypeBatchUpdated, bv)
+	}
+	return bv, nil
+}
+
+// PrioritizeBatchNext moves an entire batch to the head of unstarted work.
+func (a *App) PrioritizeBatchNext(batchID string) (BatchView, error) {
+	a.batchMu.Lock()
+	defer a.batchMu.Unlock()
+	key, err := a.findBatchSession(batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	v, err := a.coordinator.PrioritizeBatchNext(key, batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	bv := batchView(v)
+	if a.events != nil {
+		a.events.PublishPersonal(key, events.TypeBatchUpdated, bv)
+	}
+	return bv, nil
+}
+
+// ReorderBatchItems updates item transfer order within a batch.
+func (a *App) ReorderBatchItems(batchID string, itemIDs []string) (BatchView, error) {
+	a.batchMu.Lock()
+	defer a.batchMu.Unlock()
+	key, err := a.findBatchSession(batchID)
+	if err != nil {
+		return BatchView{}, err
+	}
+	v, err := a.coordinator.ReorderBatchItems(key, batchID, itemIDs)
+	if err != nil {
+		return BatchView{}, err
 	}
 	bv := batchView(v)
 	if a.events != nil {
@@ -2944,6 +3261,10 @@ func (a *App) GetSettings() SettingsView {
 			NotifyGuestRequests:      true,
 			HistoryRetentionDays:     settings.DefaultHistoryRetentionDays,
 			HistoryMaxRecords:        settings.DefaultHistoryMaxRecords,
+			ConflictPolicy:           settings.ConflictKeepBoth,
+			TransferConcurrencyMode:  settings.ConcurrencyAuto,
+			TransferConcurrency:      settings.DefaultStreams,
+			OrganizationRule:         settings.OrgFlat,
 			TraySupported:            traySup,
 			AutostartSupported:       autoSup,
 			NotificationsSupported:   notifySup,
@@ -2962,37 +3283,66 @@ func (a *App) GetSettings() SettingsView {
 		expStr = vis.TemporaryExpiresAt.UTC().Format(time.RFC3339Nano)
 	}
 	return SettingsView{
-		Version:                   s.Version,
-		Theme:                     s.Theme,
-		Locale:                    s.Locale,
-		DownloadDir:               s.DownloadDir,
-		EffectiveDir:              a.store.Dir(),
-		AutoStartSession:          s.AutoStartSession,
-		PreserveModTimes:          s.PreserveModTimes,
-		PreferredInterface:        s.PreferredInterface,
-		VisibilityMode:            string(vis.Mode),
-		VisibilityPreviousMode:    string(vis.PreviousRestrictiveMode),
-		VisibilityExpiresAt:       expStr,
-		QRSharingPaused:           vis.QRSharingPaused,
-		MinimizeToTray:            s.MinimizeToTray,
-		LaunchOnLogin:             launchEnabled,
-		TraySupported:             traySup,
-		AutostartSupported:        autoSup,
-		NotificationsEnabled:      s.NotificationsEnabled,
-		QuietMode:                 s.QuietMode,
-		HideNotificationFilenames: s.HideNotificationFilenames,
-		NotifyIncomingTransfers:   s.NotifyIncomingTransfers,
-		NotifyCompletedTransfers:  s.NotifyCompletedTransfers,
-		NotifyFailedTransfers:     s.NotifyFailedTransfers,
-		NotifyQuickText:           s.NotifyQuickText,
-		NotifyPairingRequests:     s.NotifyPairingRequests,
-		NotifyGuestRequests:       s.NotifyGuestRequests,
-		NotificationsSupported:    notifySup,
-		HistoryRetentionDays:      s.HistoryRetentionDays,
-		HistoryMaxRecords:         s.HistoryMaxRecords,
-		RequireEncryptedTransport: s.RequireEncryptedTransport,
-		LocalHTTPSEnabled:         s.LocalHTTPSEnabled,
-		AutoClipboardSync:         s.AutoClipboardSync,
+		Version:                    s.Version,
+		Theme:                      s.Theme,
+		Locale:                     s.Locale,
+		DownloadDir:                s.DownloadDir,
+		EffectiveDir:               a.store.Dir(),
+		AutoStartSession:           s.AutoStartSession,
+		PreserveModTimes:           s.PreserveModTimes,
+		PreferredInterface:         s.PreferredInterface,
+		VisibilityMode:             string(vis.Mode),
+		VisibilityPreviousMode:     string(vis.PreviousRestrictiveMode),
+		VisibilityExpiresAt:        expStr,
+		QRSharingPaused:            vis.QRSharingPaused,
+		MinimizeToTray:             s.MinimizeToTray,
+		LaunchOnLogin:              launchEnabled,
+		TraySupported:              traySup,
+		AutostartSupported:         autoSup,
+		NotificationsEnabled:       s.NotificationsEnabled,
+		QuietMode:                  s.QuietMode,
+		HideNotificationFilenames:  s.HideNotificationFilenames,
+		NotifyIncomingTransfers:    s.NotifyIncomingTransfers,
+		NotifyCompletedTransfers:   s.NotifyCompletedTransfers,
+		NotifyFailedTransfers:      s.NotifyFailedTransfers,
+		NotifyQuickText:            s.NotifyQuickText,
+		NotifyPairingRequests:      s.NotifyPairingRequests,
+		NotifyGuestRequests:        s.NotifyGuestRequests,
+		NotificationsSupported:     notifySup,
+		HistoryRetentionDays:       s.HistoryRetentionDays,
+		HistoryMaxRecords:          s.HistoryMaxRecords,
+		RequireEncryptedTransport:  s.RequireEncryptedTransport,
+		LocalHTTPSEnabled:          s.LocalHTTPSEnabled,
+		AutoClipboardSync:          s.AutoClipboardSync,
+		ConflictPolicy:             s.ConflictPolicy,
+		TransferConcurrencyMode:    s.TransferConcurrencyMode,
+		TransferConcurrency:        s.TransferConcurrency,
+		OrganizationRule:           s.OrganizationRule,
+		DestinationProfiles:        s.DestinationProfiles,
+		ActiveDestinationProfileID: s.ActiveDestinationProfileID,
+		UploadBandwidthLimitBps:    s.UploadBandwidthLimitBps,
+		DownloadBandwidthLimitBps:  s.DownloadBandwidthLimitBps,
+	}
+}
+
+func (a *App) sessionHints() server.SessionHints {
+	if a.settingsStore == nil {
+		return server.SessionHints{
+			Theme:           settings.ThemeSystem,
+			Locale:          "system",
+			ConflictPolicy:  settings.ConflictKeepBoth,
+			ConcurrencyMode: settings.ConcurrencyAuto,
+			Concurrency:     settings.DefaultStreams,
+		}
+	}
+	s := a.settingsStore.Get()
+	return server.SessionHints{
+		Theme:             s.Theme,
+		Locale:            s.Locale,
+		ConflictPolicy:    s.ConflictPolicy,
+		ConcurrencyMode:   s.TransferConcurrencyMode,
+		Concurrency:       s.TransferConcurrency,
+		BandwidthLimitBps: s.UploadBandwidthLimitBps,
 	}
 }
 
@@ -3058,36 +3408,55 @@ func (a *App) SaveSettings(view SettingsView) error {
 		}
 	}
 	s := settings.Settings{
-		Version:                   view.Version,
-		Theme:                     view.Theme,
-		Locale:                    view.Locale,
-		DownloadDir:               view.DownloadDir,
-		AutoStartSession:          view.AutoStartSession,
-		PreserveModTimes:          view.PreserveModTimes,
-		PreferredInterface:        view.PreferredInterface,
-		VisibilityMode:            current.VisibilityMode,
-		VisibilityPreviousMode:    current.VisibilityPreviousMode,
-		VisibilityExpiresAt:       current.VisibilityExpiresAt,
-		MinimizeToTray:            view.MinimizeToTray,
-		LaunchOnLogin:             view.LaunchOnLogin,
-		NotificationsEnabled:      view.NotificationsEnabled,
-		QuietMode:                 view.QuietMode,
-		HideNotificationFilenames: view.HideNotificationFilenames,
-		NotifyIncomingTransfers:   view.NotifyIncomingTransfers,
-		NotifyCompletedTransfers:  view.NotifyCompletedTransfers,
-		NotifyFailedTransfers:     view.NotifyFailedTransfers,
-		NotifyQuickText:           view.NotifyQuickText,
-		NotifyPairingRequests:     view.NotifyPairingRequests,
-		NotifyGuestRequests:       view.NotifyGuestRequests,
-		HistoryRetentionDays:      view.HistoryRetentionDays,
-		HistoryMaxRecords:         view.HistoryMaxRecords,
-		RequireEncryptedTransport: view.RequireEncryptedTransport,
-		LocalHTTPSEnabled:         view.LocalHTTPSEnabled,
-		AutoClipboardSync:         view.AutoClipboardSync,
+		Version:                    view.Version,
+		Theme:                      view.Theme,
+		Locale:                     view.Locale,
+		DownloadDir:                view.DownloadDir,
+		AutoStartSession:           view.AutoStartSession,
+		PreserveModTimes:           view.PreserveModTimes,
+		PreferredInterface:         view.PreferredInterface,
+		VisibilityMode:             current.VisibilityMode,
+		VisibilityPreviousMode:     current.VisibilityPreviousMode,
+		VisibilityExpiresAt:        current.VisibilityExpiresAt,
+		MinimizeToTray:             view.MinimizeToTray,
+		LaunchOnLogin:              view.LaunchOnLogin,
+		NotificationsEnabled:       view.NotificationsEnabled,
+		QuietMode:                  view.QuietMode,
+		HideNotificationFilenames:  view.HideNotificationFilenames,
+		NotifyIncomingTransfers:    view.NotifyIncomingTransfers,
+		NotifyCompletedTransfers:   view.NotifyCompletedTransfers,
+		NotifyFailedTransfers:      view.NotifyFailedTransfers,
+		NotifyQuickText:            view.NotifyQuickText,
+		NotifyPairingRequests:      view.NotifyPairingRequests,
+		NotifyGuestRequests:        view.NotifyGuestRequests,
+		HistoryRetentionDays:       view.HistoryRetentionDays,
+		HistoryMaxRecords:          view.HistoryMaxRecords,
+		RequireEncryptedTransport:  view.RequireEncryptedTransport,
+		LocalHTTPSEnabled:          view.LocalHTTPSEnabled,
+		AutoClipboardSync:          view.AutoClipboardSync,
+		ConflictPolicy:             view.ConflictPolicy,
+		TransferConcurrencyMode:    view.TransferConcurrencyMode,
+		TransferConcurrency:        view.TransferConcurrency,
+		OrganizationRule:           view.OrganizationRule,
+		DestinationProfiles:        view.DestinationProfiles,
+		ActiveDestinationProfileID: view.ActiveDestinationProfileID,
+		UploadBandwidthLimitBps:    view.UploadBandwidthLimitBps,
+		DownloadBandwidthLimitBps:  view.DownloadBandwidthLimitBps,
 	}
 	prevLocalHTTPS := current.LocalHTTPSEnabled
 	if err := a.settingsStore.Save(s); err != nil {
 		return err
+	}
+	savedCfg := a.settingsStore.Get()
+	if a.transfers != nil {
+		a.transfers.SetConflictPolicy(transfer.NormalizeConflictPolicy(savedCfg.ConflictPolicy))
+		a.transfers.SetOrganizationRule(transfer.NormalizeOrganizationRule(savedCfg.OrganizationRule))
+	}
+	if a.coordinator != nil {
+		a.coordinator.SetConcurrency(savedCfg.TransferConcurrencyMode, savedCfg.TransferConcurrency)
+	}
+	if a.bandwidth != nil {
+		a.bandwidth.SetLimits(savedCfg.UploadBandwidthLimitBps, savedCfg.DownloadBandwidthLimitBps)
 	}
 	if a.clipboardMgr != nil {
 		a.clipboardMgr.SetEnabled(view.AutoClipboardSync)
@@ -3136,6 +3505,16 @@ func (a *App) ResetSettings() (SettingsView, error) {
 	if prevLaunch && a.autostart != nil {
 		_ = a.autostart.SetEnabled(false)
 	}
+	if a.transfers != nil {
+		a.transfers.SetConflictPolicy(transfer.ConflictKeepBoth)
+		a.transfers.SetOrganizationRule(transfer.OrgFlat)
+	}
+	if a.coordinator != nil {
+		a.coordinator.SetConcurrency(transfer.ConcurrencyAuto, transfer.DefaultConcurrentStreams)
+	}
+	if a.bandwidth != nil {
+		a.bandwidth.SetLimits(0, 0)
+	}
 	if a.notify != nil {
 		a.notify.SetPolicy(a.notifyPolicyFromSettings())
 	}
@@ -3146,6 +3525,54 @@ func (a *App) ResetSettings() (SettingsView, error) {
 		if a.quota != nil {
 			a.quota.SetDefaultDir(a.store.Dir())
 		}
+	}
+	return a.GetSettings(), nil
+}
+
+// SwitchDestinationProfile activates a saved destination profile (directory and
+// media organization rule) cleanly unless active transfers prevent moving the
+// receive root.
+func (a *App) SwitchDestinationProfile(profileID string) (SettingsView, error) {
+	if a.settingsStore == nil {
+		return SettingsView{}, errors.New("flitnix: settings store not available")
+	}
+	current := a.settingsStore.Get()
+	var chosen *settings.DestinationProfile
+	for i := range current.DestinationProfiles {
+		if current.DestinationProfiles[i].ID == profileID {
+			p := current.DestinationProfiles[i]
+			chosen = &p
+			break
+		}
+	}
+	if chosen == nil {
+		return SettingsView{}, errors.New("flitnix: destination profile not found")
+	}
+	if chosen.Path != "" {
+		if info, err := os.Stat(chosen.Path); err == nil && !info.IsDir() {
+			return SettingsView{}, errors.New("flitnix: profile path cannot be a regular file")
+		}
+	}
+	if chosen.Path != current.DownloadDir && a.hasActiveTransfers() {
+		return SettingsView{}, errors.New("flitnix: cannot switch destination directory while transfers are active")
+	}
+	if a.store != nil && chosen.Path != current.DownloadDir {
+		if err := a.store.SetDir(chosen.Path); err != nil {
+			return SettingsView{}, err
+		}
+		if a.quota != nil {
+			a.quota.SetDefaultDir(a.store.Dir())
+		}
+	}
+	current.DownloadDir = chosen.Path
+	current.OrganizationRule = settings.NormalizeOrganizationRule(chosen.OrganizationRule)
+	current.ActiveDestinationProfileID = chosen.ID
+	if err := a.settingsStore.Save(current); err != nil {
+		return SettingsView{}, err
+	}
+	savedCfg := a.settingsStore.Get()
+	if a.transfers != nil {
+		a.transfers.SetOrganizationRule(transfer.NormalizeOrganizationRule(savedCfg.OrganizationRule))
 	}
 	return a.GetSettings(), nil
 }
@@ -3265,21 +3692,26 @@ func (a *App) enrichPendingBatchStorage(v BatchView) BatchView {
 }
 
 func uploadView(u transfer.Upload) UploadView {
+	info := preview.Classify(u.Name, nil)
 	return UploadView{
-		ID:              u.ID,
-		Name:            u.Name,
-		Size:            u.Size,
-		Created:         u.Created,
-		State:           string(u.State),
-		Uploaded:        u.Uploaded,
-		Speed:           u.Speed,
-		SHA256:          u.SHA256,
-		Reason:          u.Reason,
-		Resumable:       u.Resumable,
-		CommittedOffset: u.CommittedOffset,
-		StorageFits:     true,
-		DeviceID:        u.DeviceID,
-		ApprovalReason:  u.ApprovalReason,
+		ID:               u.ID,
+		Name:             u.Name,
+		Size:             u.Size,
+		Created:          u.Created,
+		State:            string(u.State),
+		Uploaded:         u.Uploaded,
+		Speed:            u.Speed,
+		SHA256:           u.SHA256,
+		Reason:           u.Reason,
+		Resumable:        u.Resumable,
+		CommittedOffset:  u.CommittedOffset,
+		StorageFits:      true,
+		DeviceID:         u.DeviceID,
+		ApprovalReason:   u.ApprovalReason,
+		Category:         info.Category,
+		ThumbSupported:   info.ThumbSupported,
+		PreviewSupported: info.SafePreview,
+		Resolution:       u.Resolution,
 	}
 }
 
@@ -3292,11 +3724,15 @@ func uploadViews(list []transfer.Upload) []UploadView {
 }
 
 func sharedFileView(sf transfer.SharedFile) SharedFileView {
+	info := preview.Classify(sf.Name, nil)
 	return SharedFileView{
-		ID:      sf.ID,
-		Name:    sf.Name,
-		Size:    sf.Size,
-		Created: sf.Created,
+		ID:               sf.ID,
+		Name:             sf.Name,
+		Size:             sf.Size,
+		Created:          sf.Created,
+		Category:         info.Category,
+		ThumbSupported:   info.ThumbSupported,
+		PreviewSupported: info.SafePreview,
 	}
 }
 
@@ -3305,22 +3741,36 @@ func sharedSourceView(source transfer.SharedSource) SharedSourceView {
 	for _, item := range source.Items {
 		total += item.Size
 	}
+	var cat string
+	var thumbSup, prevSup bool
+	if source.Kind == transfer.SourceKindFile {
+		info := preview.Classify(source.Name, nil)
+		cat = info.Category
+		thumbSup = info.ThumbSupported
+		prevSup = info.SafePreview
+	} else {
+		cat = "folder"
+	}
 	return SharedSourceView{
 		ID: source.ID, Kind: string(source.Kind), Name: source.Name,
 		RootName: source.RootName, ItemCount: len(source.Items),
 		TotalBytes: total, Created: source.Created,
+		Category: cat, ThumbSupported: thumbSup, PreviewSupported: prevSup,
 	}
 }
 
 func batchView(b transfer.BatchView) BatchView {
 	items := make([]BatchItemView, 0, len(b.Items))
 	for _, item := range b.Items {
+		info := preview.Classify(item.DisplayName, nil)
 		items = append(items, BatchItemView{
 			ID: item.ID, BatchID: item.BatchID, Sequence: item.Sequence,
 			RelativePath: item.RelativePath, DisplayName: item.DisplayName,
 			DeclaredSize: item.DeclaredSize, LastModifiedMs: item.LastModifiedMs,
 			Transferred: item.Transferred, State: string(item.State),
 			Resumable: item.Resumable, SHA256: item.SHA256, Error: item.Error,
+			Category: info.Category, ThumbSupported: info.ThumbSupported, PreviewSupported: info.SafePreview,
+			DuplicateMatch: item.DuplicateMatch, Resolution: item.Resolution,
 		})
 	}
 	return BatchView{
@@ -3330,6 +3780,7 @@ func batchView(b transfer.BatchView) BatchView {
 		State: string(b.State), ApprovalState: string(b.ApprovalState),
 		CreatedAt: b.CreatedAt, StartedAt: b.StartedAt, CompletedAt: b.CompletedAt,
 		Error: b.Error, StorageFits: true,
+		ConflictPolicy: string(b.ConflictPolicy), DuplicateCount: b.DuplicateCount, SkippedCount: b.SkippedCount,
 	}
 }
 

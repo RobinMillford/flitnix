@@ -112,10 +112,11 @@ func handleUploadPatch(svcs *Services, stall time.Duration) http.HandlerFunc {
 			}
 		}
 
+		rawBody, effStall := effectiveUploadStream(svcs, r.Context(), r.Body, stall)
 		body := &stallBodyReader{
-			ReadCloser: r.Body,
+			ReadCloser: rawBody,
 			rc:         http.NewResponseController(w),
-			stall:      stall,
+			stall:      effStall,
 		}
 		res, serr := svcs.Transfers.SubmitChunk(r.Context(), id, sess.Key(), offset, r.ContentLength, body, func(up transfer.Upload) {
 			svcs.EmitPersonalProgress(sess.Key(), "up:"+id, events.TypeUploadProgress, toUploadJSON(up))
@@ -271,10 +272,11 @@ func handleBatchPatch(svcs *Services, stall time.Duration) http.HandlerFunc {
 			}
 		}
 
+		rawBody, effStall := effectiveUploadStream(svcs, r.Context(), r.Body, stall)
 		body := &stallBodyReader{
-			ReadCloser: r.Body,
+			ReadCloser: rawBody,
 			rc:         http.NewResponseController(w),
-			stall:      stall,
+			stall:      effStall,
 		}
 		res, chunkErr := svcs.Transfers.SubmitChunk(
 			r.Context(),
@@ -357,15 +359,12 @@ func handleBatchPatch(svcs *Services, stall time.Duration) http.HandlerFunc {
 
 		if !res.Completed {
 			_ = svcs.Coordinator.ReleaseChunkLease(sess.Key(), lease, res.CommittedOffset)
-			if v, vErr := svcs.Coordinator.GetBatch(sess.Key(), batchID); vErr == nil {
-				svcs.EmitPersonalProgress(sess.Key(), "batch:"+batchID+":"+itemID, events.TypeBatchProgress, map[string]any{
-					"batchId":      batchID,
-					"itemId":       itemID,
-					"transferred":  res.CommittedOffset,
-					"declaredSize": lease.DeclaredSize,
-				})
-				_ = v
-			}
+			svcs.EmitPersonalProgress(sess.Key(), "batch:"+batchID+":"+itemID, events.TypeBatchProgress, map[string]any{
+				"batchId":      batchID,
+				"itemId":       itemID,
+				"transferred":  res.CommittedOffset,
+				"declaredSize": lease.DeclaredSize,
+			})
 			setResumableHeaders(w, res.CommittedOffset, lease.DeclaredSize, transfer.DefaultChunkSize, string(transfer.ItemStateTransferring))
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -373,30 +372,31 @@ func handleBatchPatch(svcs *Services, stall time.Duration) http.HandlerFunc {
 
 		diagnose(svcs, "batch item done (resumable) session=%s item=%s bytes=%d",
 			shortKey(sess.Key()), shortID(itemID), res.Written)
-		var (
-			view        transfer.BatchView
-			completeErr error
-		)
-		if r.Header.Get("X-Flitnix-Compact-Ack") == "1" {
-			view, completeErr = svcs.Coordinator.CompleteItemCompact(sess.Key(), lease, res.SHA256)
-		} else {
-			view, completeErr = svcs.Coordinator.CompleteItem(sess.Key(), lease, res.SHA256)
-		}
+		compact := r.Header.Get("X-Flitnix-Compact-Ack") == "1"
+		view, completeErr := svcs.Coordinator.CompleteItemWithResolution(sess.Key(), lease, res.SHA256, res.Resolution, compact)
 		if completeErr != nil {
 			writeBatchError(w, completeErr)
 			return
 		}
-		if fullView, vErr := svcs.Coordinator.GetBatch(sess.Key(), batchID); vErr == nil {
-			svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, fullView)
+		isTerminal := view.State == transfer.BatchStateCompleted ||
+			view.State == transfer.BatchStateFailed ||
+			view.State == transfer.BatchStateCanceled
+		if !compact || isTerminal {
+			if fullView, vErr := svcs.Coordinator.GetBatch(sess.Key(), batchID); vErr == nil {
+				svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, fullView)
+			} else {
+				svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, view)
+			}
 		} else {
-			svcs.EmitPersonal(sess.Key(), events.TypeBatchUpdated, view)
+			svcs.EmitPersonalProgress(sess.Key(), "batch-state:"+batchID, events.TypeBatchUpdated, view)
 		}
 		setResumableHeaders(w, res.CommittedOffset, lease.DeclaredSize, transfer.DefaultChunkSize, string(transfer.ItemStateCompleted))
 		writeJSON(w, http.StatusOK, struct {
-			Written int64              `json:"written"`
-			SHA256  string             `json:"sha256"`
-			Batch   transfer.BatchView `json:"batch"`
-		}{res.Written, res.SHA256, view})
+			Written    int64              `json:"written"`
+			SHA256     string             `json:"sha256"`
+			Resolution string             `json:"resolution,omitempty"`
+			Batch      transfer.BatchView `json:"batch"`
+		}{res.Written, res.SHA256, res.Resolution, view})
 	}
 }
 

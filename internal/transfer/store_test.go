@@ -297,6 +297,27 @@ func TestStoreEmptyPartCommit(t *testing.T) {
 	}
 }
 
+func TestStoreFolderPathRefusesSymlinkComponent(t *testing.T) {
+	st, err := NewStore(StoreConfig{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := st.AllocateFolderRoot("Photos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(st.Dir(), root, "2026"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(st.Dir(), root, "2026", "raw")); err != nil {
+		t.Skip("symlinks unsupported:", err)
+	}
+	if _, err := st.OpenPartPath(root, "2026/raw/image.dng"); err == nil {
+		t.Fatal("expected OpenPartPath to refuse a symlinked path component")
+	}
+}
+
 func TestStoreFolderPathPreservesHierarchy(t *testing.T) {
 	st, err := NewStore(StoreConfig{Dir: t.TempDir()})
 	if err != nil {

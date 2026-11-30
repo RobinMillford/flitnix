@@ -13,7 +13,7 @@ import (
 
 const (
 	// CurrentSchemaVersion is the current version of the settings file schema.
-	CurrentSchemaVersion = 8
+	CurrentSchemaVersion = 12
 
 	DefaultHistoryRetentionDays = 90
 	DefaultHistoryMaxRecords    = 5000
@@ -25,6 +25,29 @@ const (
 	ThemeDark   = "dark"
 	ThemeLight  = "light"
 
+	// Allowed conflict resolution policies (G18)
+	ConflictKeepBoth      = "keep_both"
+	ConflictSkipIdentical = "skip_identical"
+	ConflictOverwrite     = "overwrite"
+	ConflictAsk           = "ask"
+
+	// Allowed transfer concurrency modes (G16)
+	ConcurrencyAuto   = "auto"
+	ConcurrencyManual = "manual"
+	DefaultStreams    = 4
+	MaxStreams        = 4
+
+	// Allowed automatic media organization rules (G25)
+	OrgFlat     = "flat"
+	OrgByDevice = "by_device"
+	OrgByType   = "by_type"
+	OrgByDate   = "by_date"
+
+	// Allowed bandwidth defaults and floors (G21)
+	DefaultBandwidthLimitBps int64 = 0
+	MinBandwidthLimitBps     int64 = 128 * 1024
+	MaxBandwidthLimitBps     int64 = 10 * 1024 * 1024 * 1024
+
 	// Allowed visibility modes (matching devices.VisibilityMode)
 	VisibilityHidden            = "hidden"
 	VisibilityTrustedOnly       = "trusted"
@@ -32,67 +55,89 @@ const (
 	VisibilityEveryone          = "everyone"
 )
 
+// DestinationProfile saves a reusable receive folder + organization preset (G25).
+type DestinationProfile struct {
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Path             string `json:"path"`
+	OrganizationRule string `json:"organizationRule"`
+}
+
 var (
 	ErrInvalidTheme = errors.New("settings: invalid theme; must be 'system', 'dark', or 'light'")
 )
 
 // Settings represents persistent user preferences.
 type Settings struct {
-	Version                   int       `json:"version"`
-	Theme                     string    `json:"theme"`
-	Locale                    string    `json:"locale"`
-	DownloadDir               string    `json:"downloadDir"`
-	AutoStartSession          bool      `json:"autoStartSession"`
-	PreserveModTimes          bool      `json:"preserveModTimes"`
-	PreferredInterface        string    `json:"preferredInterface"`
-	VisibilityMode            string    `json:"visibilityMode"`
-	VisibilityPreviousMode    string    `json:"visibilityPreviousMode"`
-	VisibilityExpiresAt       time.Time `json:"visibilityExpiresAt,omitempty"`
-	MinimizeToTray            bool      `json:"minimizeToTray"`
-	LaunchOnLogin             bool      `json:"launchOnLogin"`
-	NotificationsEnabled      bool      `json:"notificationsEnabled"`
-	QuietMode                 bool      `json:"quietMode"`
-	HideNotificationFilenames bool      `json:"hideNotificationFilenames"`
-	NotifyIncomingTransfers   bool      `json:"notifyIncomingTransfers"`
-	NotifyCompletedTransfers  bool      `json:"notifyCompletedTransfers"`
-	NotifyFailedTransfers     bool      `json:"notifyFailedTransfers"`
-	NotifyQuickText           bool      `json:"notifyQuickText"`
-	NotifyPairingRequests     bool      `json:"notifyPairingRequests"`
-	NotifyGuestRequests       bool      `json:"notifyGuestRequests"`
-	HistoryRetentionDays      int       `json:"historyRetentionDays"`
-	HistoryMaxRecords         int       `json:"historyMaxRecords"`
-	RequireEncryptedTransport bool      `json:"requireEncryptedTransport"`
-	LocalHTTPSEnabled         bool      `json:"localHttpsEnabled"`
-	AutoClipboardSync         bool      `json:"autoClipboardSync"`
-	UpdatedAt                 time.Time `json:"updatedAt"`
+	Version                    int                  `json:"version"`
+	Theme                      string               `json:"theme"`
+	Locale                     string               `json:"locale"`
+	DownloadDir                string               `json:"downloadDir"`
+	AutoStartSession           bool                 `json:"autoStartSession"`
+	PreserveModTimes           bool                 `json:"preserveModTimes"`
+	PreferredInterface         string               `json:"preferredInterface"`
+	VisibilityMode             string               `json:"visibilityMode"`
+	VisibilityPreviousMode     string               `json:"visibilityPreviousMode"`
+	VisibilityExpiresAt        time.Time            `json:"visibilityExpiresAt,omitempty"`
+	MinimizeToTray             bool                 `json:"minimizeToTray"`
+	LaunchOnLogin              bool                 `json:"launchOnLogin"`
+	NotificationsEnabled       bool                 `json:"notificationsEnabled"`
+	QuietMode                  bool                 `json:"quietMode"`
+	HideNotificationFilenames  bool                 `json:"hideNotificationFilenames"`
+	NotifyIncomingTransfers    bool                 `json:"notifyIncomingTransfers"`
+	NotifyCompletedTransfers   bool                 `json:"notifyCompletedTransfers"`
+	NotifyFailedTransfers      bool                 `json:"notifyFailedTransfers"`
+	NotifyQuickText            bool                 `json:"notifyQuickText"`
+	NotifyPairingRequests      bool                 `json:"notifyPairingRequests"`
+	NotifyGuestRequests        bool                 `json:"notifyGuestRequests"`
+	HistoryRetentionDays       int                  `json:"historyRetentionDays"`
+	HistoryMaxRecords          int                  `json:"historyMaxRecords"`
+	RequireEncryptedTransport  bool                 `json:"requireEncryptedTransport"`
+	LocalHTTPSEnabled          bool                 `json:"localHttpsEnabled"`
+	AutoClipboardSync          bool                 `json:"autoClipboardSync"`
+	ConflictPolicy             string               `json:"conflictPolicy"`
+	TransferConcurrencyMode    string               `json:"transferConcurrencyMode"`
+	TransferConcurrency        int                  `json:"transferConcurrency"`
+	OrganizationRule           string               `json:"organizationRule"`
+	DestinationProfiles        []DestinationProfile `json:"destinationProfiles,omitempty"`
+	ActiveDestinationProfileID string               `json:"activeDestinationProfileId,omitempty"`
+	UploadBandwidthLimitBps    int64                `json:"uploadBandwidthLimitBps"`
+	DownloadBandwidthLimitBps  int64                `json:"downloadBandwidthLimitBps"`
+	UpdatedAt                  time.Time            `json:"updatedAt"`
 }
 
 // DefaultSettings returns the baseline configuration for Flitnix.
 func DefaultSettings() Settings {
 	return Settings{
-		Version:                   CurrentSchemaVersion,
-		Theme:                     ThemeSystem,
-		Locale:                    "system",
-		DownloadDir:               "", // empty indicates default (~/Downloads/Flitnix)
-		AutoStartSession:          false,
-		PreserveModTimes:          true,
-		PreferredInterface:        "",
-		VisibilityMode:            VisibilityTrustedOnly,
-		VisibilityPreviousMode:    VisibilityTrustedOnly,
-		MinimizeToTray:            true,
-		LaunchOnLogin:             false,
-		NotificationsEnabled:      true,
-		QuietMode:                 false,
-		HideNotificationFilenames: false,
-		NotifyIncomingTransfers:   true,
-		NotifyCompletedTransfers:  true,
-		NotifyFailedTransfers:     true,
-		NotifyQuickText:           true,
-		NotifyPairingRequests:     true,
-		NotifyGuestRequests:       true,
-		HistoryRetentionDays:      DefaultHistoryRetentionDays,
-		HistoryMaxRecords:         DefaultHistoryMaxRecords,
-		UpdatedAt:                 time.Now().UTC(),
+		Version:                    CurrentSchemaVersion,
+		Theme:                      ThemeSystem,
+		Locale:                     "system",
+		DownloadDir:                "", // empty indicates default (~/Downloads/Flitnix)
+		AutoStartSession:           false,
+		PreserveModTimes:           true,
+		PreferredInterface:         "",
+		VisibilityMode:             VisibilityTrustedOnly,
+		VisibilityPreviousMode:     VisibilityTrustedOnly,
+		MinimizeToTray:             true,
+		LaunchOnLogin:              false,
+		NotificationsEnabled:       true,
+		QuietMode:                  false,
+		HideNotificationFilenames:  false,
+		NotifyIncomingTransfers:    true,
+		NotifyCompletedTransfers:   true,
+		NotifyFailedTransfers:      true,
+		NotifyQuickText:            true,
+		NotifyPairingRequests:      true,
+		NotifyGuestRequests:        true,
+		HistoryRetentionDays:       DefaultHistoryRetentionDays,
+		HistoryMaxRecords:          DefaultHistoryMaxRecords,
+		ConflictPolicy:             ConflictKeepBoth,
+		TransferConcurrencyMode:    ConcurrencyAuto,
+		TransferConcurrency:        DefaultStreams,
+		OrganizationRule:           OrgFlat,
+		DestinationProfiles:        nil,
+		ActiveDestinationProfileID: "",
+		UpdatedAt:                  time.Now().UTC(),
 	}
 }
 
@@ -215,7 +260,99 @@ func ValidateAndNormalize(s Settings) Settings {
 		s.HistoryMaxRecords = MaxHistoryMaxRecords
 	}
 
+	cp := strings.ToLower(strings.TrimSpace(s.ConflictPolicy))
+	switch cp {
+	case ConflictSkipIdentical, ConflictOverwrite, ConflictAsk:
+		s.ConflictPolicy = cp
+	default:
+		s.ConflictPolicy = ConflictKeepBoth
+	}
+
+	cm := strings.ToLower(strings.TrimSpace(s.TransferConcurrencyMode))
+	if cm == ConcurrencyManual {
+		s.TransferConcurrencyMode = ConcurrencyManual
+	} else {
+		s.TransferConcurrencyMode = ConcurrencyAuto
+	}
+	if s.TransferConcurrency <= 0 {
+		s.TransferConcurrency = DefaultStreams
+	} else if s.TransferConcurrency > MaxStreams {
+		s.TransferConcurrency = MaxStreams
+	}
+
+	s.OrganizationRule = NormalizeOrganizationRule(s.OrganizationRule)
+	s.UploadBandwidthLimitBps = normalizeBandwidthLimitBps(s.UploadBandwidthLimitBps)
+	s.DownloadBandwidthLimitBps = normalizeBandwidthLimitBps(s.DownloadBandwidthLimitBps)
+
+	if len(s.DestinationProfiles) > 0 {
+		seenIDs := make(map[string]bool, len(s.DestinationProfiles))
+		normalized := make([]DestinationProfile, 0, len(s.DestinationProfiles))
+		for _, p := range s.DestinationProfiles {
+			id := strings.TrimSpace(p.ID)
+			name := strings.TrimSpace(p.Name)
+			if id == "" || name == "" || seenIDs[id] {
+				continue
+			}
+			if len(name) > 64 {
+				name = name[:64]
+			}
+			cleanPath := strings.TrimSpace(p.Path)
+			if cleanPath != "" {
+				cleanPath = filepath.Clean(cleanPath)
+			}
+			seenIDs[id] = true
+			normalized = append(normalized, DestinationProfile{
+				ID:               id,
+				Name:             name,
+				Path:             cleanPath,
+				OrganizationRule: NormalizeOrganizationRule(p.OrganizationRule),
+			})
+		}
+		s.DestinationProfiles = normalized
+	}
+	s.ActiveDestinationProfileID = strings.TrimSpace(s.ActiveDestinationProfileID)
+	if s.ActiveDestinationProfileID != "" {
+		found := false
+		for _, p := range s.DestinationProfiles {
+			if p.ID == s.ActiveDestinationProfileID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			s.ActiveDestinationProfileID = ""
+		}
+	}
+
 	return s
+}
+
+// NormalizeOrganizationRule validates a destination organization rule string,
+// defaulting to OrgFlat ("flat").
+func NormalizeOrganizationRule(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case OrgByDevice:
+		return OrgByDevice
+	case OrgByType:
+		return OrgByType
+	case OrgByDate:
+		return OrgByDate
+	default:
+		return OrgFlat
+	}
+}
+
+func normalizeBandwidthLimitBps(bps int64) int64 {
+	if bps <= 0 {
+		return 0
+	}
+	if bps < MinBandwidthLimitBps {
+		return MinBandwidthLimitBps
+	}
+	if bps > MaxBandwidthLimitBps {
+		return MaxBandwidthLimitBps
+	}
+	return bps
 }
 
 // migrateSettings migrates older configuration schemas to current schema.
@@ -254,6 +391,20 @@ func migrateSettings(old Settings) Settings {
 		if migrated.HistoryMaxRecords < 0 {
 			migrated.HistoryMaxRecords = DefaultHistoryMaxRecords
 		}
+	}
+	if old.Version < 9 && strings.TrimSpace(migrated.ConflictPolicy) == "" {
+		migrated.ConflictPolicy = ConflictKeepBoth
+	}
+	if old.Version < 10 {
+		if strings.TrimSpace(migrated.TransferConcurrencyMode) == "" {
+			migrated.TransferConcurrencyMode = ConcurrencyAuto
+		}
+		if migrated.TransferConcurrency <= 0 {
+			migrated.TransferConcurrency = DefaultStreams
+		}
+	}
+	if old.Version < 11 && strings.TrimSpace(migrated.OrganizationRule) == "" {
+		migrated.OrganizationRule = OrgFlat
 	}
 	migrated.Version = CurrentSchemaVersion
 	return migrated

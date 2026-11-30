@@ -26,6 +26,10 @@ export function ApproveBatch(arg1) {
   return window['go']['main']['App']['ApproveBatch'](arg1);
 }
 
+export function ApproveBatchWithPolicy(arg1, arg2) {
+  return window['go']['main']['App']['ApproveBatchWithPolicy'](arg1, arg2);
+}
+
 export function ApproveGuest(arg1) {
   return window['go']['main']['App']['ApproveGuest'](arg1);
 }
@@ -266,6 +270,38 @@ export function PauseBatch(arg1) {
   return window['go']['main']['App']['PauseBatch'](arg1);
 }
 
+export function PauseBatchItem(arg1, arg2) {
+  return window['go']['main']['App']['PauseBatchItem'](arg1, arg2);
+}
+
+export function PauseQueue() {
+  return window['go']['main']['App']['PauseQueue']();
+}
+
+export function PrioritizeBatchItemNext(arg1, arg2) {
+  return window['go']['main']['App']['PrioritizeBatchItemNext'](arg1, arg2);
+}
+
+export function PrioritizeBatchNext(arg1) {
+  return window['go']['main']['App']['PrioritizeBatchNext'](arg1);
+}
+
+export function ReorderBatchItems(arg1, arg2) {
+  return window['go']['main']['App']['ReorderBatchItems'](arg1, arg2);
+}
+
+export function ResumeBatchItem(arg1, arg2) {
+  return window['go']['main']['App']['ResumeBatchItem'](arg1, arg2);
+}
+
+export function ResumeQueue() {
+  return window['go']['main']['App']['ResumeQueue']();
+}
+
+export function IsQueuePaused() {
+  return window['go']['main']['App']['IsQueuePaused']();
+}
+
 export function PickExportDestination() {
   return window['go']['main']['App']['PickExportDestination']();
 }
@@ -418,6 +454,30 @@ export function SelectDownloadDirectory() {
   return window['go']['main']['App']['SelectDownloadDirectory']();
 }
 
+export function SchedulePeerTransfer(arg1) {
+  return window['go']['main']['App']['SchedulePeerTransfer'](arg1);
+}
+
+export function ListScheduledTransfers() {
+  return window['go']['main']['App']['ListScheduledTransfers']();
+}
+
+export function RescheduleTransfer(arg1, arg2) {
+  return window['go']['main']['App']['RescheduleTransfer'](arg1, arg2);
+}
+
+export function CancelScheduledTransfer(arg1) {
+  return window['go']['main']['App']['CancelScheduledTransfer'](arg1);
+}
+
+export function DeleteScheduledTransfer(arg1) {
+  return window['go']['main']['App']['DeleteScheduledTransfer'](arg1);
+}
+
+export function SwitchDestinationProfile(arg1) {
+  return window['go']['main']['App']['SwitchDestinationProfile'](arg1);
+}
+
 export function SendTextMessage(arg1, arg2) {
   return window['go']['main']['App']['SendTextMessage'](arg1, arg2);
 }
@@ -496,4 +556,28 @@ export function TriggerNearbyScan() {
 
 export function UpdateExpectedParticipant(arg1) {
   return window['go']['main']['App']['UpdateExpectedParticipant'](arg1);
+}
+
+export function GetSharedFileThumbnail(arg1) {
+  return window['go']['main']['App']['GetSharedFileThumbnail'](arg1);
+}
+
+export function GetSharedFilePreview(arg1) {
+  return window['go']['main']['App']['GetSharedFilePreview'](arg1);
+}
+
+export function GetPendingItemThumbnail(arg1, arg2) {
+  return window['go']['main']['App']['GetPendingItemThumbnail'](arg1, arg2);
+}
+
+export function GetUploadThumbnail(arg1) {
+  return window['go']['main']['App']['GetUploadThumbnail'](arg1);
+}
+
+export function GetHistoryThumbnail(arg1) {
+  return window['go']['main']['App']['GetHistoryThumbnail'](arg1);
+}
+
+export function GetHistoryPreview(arg1) {
+  return window['go']['main']['App']['GetHistoryPreview'](arg1);
 }

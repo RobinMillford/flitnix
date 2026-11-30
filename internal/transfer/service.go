@@ -142,6 +142,9 @@ type Service struct {
 	limits Limits
 	quota  *QuotaManager
 
+	conflictPolicy atomic.Value // stores ConflictPolicy
+	orgRule        atomic.Value // stores OrganizationRule
+
 	mu      sync.Mutex
 	uploads map[string]*upload
 	nextSeq int64
@@ -167,7 +170,40 @@ func NewService(cfg Config) *Service {
 		quota = NewQuotaManager(QuotaConfig{DefaultDir: defaultDir})
 	}
 
-	return &Service{store: cfg.Store, limits: limits, quota: quota, uploads: make(map[string]*upload)}
+	s := &Service{store: cfg.Store, limits: limits, quota: quota, uploads: make(map[string]*upload)}
+	s.conflictPolicy.Store(ConflictKeepBoth)
+	s.orgRule.Store(OrgFlat)
+	return s
+}
+
+// SetConflictPolicy configures the default conflict policy for incoming uploads.
+func (s *Service) SetConflictPolicy(policy ConflictPolicy) {
+	s.conflictPolicy.Store(NormalizeConflictPolicy(string(policy)))
+}
+
+// ConflictPolicy returns the active default conflict policy.
+func (s *Service) ConflictPolicy() ConflictPolicy {
+	if v := s.conflictPolicy.Load(); v != nil {
+		if p, ok := v.(ConflictPolicy); ok && p != "" {
+			return p
+		}
+	}
+	return ConflictKeepBoth
+}
+
+// SetOrganizationRule configures the active destination organization rule (G25).
+func (s *Service) SetOrganizationRule(rule OrganizationRule) {
+	s.orgRule.Store(NormalizeOrganizationRule(string(rule)))
+}
+
+// OrganizationRule returns the active destination organization rule.
+func (s *Service) OrganizationRule() OrganizationRule {
+	if v := s.orgRule.Load(); v != nil {
+		if r, ok := v.(OrganizationRule); ok && r != "" {
+			return r
+		}
+	}
+	return OrgFlat
 }
 
 // Store exposes the configured storage boundary to the server composition
@@ -210,6 +246,7 @@ type Upload struct {
 	ExpectedSHA256  string // Expected SHA-256 digest from signed manifest
 	DeviceID        string // Enrolled device ID if transfer was authenticated
 	ApprovalReason  string // Explanation when conditional auto-approval required manual review
+	Resolution      string // Outcome: transferred, skipped, replaced, renamed, failed
 }
 
 // ContentResult describes a successfully received upload body.
@@ -224,6 +261,9 @@ type ContentResult struct {
 
 	// Path is the published absolute path inside the receive directory.
 	Path string
+
+	// Resolution describes how filename conflicts were handled (transferred, skipped, replaced, renamed).
+	Resolution string
 }
 
 // upload is the mutable record behind a snapshot. mu guards every mutable
@@ -251,18 +291,21 @@ type upload struct {
 
 	expectedSHA256 string
 	deviceID       string
+	deviceName     string
 	approvalReason string
+	conflictPolicy ConflictPolicy
 
-	mu        sync.Mutex
-	state     State
-	reason    string
-	uploaded  atomic.Int64
-	sink      contentSink // non-nil while a content stream owns the record
-	published string
-	sha256    string
-	speed     float64
-	lastAt    time.Time
-	lastBytes int64
+	mu         sync.Mutex
+	state      State
+	reason     string
+	resolution string
+	uploaded   atomic.Int64
+	sink       contentSink // non-nil while a content stream owns the record
+	published  string
+	sha256     string
+	speed      float64
+	lastAt     time.Time
+	lastBytes  int64
 
 	// Resumable chunked transfer state guarded by mu.
 	batchID         string
@@ -323,6 +366,7 @@ func (u *upload) snapshotLocked() Upload {
 		ExpectedSHA256:  u.expectedSHA256,
 		DeviceID:        u.deviceID,
 		ApprovalReason:  u.approvalReason,
+		Resolution:      u.resolution,
 	}
 }
 
@@ -413,6 +457,19 @@ func (s *Service) DeclarePath(sessionKey, root, relativePath, rawName string, si
 		return Upload{}, ErrInvalidUpload
 	}
 	return s.declare(sessionKey, rawName, root, relativePath, size, false, "", "")
+}
+
+// SetUploadDeviceName records an optional display name for the sending device,
+// used by OrganizationRule == OrgByDevice.
+func (s *Service) SetUploadDeviceName(id, deviceName string) error {
+	u, err := s.lookup(id, "")
+	if err != nil {
+		return err
+	}
+	u.mu.Lock()
+	u.deviceName = strings.TrimSpace(deviceName)
+	u.mu.Unlock()
+	return nil
 }
 
 // SetUploadModTime stores a validated client modification timestamp (Unix ms) on an upload.
@@ -671,6 +728,44 @@ func (s *Service) DecideBatchItems(ids []string, approve bool) error {
 	return nil
 }
 
+// SetUploadConflictPolicy overrides the conflict resolution policy for one upload record.
+func (s *Service) SetUploadConflictPolicy(id string, policy ConflictPolicy) error {
+	u, err := s.lookup(id, "")
+	if err != nil {
+		return err
+	}
+	u.mu.Lock()
+	u.conflictPolicy = NormalizeConflictPolicy(string(policy))
+	u.mu.Unlock()
+	return nil
+}
+
+// SkipBatchItems marks duplicate-skipped batch upload records as completed
+// without transferring bytes and releases any reserved quota.
+func (s *Service) SkipBatchItems(ids []string, existingPaths map[string]string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	for _, id := range ids {
+		u, err := s.lookup(id, "")
+		if err != nil {
+			return err
+		}
+		u.mu.Lock()
+		u.state = StateCompleted
+		u.resolution = ResolutionSkipped
+		u.sha256 = u.expectedSHA256
+		if p, ok := existingPaths[id]; ok {
+			u.published = p
+		}
+		u.mu.Unlock()
+		if s.quota != nil {
+			s.quota.Release(id)
+		}
+	}
+	return nil
+}
+
 // SubmitContent streams the body of an approved upload into the receive
 // directory. It enforces the approved size against the actual byte stream
 // and leaves the record in a terminal state: completed on an exact-size
@@ -732,10 +827,14 @@ func (s *Service) SubmitContentWithPublish(id, sessionKey string, body io.Reader
 	// u.state == StateApproved: claim this submission for the stream.
 	var sink contentSink
 	var perr error
+	orgRule := s.OrganizationRule()
 	if u.relativePath != "" {
-		sink, perr = s.store.OpenPartPath(u.root, u.relativePath)
-	} else {
+		sink, perr = s.store.OpenPartPathOrganized(u.root, u.relativePath)
+	} else if orgRule == OrgFlat {
 		sink, perr = newPartSink(s.store, u.name)
+	} else {
+		subdir := OrganizationSubdir(orgRule, u.name, u.deviceName, u.lastModifiedMs, time.Now())
+		sink, perr = s.store.OpenPartOrganized(subdir, u.name)
 	}
 	if perr != nil {
 		u.makeFailedLocked(perr)
@@ -863,13 +962,31 @@ func (s *Service) SubmitContentWithPublish(id, sessionKey string, body io.Reader
 	u.pub = pubPublishing
 	u.mu.Unlock()
 
-	final, cerr := sink.Commit()
+	u.mu.Lock()
+	effPolicy := u.conflictPolicy
+	u.mu.Unlock()
+	if effPolicy == "" {
+		effPolicy = s.ConflictPolicy()
+	}
+
+	type policyCommitter interface {
+		CommitWithPolicy(policy ConflictPolicy, partSHA256 string) (string, string, error)
+	}
+	var final, resolution string
+	var cerr error
+	if pc, ok := sink.(policyCommitter); ok {
+		final, resolution, cerr = pc.CommitWithPolicy(effPolicy, result.HexSHA256())
+	} else {
+		final, cerr = sink.Commit()
+		resolution = ResolutionTransferred
+	}
 	u.mu.Lock()
 	u.sink = nil
 	if cerr != nil {
 		// The data arrived intact but atomic publication failed; keep
 		// the record failed and surface the store's precise error.
 		u.reason = cerr.Error()
+		u.resolution = ResolutionFailed
 		if s.quota != nil {
 			s.quota.Release(id)
 		}
@@ -889,12 +1006,13 @@ func (s *Service) SubmitContentWithPublish(id, sessionKey string, body io.Reader
 	}
 	u.state = StateCompleted
 	u.published = final
+	u.resolution = resolution
 	u.sha256 = result.HexSHA256()
 	if s.quota != nil {
 		s.quota.Release(id)
 	}
 	u.mu.Unlock()
-	return ContentResult{Written: result.Written, SHA256: result.HexSHA256(), Path: final}, nil
+	return ContentResult{Written: result.Written, SHA256: result.HexSHA256(), Path: final, Resolution: resolution}, nil
 }
 
 // ReserveCancel decides one upload's contest between cancellation and

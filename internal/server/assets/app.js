@@ -105,10 +105,17 @@
   var queueEl = document.getElementById("queue");
   var filesEl = document.getElementById("files");
   var filesEmptyEl = document.getElementById("files-empty");
+  var filesToolbarEl = document.getElementById("files-toolbar");
+  var filesSearchInput = document.getElementById("files-search");
+  var filesFilterPills = document.getElementById("files-filter-pills");
   var folderNavEl = document.getElementById("folder-nav");
   var refreshBtn = document.getElementById("refresh-btn");
   var downloadSelectedBtn = document.getElementById("download-selected-btn");
+  var themeSelectEl = document.getElementById("mobile-theme-select");
   var filesRefreshGeneration = 0;
+  var cachedSharedSources = [];
+  var filesSearchQuery = "";
+  var filesFilterCategory = "all";
   var browseState = {
     source: null,
     prefix: "",
@@ -134,10 +141,415 @@
   var textMessagesCache = [];
   var textPollTimer = null;
 
-  var appState = { ended: false };
+  var appState = { ended: false, queuePaused: false };
+  var sessionHints = {
+    theme: "system",
+    locale: "system",
+    conflictPolicy: "keep_both",
+    concurrency: 4,
+    concurrencyMode: "auto"
+  };
+
+  var SMALL_FILE_THRESHOLD = 10 * 1024 * 1024;
+  var LARGE_FILE_THRESHOLD = 100 * 1024 * 1024;
+  var queuePauseBtn = document.getElementById("queue-pause-btn");
+
+  function syncQueuePauseBtn() {
+    if (!queuePauseBtn) return;
+    var hasWork = activeBatch || queue.some(function (j) { return !j.removed && (j.phase === "queued" || j.phase === "waiting" || j.phase === "sending" || j.phase === "paused"); });
+    queuePauseBtn.hidden = !hasWork;
+    queuePauseBtn.textContent = appState.queuePaused ? "Resume queue" : "Pause queue";
+  }
+
+  if (queuePauseBtn) {
+    queuePauseBtn.addEventListener("click", function () {
+      if (!token || appState.ended) return;
+      var endpoint = appState.queuePaused ? "/api/queue/resume" : "/api/queue/pause";
+      queuePauseBtn.disabled = true;
+      api(endpoint, { method: "POST" }).then(function (snap) {
+        appState.queuePaused = !!(snap && snap.paused);
+        syncQueuePauseBtn();
+        if (!appState.queuePaused && activeBatch) {
+          watchBatch();
+        }
+      }).catch(function () {}).finally(function () {
+        queuePauseBtn.disabled = false;
+      });
+    });
+  }
+
+  var THEME_STORAGE_KEY = "flitnix_mobile_theme";
+  var localeCatalog = {};
+  var loadedLocaleCode = "";
+
+  function lookupI18nKey(obj, key) {
+    if (!obj || !key) return undefined;
+    var parts = String(key).split(".");
+    var cur = obj;
+    for (var i = 0; i < parts.length; i++) {
+      if (cur && typeof cur === "object" && Object.prototype.hasOwnProperty.call(cur, parts[i])) {
+        cur = cur[parts[i]];
+      } else {
+        return undefined;
+      }
+    }
+    return typeof cur === "string" ? cur : undefined;
+  }
+
+  function tr(key, fallback) {
+    var v = lookupI18nKey(localeCatalog, key);
+    return typeof v === "string" ? v : fallback;
+  }
+
+  function applyLocaleToDOM() {
+    if (typeof document === "undefined") return;
+    var nodes = document.querySelectorAll("[data-i18n]");
+    for (var i = 0; i < nodes.length; i++) {
+      var k = nodes[i].getAttribute("data-i18n");
+      var v = lookupI18nKey(localeCatalog, k);
+      if (v) nodes[i].textContent = v;
+    }
+    var pNodes = document.querySelectorAll("[data-i18n-placeholder]");
+    for (var j = 0; j < pNodes.length; j++) {
+      var pk = pNodes[j].getAttribute("data-i18n-placeholder");
+      var pv = lookupI18nKey(localeCatalog, pk);
+      if (pv) pNodes[j].setAttribute("placeholder", pv);
+    }
+  }
+
+  function resolveLocaleCode(pref) {
+    var lang = pref && pref !== "system" ? pref : (typeof navigator !== "undefined" ? (navigator.language || "en") : "en");
+    lang = String(lang).trim().toLowerCase().replace("_", "-");
+    if (!/^[a-z]{2}(-[a-z0-9]{1,8})?$/.test(lang)) return "en";
+    return lang.split("-")[0] || "en";
+  }
+
+  function loadMobileLocale(pref) {
+    var code = resolveLocaleCode(pref);
+    if (code === loadedLocaleCode) return Promise.resolve();
+    loadedLocaleCode = code;
+    return fetch("/static/locales/" + encodeURIComponent(code) + ".json", { cache: "no-store" })
+      .then(function (r) {
+        if (!r.ok && code !== "en") {
+          return fetch("/static/locales/en.json", { cache: "no-store" });
+        }
+        return r;
+      })
+      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (dict) {
+        if (dict && typeof dict === "object") {
+          localeCatalog = dict;
+          applyLocaleToDOM();
+        }
+      })
+      .catch(function () {});
+  }
+
+  function applyMobileTheme(pref, persistLocal) {
+    var mode = pref === "light" || pref === "dark" ? pref : "system";
+    var root = document.documentElement;
+    if (mode === "system") {
+      root.removeAttribute("data-theme");
+    } else {
+      root.setAttribute("data-theme", mode);
+    }
+    var metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      var isLight = mode === "light" || (mode === "system" && typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
+      metaTheme.setAttribute("content", isLight ? "#f4f7fb" : "#07111f");
+    }
+    if (themeSelectEl && themeSelectEl.value !== mode) {
+      themeSelectEl.value = mode;
+    }
+    if (persistLocal) {
+      try { localStorage.setItem(THEME_STORAGE_KEY, mode); } catch (e) {}
+    }
+  }
+
+  (function initMobileThemeAndLocale() {
+    var saved = "";
+    try { saved = localStorage.getItem(THEME_STORAGE_KEY) || ""; } catch (e) {}
+    applyMobileTheme(saved || "system", false);
+    if (themeSelectEl) {
+      themeSelectEl.addEventListener("change", function () {
+        applyMobileTheme(themeSelectEl.value, true);
+      });
+    }
+    if (typeof window !== "undefined" && window.matchMedia) {
+      try {
+        window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", function () {
+          var cur = "";
+          try { cur = localStorage.getItem(THEME_STORAGE_KEY) || ""; } catch (e) {}
+          if (!cur || cur === "system") applyMobileTheme("system", false);
+        });
+      } catch (e) {}
+    }
+    loadMobileLocale("system");
+  })();
+
+  function fetchSessionInfo() {
+    if (!token || appState.ended) return Promise.resolve(sessionHints);
+    return api("/api/session-info").then(function (info) {
+      if (info && typeof info === "object") {
+        sessionHints = info;
+        var hasLocalTheme = false;
+        try { hasLocalTheme = !!localStorage.getItem(THEME_STORAGE_KEY); } catch (e) {}
+        if (!hasLocalTheme && info.theme) {
+          applyMobileTheme(info.theme, false);
+        }
+        if (info.locale) {
+          loadMobileLocale(info.locale);
+        }
+      }
+      return sessionHints;
+    }).catch(function () {
+      return sessionHints;
+    });
+  }
+
+  function computeFileSHA256Hex(file) {
+    if (!file) return Promise.resolve("");
+    var chunkSize = 2 * 1024 * 1024;
+    if (file.size <= 16 * 1024 * 1024 && typeof crypto !== "undefined" && crypto.subtle && typeof crypto.subtle.digest === "function" && typeof file.arrayBuffer === "function") {
+      return file.arrayBuffer().then(function (buf) {
+        return crypto.subtle.digest("SHA-256", buf);
+      }).then(function (hashBuf) {
+        var arr = new Uint8Array(hashBuf);
+        var hex = "";
+        for (var i = 0; i < arr.length; i++) {
+          hex += (arr[i] < 16 ? "0" : "") + arr[i].toString(16);
+        }
+        return hex;
+      }).catch(function () { return ""; });
+    }
+    if (typeof sha256 === "undefined" || typeof sha256.create !== "function" || typeof file.slice !== "function") {
+      return Promise.resolve("");
+    }
+    var hasher = sha256.create();
+    var offset = 0;
+    function nextSlice() {
+      if (offset >= file.size) {
+        return Promise.resolve(hasher.hex());
+      }
+      var end = Math.min(file.size, offset + chunkSize);
+      var blob = file.slice(offset, end);
+      offset = end;
+      if (typeof blob.arrayBuffer === "function") {
+        return blob.arrayBuffer().then(function (buf) {
+          hasher.update(new Uint8Array(buf));
+          return nextSlice();
+        });
+      }
+      return new Promise(function (resolve) {
+        var reader = new FileReader();
+        reader.onload = function () {
+          hasher.update(new Uint8Array(reader.result));
+          resolve(nextSlice());
+        };
+        reader.onerror = function () { resolve(""); };
+        reader.readAsArrayBuffer(blob);
+      });
+    }
+    return nextSlice().catch(function () { return ""; });
+  }
   var queue = [];      // upload jobs, FIFO
   var pumpBusy = false; // one upload in flight at a time
   var activeBatch = null;
+  var activeSharedThumbUrls = [];
+  var activePreviewModalUrl = null;
+  var previewModalEl = document.getElementById("mobile-preview-modal");
+  var previewModalTitle = document.getElementById("mobile-preview-title");
+  var previewModalMeta = document.getElementById("mobile-preview-meta");
+  var previewModalStage = document.getElementById("mobile-preview-stage");
+  var previewModalClose = document.getElementById("mobile-preview-close");
+
+  function classifyMediaName(name) {
+    var s = String(name || "").trim();
+    var dot = s.lastIndexOf(".");
+    var ext = dot >= 0 ? s.slice(dot + 1).toLowerCase() : "";
+    if (ext === "svg" || ext === "svgz" || ext === "html" || ext === "htm" || ext === "xhtml") {
+      return { category: "unsupported", thumbSupported: false, previewSupported: false, ext: ext.toUpperCase() || "FILE" };
+    }
+    if (ext === "jpg" || ext === "jpeg" || ext === "png" || ext === "webp") {
+      return { category: "image", thumbSupported: true, previewSupported: true, ext: ext.toUpperCase() };
+    }
+    if (ext === "mp4" || ext === "m4v" || ext === "webm" || ext === "mov") {
+      return { category: "video", thumbSupported: false, previewSupported: true, ext: ext.toUpperCase() };
+    }
+    if (ext === "mp3" || ext === "wav" || ext === "ogg" || ext === "m4a" || ext === "flac" || ext === "aac") {
+      return { category: "audio", thumbSupported: false, previewSupported: true, ext: ext.toUpperCase() };
+    }
+    if (ext === "pdf") {
+      return { category: "pdf", thumbSupported: false, previewSupported: true, ext: "PDF" };
+    }
+    if (ext === "txt" || ext === "md" || ext === "csv" || ext === "json" || ext === "log" || ext === "yaml" || ext === "yml" || ext === "ini" || ext === "conf") {
+      return { category: "text", thumbSupported: false, previewSupported: true, ext: ext.toUpperCase() };
+    }
+    return { category: "unsupported", thumbSupported: false, previewSupported: false, ext: ext ? ext.toUpperCase() : "FILE" };
+  }
+
+  function revokeJobThumb(job) {
+    if (job && job.thumbUrl) {
+      try { URL.revokeObjectURL(job.thumbUrl); } catch (e) {}
+      job.thumbUrl = null;
+    }
+  }
+
+  function revokeSharedThumbUrls() {
+    while (activeSharedThumbUrls.length > 0) {
+      var u = activeSharedThumbUrls.pop();
+      try { URL.revokeObjectURL(u); } catch (e) {}
+    }
+  }
+
+  function closeMobilePreview() {
+    if (previewModalEl) previewModalEl.hidden = true;
+    if (previewModalStage) previewModalStage.textContent = "";
+    if (activePreviewModalUrl) {
+      try { URL.revokeObjectURL(activePreviewModalUrl); } catch (e) {}
+      activePreviewModalUrl = null;
+    }
+  }
+
+  if (previewModalClose) {
+    previewModalClose.addEventListener("click", closeMobilePreview);
+  }
+  if (previewModalEl) {
+    previewModalEl.addEventListener("click", function (ev) {
+      if (ev.target === previewModalEl) closeMobilePreview();
+    });
+  }
+
+  function generateAndUploadThumb(job) {
+    if (!job || !job.file || !job.batchID || !job.itemID || !token) return;
+    if (classifyMediaName(job.name).category !== "image") return;
+    if (typeof document === "undefined" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return;
+    var objUrl = URL.createObjectURL(job.file);
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var maxDim = 160;
+        var w = img.naturalWidth || img.width || 0;
+        var h = img.naturalHeight || img.height || 0;
+        if (w <= 0 || h <= 0) { URL.revokeObjectURL(objUrl); return; }
+        var scale = Math.min(1, maxDim / Math.max(w, h));
+        var dw = Math.max(1, Math.round(w * scale));
+        var dh = Math.max(1, Math.round(h * scale));
+        var canvas = document.createElement("canvas");
+        canvas.width = dw;
+        canvas.height = dh;
+        var ctx = canvas.getContext("2d");
+        if (!ctx) { URL.revokeObjectURL(objUrl); return; }
+        ctx.drawImage(img, 0, 0, dw, dh);
+        URL.revokeObjectURL(objUrl);
+        if (typeof canvas.toBlob !== "function") return;
+        canvas.toBlob(function (blob) {
+          if (!blob || blob.size <= 0 || blob.size > 32 * 1024 || appState.ended || job.removed) return;
+          fetch("/api/batches/" + encodeURIComponent(job.batchID) + "/items/" + encodeURIComponent(job.itemID) + "/thumb", {
+            method: "PUT",
+            headers: { "Authorization": "Bearer " + token, "Content-Type": "image/jpeg" },
+            body: blob
+          }).catch(function () {});
+        }, "image/jpeg", 0.78);
+      } catch (e) {
+        try { URL.revokeObjectURL(objUrl); } catch (ignore) {}
+      }
+    };
+    img.onerror = function () {
+      try { URL.revokeObjectURL(objUrl); } catch (e) {}
+    };
+    img.src = objUrl;
+  }
+
+  function loadAuthenticatedThumb(imgEl, url, fallbackEl) {
+    if (!token || !imgEl) return;
+    fetch(url, { headers: { "Authorization": "Bearer " + token } })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error("no thumb");
+        return resp.blob();
+      })
+      .then(function (blob) {
+        if (appState.ended) return;
+        var objUrl = URL.createObjectURL(blob);
+        activeSharedThumbUrls.push(objUrl);
+        imgEl.src = objUrl;
+        imgEl.hidden = false;
+        if (fallbackEl) fallbackEl.hidden = true;
+      })
+      .catch(function () {
+        if (imgEl) imgEl.hidden = true;
+        if (fallbackEl) fallbackEl.hidden = false;
+      });
+  }
+
+  function openMobilePreview(fileId, itemId, name, size) {
+    if (!previewModalEl || !previewModalStage || !token) return;
+    closeMobilePreview();
+    var info = classifyMediaName(name);
+    if (previewModalTitle) previewModalTitle.textContent = name || "Preview";
+    if (previewModalMeta) previewModalMeta.textContent = fmtBytes(size || 0) + " · " + info.category;
+    previewModalEl.hidden = false;
+
+    if (!info.previewSupported) {
+      previewModalStage.textContent = "";
+      previewModalStage.appendChild(el("p", "muted", "Preview is not available for this file format."));
+      return;
+    }
+
+    previewModalStage.textContent = "";
+    previewModalStage.appendChild(el("p", "muted", "Loading preview…"));
+
+    var previewUrl = "/api/files/" + encodeURIComponent(fileId) + "/preview" +
+      (itemId ? ("?itemId=" + encodeURIComponent(itemId)) : "");
+    fetch(previewUrl, { headers: { "Authorization": "Bearer " + token } })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error("Preview unavailable (" + resp.status + ")");
+        if (info.category === "text") {
+          return resp.text().then(function (txt) {
+            previewModalStage.textContent = "";
+            var pre = el("pre", "preview-modal__text", txt);
+            previewModalStage.appendChild(pre);
+          });
+        }
+        return resp.blob().then(function (blob) {
+          var objUrl = URL.createObjectURL(blob);
+          activePreviewModalUrl = objUrl;
+          previewModalStage.textContent = "";
+          if (info.category === "image") {
+            var img = document.createElement("img");
+            img.className = "preview-modal__img";
+            img.alt = name;
+            img.src = objUrl;
+            previewModalStage.appendChild(img);
+          } else if (info.category === "video") {
+            var vid = document.createElement("video");
+            vid.className = "preview-modal__video";
+            vid.controls = true;
+            vid.playsInline = true;
+            vid.src = objUrl;
+            previewModalStage.appendChild(vid);
+          } else if (info.category === "audio") {
+            var aud = document.createElement("audio");
+            aud.className = "preview-modal__audio";
+            aud.controls = true;
+            aud.src = objUrl;
+            previewModalStage.appendChild(aud);
+          } else if (info.category === "pdf") {
+            var frame = document.createElement("iframe");
+            frame.className = "preview-modal__pdf";
+            frame.title = name;
+            frame.src = objUrl;
+            previewModalStage.appendChild(frame);
+          } else {
+            previewModalStage.appendChild(el("p", "muted", "Preview is not available for this file format."));
+          }
+        });
+      })
+      .catch(function (err) {
+        previewModalStage.textContent = "";
+        previewModalStage.appendChild(el("p", "muted", (err && err.message) || "Preview unavailable."));
+      });
+  }
 
   // ------------------------------------------------------------------
   // Screen Wake Lock & Background Awareness
@@ -827,7 +1239,11 @@
       case "paused": return "Paused";
       case "verifying": return "Verifying…";
       case "canceling": return "Canceling…";
-      case "done": return "Completed";
+      case "skipped": return "Skipped (Already on desktop)";
+      case "done":
+        if (job.resolution === "replaced") return "Completed (Replaced)";
+        if (job.resolution === "renamed") return "Completed (Renamed)";
+        return "Completed";
       case "canceled": return "Canceled";
       case "discarded": return "Discarded";
       case "failed": return "Failed";
@@ -872,9 +1288,10 @@
     if (job.err) r.err.textContent = job.err;
     // Terminal jobs release their File object cleanly. Interrupted / paused /
     // retryable jobs keep the File reference so Resume can slice from Upload-Offset.
-    if (job.file && (job.phase === "done" || job.phase === "canceled" || job.phase === "discarded" ||
+    if (job.file && (job.phase === "done" || job.phase === "skipped" || job.phase === "canceled" || job.phase === "discarded" ||
                      (job.phase === "failed" && !job.retryable))) {
       job.file = null;
+      revokeJobThumb(job);
     }
     // Button is state-dependent.
     var label, action;
@@ -883,7 +1300,7 @@
       label = "Cancel"; action = function () { requestCancel(job); };
     } else if (job.phase === "canceling") {
       label = "Canceling…"; action = function () { /* in flight */ };
-    } else if (job.phase === "done" || job.phase === "discarded") {
+    } else if (job.phase === "done" || job.phase === "skipped" || job.phase === "discarded") {
       label = "Dismiss"; action = function () { removeJob(job); };
     } else if (job.phase === "interrupted" || job.phase === "paused" || job.resumable) {
       label = "Resume";
@@ -904,7 +1321,21 @@
   function buildItem(job) {
     var li = el("li", "queue-item");
     var top = el("div", "queue-item__top");
-    top.appendChild(el("span", "queue-item__name", job.name));
+    var headLeft = el("div", "queue-item__head-left");
+    var mediaInfo = classifyMediaName(job.name);
+    if (mediaInfo.category === "image" && job.file && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+      try {
+        job.thumbUrl = URL.createObjectURL(job.file);
+        var thumbImg = document.createElement("img");
+        thumbImg.className = "queue-thumb";
+        thumbImg.alt = "";
+        thumbImg.src = job.thumbUrl;
+        thumbImg.onerror = function () { thumbImg.hidden = true; revokeJobThumb(job); };
+        headLeft.appendChild(thumbImg);
+      } catch (e) {}
+    }
+    headLeft.appendChild(el("span", "queue-item__name", job.name));
+    top.appendChild(headLeft);
     top.appendChild(el("span", "queue-item__size", fmtBytes(job.size)));
     var row = el("div", "queue-item__row");
     var state = el("span", "queue-item__state");
@@ -964,8 +1395,11 @@
     disconnectEvents();
     if (textPollTimer) { clearInterval(textPollTimer); textPollTimer = null; }
     releaseWakeLock();
+    revokeSharedThumbUrls();
+    closeMobilePreview();
     queue.forEach(function (job) {
       job.removed = true;
+      revokeJobThumb(job);
       if (job.timer) { clearTimeout(job.timer); job.timer = null; }
       if (job.xhr) { job.cancelRequested = true; try { job.xhr.abort(); } catch (e) { /* gone */ } }
     });
@@ -973,6 +1407,7 @@
 
   function removeJob(job) {
     job.removed = true;
+    revokeJobThumb(job);
     if (job.timer) { clearTimeout(job.timer); job.timer = null; }
     if (job.xhr) { job.cancelRequested = true; try { job.xhr.abort(); } catch (e) { /* gone */ } }
     var i = queue.indexOf(job);
@@ -1174,21 +1609,33 @@
     if (!jobs.length) return;
     pumpBusy = true;
     jobs.forEach(function (job) { job.phase = "declaring"; paint(job); });
-    api("/api/batches", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        direction: "phone_to_desktop",
-        kind: jobs[0].rootName ? "folder" : "files",
-        rootName: jobs[0].rootName || undefined,
-        items: jobs.map(function (job) {
-          return {
-            relativePath: jobs[0].rootName ? job.relativePath : job.name,
-            size: job.size,
-            lastModifiedMs: job.lastModifiedMs || undefined
-          };
+    fetchSessionInfo().then(function (hints) {
+      var needHash = hints && (hints.conflictPolicy === "skip_identical" || hints.conflictPolicy === "ask");
+      if (!needHash) return Promise.resolve();
+      return Promise.all(jobs.map(function (job) {
+        if (job.sha256 || !job.file || job.removed || job.cancelRequested) return Promise.resolve();
+        return computeFileSHA256Hex(job.file).then(function (h) {
+          if (h) job.sha256 = h;
+        });
+      }));
+    }).then(function () {
+      return api("/api/batches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          direction: "phone_to_desktop",
+          kind: jobs[0].rootName ? "folder" : "files",
+          rootName: jobs[0].rootName || undefined,
+          items: jobs.map(function (job) {
+            return {
+              relativePath: jobs[0].rootName ? job.relativePath : job.name,
+              size: job.size,
+              lastModifiedMs: job.lastModifiedMs || undefined,
+              sha256: job.sha256 || undefined
+            };
+          })
         })
-      })
+      });
     }).then(function (batch) {
       if (appState.ended) { pumpBusy = false; return; }
       if (!batch || !batch.id || !Array.isArray(batch.items) ||
@@ -1203,7 +1650,12 @@
         if (job.removed) return;
         job.batchID = batch.id;
         job.itemID = item.id;
-        if (job.cancelRequested) {
+        if (item.resolution) job.resolution = item.resolution;
+        if (item.state === "skipped") {
+          job.phase = "skipped";
+          job.resolution = "skipped";
+          paint(job);
+        } else if (job.cancelRequested) {
           // Withdrawn while the declaration was in flight: now that the item
           // has an ID, withdraw it on the desktop instead of uploading it.
           job.phase = "canceling";
@@ -1216,6 +1668,16 @@
       });
       pumpBusy = false;
       cancels.forEach(function (job) { cancelDeclaredItem(job, 1); });
+      var thumbBudget = 8;
+      jobs.forEach(function (job) {
+        if (!job.removed && !job.cancelRequested && job.phase !== "skipped" && thumbBudget > 0 && classifyMediaName(job.name).category === "image") {
+          thumbBudget--;
+          generateAndUploadThumb(job);
+        }
+      });
+      if (batch.state === "completed") {
+        activeBatch = null; syncWakeLock(); pump(); return;
+      }
       watchBatch();
     }).catch(function (err) {
       jobs.forEach(function (job) {
@@ -1276,7 +1738,12 @@
       var decided = true;
       switch (item.state) {
         case "completed":
-          phase = "done"; err = null; retryable = false; job.resumable = false; break;
+          phase = "done"; err = null; retryable = false; job.resumable = false;
+          if (item.resolution) job.resolution = item.resolution;
+          break;
+        case "skipped":
+          phase = "skipped"; err = null; retryable = false; job.resumable = false; job.resolution = "skipped";
+          break;
         case "canceled":
           phase = "canceled"; err = "Upload canceled."; retryable = false; job.resumable = false; break;
         case "discarded":
@@ -1348,30 +1815,10 @@
       if (batch.approvalState === "rejected" || batch.state === "rejected") {
         activeBatch = null; pumpBusy = false; syncWakeLock(); pump(); return;
       }
-      // Uploads are strictly FIFO across the batch. The head job — the first
-      // row that is not terminal — decides what happens next: a canceling
-      // head blocks later items until its DELETE is acknowledged (claiming a
-      // later item would be refused by the desktop), a waiting head uploads
-      // once approved, and no head at all means the batch is settled.
-      var head = null;
-      for (var i = 0; i < activeBatch.jobs.length; i++) {
-        var job = activeBatch.jobs[i];
-        if (job.removed || job.phase === "done" || job.phase === "canceled" ||
-            job.phase === "discarded" || job.phase === "failed") continue;
-        head = job;
-        break;
-      }
-      if (!head) {
-        activeBatch = null; pumpBusy = false; syncWakeLock(); pump(); return;
-      }
-      if (head.phase === "canceling" || head.phase === "interrupted" || head.phase === "paused" || head.phase === "reconnecting") {
-        watchBatch(); return;
-      }
-      if (head.phase === "waiting" &&
-          (batch.approvalState === "approved" || batch.state === "queued" || batch.state === "interrupted")) {
-        head.phase = head.uploaded > 0 ? "resuming" : "sending";
-        paint(head);
-        sendBatchItem(head);
+      // Allow adaptive concurrency across waiting items: up to 3–4 small files (<10 MiB)
+      // in Auto mode, <=2 medium files (<100 MiB), sequential for large files (>=100 MiB).
+      if (batch.approvalState === "approved" || batch.state === "queued" || batch.state === "interrupted" || batch.state === "transferring") {
+        dispatchWaitingJobs(batch);
         return;
       }
       watchBatch();
@@ -1474,6 +1921,72 @@
     });
   }
 
+  function effectiveStreamBudget(activeJobs, candidateJob) {
+    var cap = Math.max(1, Math.min(4, Number(sessionHints && sessionHints.concurrency) || 4));
+    var mode = (sessionHints && sessionHints.concurrencyMode) || "auto";
+    if (mode === "manual") return cap;
+    if (candidateJob && candidateJob.size >= LARGE_FILE_THRESHOLD) return 1;
+    for (var i = 0; i < activeJobs.length; i++) {
+      if (activeJobs[i].size >= LARGE_FILE_THRESHOLD) return 1;
+    }
+    var hasMedium = candidateJob && candidateJob.size >= SMALL_FILE_THRESHOLD;
+    if (!hasMedium) {
+      for (var j = 0; j < activeJobs.length; j++) {
+        if (activeJobs[j].size >= SMALL_FILE_THRESHOLD) { hasMedium = true; break; }
+      }
+    }
+    return hasMedium ? Math.min(cap, 2) : Math.min(cap, 3);
+  }
+
+  function dispatchWaitingJobs(batchSnapshot) {
+    if (!activeBatch || appState.ended) return;
+    syncQueuePauseBtn();
+    if (appState.queuePaused) {
+      watchBatch();
+      return;
+    }
+    var activeJobs = [];
+    var nonTerminal = 0;
+    var waitingJobs = [];
+    var blockingCount = 0;
+    for (var i = 0; i < activeBatch.jobs.length; i++) {
+      var job = activeBatch.jobs[i];
+      if (job.removed || job.phase === "done" || job.phase === "skipped" ||
+          job.phase === "canceled" || job.phase === "discarded" || job.phase === "failed") continue;
+      nonTerminal++;
+      if (job.phase === "sending" || job.phase === "resuming" || job.phase === "reconnecting") {
+        activeJobs.push(job);
+      } else if (job.phase === "canceling" || job.phase === "interrupted") {
+        blockingCount++;
+      } else if (job.phase === "waiting") {
+        waitingJobs.push(job);
+      }
+    }
+    if (nonTerminal === 0) {
+      activeBatch = null; pumpBusy = false; syncQueuePauseBtn(); syncWakeLock(); pump(); return;
+    }
+    if (waitingJobs.length === 0) {
+      watchBatch();
+      return;
+    }
+    var dispatchedAny = false;
+    var useParallel = waitingJobs.length > 1 || activeJobs.length > 0;
+    for (var w = 0; w < waitingJobs.length; w++) {
+      var cand = waitingJobs[w];
+      var limit = effectiveStreamBudget(activeJobs, cand);
+      if (activeJobs.length >= limit) break;
+      cand.phase = cand.uploaded > 0 ? "resuming" : "sending";
+      cand.useParallel = useParallel && limit > 1;
+      activeJobs.push(cand);
+      paint(cand);
+      sendBatchItem(cand);
+      dispatchedAny = true;
+    }
+    if (!dispatchedAny && blockingCount > 0 && activeJobs.length === 0) {
+      watchBatch();
+    }
+  }
+
   function sendBatchItem(job) {
     putBatchContent(job).then(function () {
       if (job.phase === "done" || job.phase === "canceled" || job.phase === "discarded") return;
@@ -1481,10 +1994,19 @@
       job.autoRetries = 0;
       job.phase = "done"; job.err = null; job.resumable = false; paint(job);
       if (activeBatch) {
+        var stillPending = false;
         activeBatch.jobs.forEach(function (other) {
           if (other !== job && other.phase === "queued") other.phase = "waiting";
+          if (!other.removed && other.phase !== "done" && other.phase !== "skipped" &&
+              other.phase !== "canceled" && other.phase !== "discarded" && other.phase !== "failed") {
+            stillPending = true;
+          }
           if (other !== job) paint(other);
         });
+        if (stillPending) {
+          dispatchWaitingJobs(null);
+          return;
+        }
       }
       watchBatch();
     }).catch(function (e) {
@@ -1555,13 +2077,17 @@
     var lastTime = Date.now();
     var currentSpeed = 0;
 
+    var putHeaders = {
+      "Authorization": "Bearer " + token,
+      "X-Flitnix-Compact-Ack": "1"
+    };
+    if (job.useParallel) {
+      putHeaders["X-Flitnix-Stream"] = "parallel";
+    }
     var stream = FlitnixUpload.streamResumable({
       url: "/api/batches/" + encodeURIComponent(job.batchID) +
         "/items/" + encodeURIComponent(job.itemID) + "/content",
-      headers: {
-        "Authorization": "Bearer " + token,
-        "X-Flitnix-Compact-Ack": "1"
-      },
+      headers: putHeaders,
       skipInitialHead: job.uploaded === 0 && job.phase !== "resuming",
       file: job.file,
       onProgress: function (loaded, total) {
@@ -1588,7 +2114,14 @@
       job.xhr = null;
       if (job.removed || appState.ended) throw { aborted: true };
       if (res.status === 401) { endUnauthorized(errorCode(res)); throw { aborted: true }; }
-      if (res.status >= 200 && res.status < 300) { diagnoseUpload("completed", job); return; }
+      if (res.status >= 200 && res.status < 300) {
+        try {
+          var okBody = JSON.parse(res.responseText);
+          if (okBody && okBody.resolution) job.resolution = okBody.resolution;
+        } catch (ignore) {}
+        diagnoseUpload("completed", job);
+        return;
+      }
       var code = errorCode(res);
       if (res.status === 507) {
         var lowErr = new Error("Desktop storage is low. Free up disk space before resuming.");
@@ -1604,6 +2137,14 @@
         pauseErr.paused = true;
         pauseErr.offset = typeof res.offset === "number" ? res.offset : job.uploaded;
         throw pauseErr;
+      }
+      if (code === "queue_busy") {
+        var busyErr = new Error("Desktop is busy with other transfers — waiting to continue.");
+        busyErr.resumable = true;
+        busyErr.transient = true;
+        busyErr.offset = typeof res.offset === "number" ? res.offset : job.uploaded;
+        busyErr.retryAfterMs = 1000;
+        throw busyErr;
       }
       if (code === "chunk_interrupted" || code === "stall" ||
           res.status === 408 || res.status === 429 ||
@@ -1692,28 +2233,92 @@
     }
   }
 
-  function drawFiles(list) {
+  function classifySearchFilterCategory(name) {
+    var info = classifyMediaName(name);
+    if (info.category === "image") return "image";
+    if (info.category === "video") return "video";
+    if (info.category === "pdf" || info.category === "text") return "document";
+    var dot = String(name || "").lastIndexOf(".");
+    var ext = dot >= 0 ? String(name).slice(dot + 1).toLowerCase() : "";
+    if (ext === "md" || ext === "csv" || ext === "json" || ext === "doc" || ext === "docx" ||
+        ext === "xls" || ext === "xlsx" || ext === "ppt" || ext === "pptx" || ext === "rtf" ||
+        ext === "odt" || ext === "ods" || ext === "odp" || ext === "log") {
+      return "document";
+    }
+    return "other";
+  }
+
+  function matchesSharedFilter(f) {
+    if (filesSearchQuery) {
+      if (String(f.name || "").toLowerCase().indexOf(filesSearchQuery) === -1) {
+        return false;
+      }
+    }
+    if (filesFilterCategory !== "all") {
+      if (f.kind === "folder") return false;
+      return classifySearchFilterCategory(f.name) === filesFilterCategory;
+    }
+    return true;
+  }
+
+  function renderFilteredFiles() {
+    revokeSharedThumbUrls();
     if (folderNavEl) {
       folderNavEl.hidden = true;
       folderNavEl.textContent = "";
     }
     filesEl.textContent = "";
-    var items = (Array.isArray(list) ? list : []).filter(function (f) {
-      return f && f.id && f.name && (f.kind === "file" || f.kind === "folder");
-    });
+    var allItems = cachedSharedSources;
+    if (filesToolbarEl) filesToolbarEl.hidden = allItems.length === 0;
+    var items = allItems.filter(matchesSharedFilter);
     filesEmptyEl.hidden = items.length > 0;
     var actions = document.getElementById("file-actions");
     if (actions) actions.hidden = items.length === 0;
     downloadSelectedBtn.hidden = items.length === 0;
     downloadSelectedBtn.disabled = items.length === 0;
+    if (!allItems.length) {
+      filesEmptyEl.textContent = tr("mobile.filesEmpty", "Nothing is shared with this session yet.");
+      return;
+    }
     if (!items.length) {
-      filesEmptyEl.textContent = "Nothing is shared with this session yet.";
+      filesEmptyEl.textContent = tr("mobile.filesNoMatch", "No matching shared files.");
       return;
     }
     items.forEach(function (f) {
       filesEl.appendChild(fileRow(f));
     });
     updateDownloadSelection();
+  }
+
+  if (filesSearchInput) {
+    filesSearchInput.addEventListener("input", function () {
+      filesSearchQuery = String(filesSearchInput.value || "").trim().toLowerCase();
+      if (!browseState.source) {
+        renderFilteredFiles();
+      }
+    });
+  }
+
+  if (filesFilterPills) {
+    filesFilterPills.addEventListener("click", function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest("[data-filter]") : null;
+      if (!btn) return;
+      filesFilterCategory = btn.getAttribute("data-filter") || "all";
+      var buttons = filesFilterPills.querySelectorAll("[data-filter]");
+      for (var i = 0; i < buttons.length; i++) {
+        buttons[i].setAttribute("aria-pressed", buttons[i] === btn ? "true" : "false");
+      }
+      if (!browseState.source) {
+        renderFilteredFiles();
+      }
+    });
+  }
+
+  function drawFiles(list) {
+    cachedSharedSources = (Array.isArray(list) ? list : []).filter(function (f) {
+      return f && f.id && f.name && (f.kind === "file" || f.kind === "folder");
+    });
+    renderFilteredFiles();
   }
 
   function fileRow(f) {
@@ -1730,8 +2335,30 @@
     check.setAttribute("aria-label", "Select " + f.name);
     check.addEventListener("change", updateDownloadSelection);
     li.appendChild(check);
+    var mediaInfo = f.kind === "folder" ? { category: "folder", thumbSupported: false, previewSupported: false, ext: "DIR" } : classifyMediaName(f.name);
+    var thumbWrap = el("div", "file-thumb-wrap");
+    var badge = el("span", "file-ext-badge", mediaInfo.ext);
+    thumbWrap.appendChild(badge);
+    if (mediaInfo.thumbSupported) {
+      var thumbImg = document.createElement("img");
+      thumbImg.className = "file-thumb-img";
+      thumbImg.alt = "";
+      thumbImg.hidden = true;
+      thumbWrap.appendChild(thumbImg);
+      loadAuthenticatedThumb(thumbImg, "/api/files/" + encodeURIComponent(f.id) + "/thumb", badge);
+    }
+    li.appendChild(thumbWrap);
     li.appendChild(left);
     var actions = el("div", "file-item__actions");
+    if (f.kind !== "folder" && mediaInfo.previewSupported) {
+      var prevBtn = el("button", "btn btn--small btn--ghost", "Preview");
+      prevBtn.type = "button";
+      prevBtn.setAttribute("aria-label", "Preview " + f.name);
+      prevBtn.addEventListener("click", function () {
+        openMobilePreview(f.id, null, f.name, f.totalBytes);
+      });
+      actions.appendChild(prevBtn);
+    }
     if (f.kind === "folder") {
       var browseBtn = el("button", "btn btn--small btn--ghost", "Browse");
       browseBtn.type = "button";
@@ -1820,8 +2447,12 @@
   }
 
   function renderFolderView() {
+    revokeSharedThumbUrls();
     renderFolderBreadcrumbs();
     filesEl.textContent = "";
+    // Top-level search/filter apply to shared sources only. Hide them inside
+    // a browsed folder so visible controls always do something.
+    if (filesToolbarEl) filesToolbarEl.hidden = true;
     var entries = browseState.items || [];
     filesEmptyEl.hidden = entries.length > 0;
     if (!entries.length) {
@@ -1885,16 +2516,40 @@
     });
     li.appendChild(check);
 
+    var entryInfo = classifyMediaName(entry.name);
+    var eThumbWrap = el("div", "file-thumb-wrap");
+    var eBadge = el("span", "file-ext-badge", entryInfo.ext);
+    eThumbWrap.appendChild(eBadge);
+    if (entryInfo.thumbSupported && browseState.source) {
+      var eThumbImg = document.createElement("img");
+      eThumbImg.className = "file-thumb-img";
+      eThumbImg.alt = "";
+      eThumbImg.hidden = true;
+      eThumbWrap.appendChild(eThumbImg);
+      loadAuthenticatedThumb(eThumbImg, "/api/files/" + encodeURIComponent(browseState.source.id) + "/thumb?itemId=" + encodeURIComponent(entry.id), eBadge);
+    }
+    li.appendChild(eThumbWrap);
+
     left.appendChild(el("span", "file-item__name", entry.name));
     left.appendChild(el("span", "file-item__size", fmtBytes(entry.size || 0)));
     li.appendChild(left);
 
+    var entryActions = el("div", "file-item__actions");
+    if (entryInfo.previewSupported && browseState.source) {
+      var ePrevBtn = el("button", "btn btn--small btn--ghost", "Preview");
+      ePrevBtn.type = "button";
+      ePrevBtn.addEventListener("click", function () {
+        openMobilePreview(browseState.source.id, entry.id, entry.name, entry.size || 0);
+      });
+      entryActions.appendChild(ePrevBtn);
+    }
     var dlBtn = el("button", "btn btn--small", "Download");
     dlBtn.type = "button";
     dlBtn.addEventListener("click", function () {
       downloadSelectedFolderItems(browseState.source, [entry.id], [{ id: entry.id, name: entry.name }], dlBtn);
     });
-    li.appendChild(dlBtn);
+    entryActions.appendChild(dlBtn);
+    li.appendChild(entryActions);
     return li;
   }
 
