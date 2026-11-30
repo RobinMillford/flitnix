@@ -1,6 +1,9 @@
 <script lang="ts">
-  import type { main, netenv, transfer, devices, session, clipboard } from '../../wailsjs/go/models'
-  import { GetSharedFilePreview, GetUploadThumbnail, GetPendingItemThumbnail } from '../../wailsjs/go/main/App.js'
+  import type { main, netenv, transfer, devices, session, clipboard, media } from '../../wailsjs/go/models'
+  import {
+    GetSharedFilePreview, GetUploadThumbnail, GetPendingItemThumbnail,
+    GetMediaCapabilities, PickMediaFilesForOptimization, EstimateMediaOptimization, ShareFilesWithOptimization
+  } from '../../wailsjs/go/main/App.js'
   import { formatBytes, percent, speed, calcEta, fmtTime, openExternalURL } from '../utils'
   import ProgressBar from '../components/ProgressBar.svelte'
   import FilePreviewModal from '../components/FilePreviewModal.svelte'
@@ -103,6 +106,64 @@
   export let revokeAllSessionsAction: () => void = () => {}
   export let regenerateShortCodeAction: (key: string) => void = () => {}
   export let goToHistory: () => void = () => {}
+  export let onMediaShared: () => void = () => {}
+
+  let mediaOptOpen: boolean = false
+  let mediaOptPaths: string[] = []
+  let mediaOptPreset: string = 'original'
+  let mediaCaps: media.Capabilities | null = null
+  let mediaEstimate: media.EstimateSummary | null = null
+  let mediaPreparing: boolean = false
+  let mediaError: string = ''
+
+  async function openMediaOptimizer() {
+    mediaError = ''
+    try {
+      const paths = await PickMediaFilesForOptimization()
+      if (!paths || paths.length === 0) return
+      mediaOptPaths = paths
+      mediaPresetToOriginal()
+      mediaCaps = await GetMediaCapabilities()
+      mediaEstimate = await EstimateMediaOptimization(paths, mediaOptPreset)
+      mediaOptOpen = true
+    } catch (err: any) {
+      showToast(err?.message || String(err), 'error')
+    }
+  }
+
+  function mediaPresetToOriginal() {
+    mediaOptPreset = 'original'
+  }
+
+  async function updateMediaPreset(preset: string) {
+    mediaOptPreset = preset
+    mediaError = ''
+    if (mediaOptPaths.length === 0) return
+    try {
+      mediaEstimate = await EstimateMediaOptimization(mediaOptPaths, mediaOptPreset)
+    } catch (err: any) {
+      mediaError = err?.message || String(err)
+    }
+  }
+
+  async function confirmMediaShare() {
+    if (mediaOptPaths.length === 0) return
+    mediaPreparing = true
+    mediaError = ''
+    try {
+      await ShareFilesWithOptimization(mediaOptPaths, mediaOptPreset)
+      mediaOptOpen = false
+      mediaOptPaths = []
+      mediaEstimate = null
+      mediaOptPreset = 'original'
+      onMediaShared()
+      showToast('Media added to shared files', 'success')
+    } catch (err: any) {
+      mediaError = err?.message || String(err)
+    } finally {
+      mediaPreparing = false
+    }
+  }
 
   function copyShortCode() {
     if (!shortCode?.code) return
@@ -893,8 +954,89 @@
             >
               {pickingFolder ? 'Reading…' : '+ Choose Folder'}
             </button>
+            <button
+              type="button"
+              class="button ghost small"
+              on:click={openMediaOptimizer}
+              disabled={picking || pickingFolder || mediaPreparing}
+            >
+              🎛 Optimize Media…
+            </button>
           </div>
         </div>
+
+        {#if mediaOptOpen}
+          <div class="card" style="margin-top: 12px; padding: 14px; border: 1px solid var(--border-base); border-radius: 10px; background: var(--bg-surface-elevated);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+              <strong>Consent-Based Media Optimization ({mediaOptPaths.length} file(s))</strong>
+              <button type="button" class="button ghost small" on:click={() => { mediaOptOpen = false; mediaOptPaths = [] }}>Cancel</button>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px;">
+              <label for="desktop-media-preset" style="font-size:12.5px; color:var(--text-secondary);">Quality / Format:</label>
+              <select
+                id="desktop-media-preset"
+                class="text-input"
+                style="max-width: 340px;"
+                value={mediaOptPreset}
+                on:change={(e) => updateMediaPreset((e.currentTarget as HTMLSelectElement).value)}
+              >
+                <option value="original">Original Quality (Recommended — Byte-Identical)</option>
+                <option value="smaller_jpeg">Smaller JPEG (Images, Quality ~82)</option>
+                <option value="resize_1920">Image Resize (Max 1920px JPEG)</option>
+                <option value="heic_to_jpeg" disabled={mediaCaps ? !mediaCaps.supportsHeic : false}>
+                  HEIC to JPEG Compatibility {mediaCaps && !mediaCaps.supportsHeic ? '(Unavailable on host)' : ''}
+                </option>
+                <option value="video_1080p" disabled={mediaCaps ? !mediaCaps.supportsVideoOptimization : false}>
+                  Share-Ready 1080p Video (H.264/MP4) {mediaCaps && !mediaCaps.supportsVideoOptimization ? '(Requires FFmpeg)' : ''}
+                </option>
+                <option value="video_720p" disabled={mediaCaps ? !mediaCaps.supportsVideoOptimization : false}>
+                  Compact 720p Video (H.264/MP4) {mediaCaps && !mediaCaps.supportsVideoOptimization ? '(Requires FFmpeg)' : ''}
+                </option>
+              </select>
+            </div>
+
+            {#if mediaEstimate}
+              <div style="font-size:12.5px; display:flex; flex-direction:column; gap:6px; margin-bottom:10px;">
+                <div>
+                  <strong>Estimated Output:</strong> {formatBytes(mediaEstimate.totalEstimatedBytes)}
+                  (from {formatBytes(mediaEstimate.totalOriginalBytes)}
+                  {#if mediaEstimate.totalReductionPercent > 0}
+                    · ~{mediaEstimate.totalReductionPercent.toFixed(0)}% smaller
+                  {/if})
+                </div>
+                {#if mediaEstimate.qualityWarning}
+                  <div style="color: var(--warning-text);">⚠ {mediaEstimate.qualityWarning}</div>
+                {/if}
+                {#if mediaEstimate.metadataWarning}
+                  <div style="color: var(--warning-text);">⚠ {mediaEstimate.metadataWarning}</div>
+                {/if}
+                <div style="color: var(--text-secondary);">Originals are never modified or overwritten; converted copies use temporary storage only.</div>
+                {#each mediaEstimate.items as item (item.inputPath)}
+                  <div style="display:flex; justify-content:space-between; gap:8px; padding:4px 8px; background:var(--bg-surface); border-radius:6px;">
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{item.fileName} → <code>{item.outputFormat}</code> ({item.outputResolution})</span>
+                    <span class="tabular" style="white-space:nowrap;">
+                      {#if !item.supported}
+                        Retaining original ({item.limitationReason})
+                      {:else}
+                        ~{formatBytes(item.estimatedBytes)}
+                      {/if}
+                    </span>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+
+            {#if mediaError}
+              <div style="color:var(--danger); font-size:12px; margin-bottom:8px;">{mediaError}</div>
+            {/if}
+
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+              <button type="button" class="button primary small" disabled={mediaPreparing} on:click={confirmMediaShare}>
+                {mediaPreparing ? 'Preparing…' : 'Confirm & Share'}
+              </button>
+            </div>
+          </div>
+        {/if}
 
         <!-- Shared Items Summary & List -->
         {#if files.length > 0 || sources.length > 0}

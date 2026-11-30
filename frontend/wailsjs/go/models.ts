@@ -2039,6 +2039,117 @@ export namespace main {
 
 }
 
+export namespace media {
+	
+	export class Capabilities {
+	    hasFfmpeg: boolean;
+	    ffmpegPath?: string;
+	    hasImageMagick: boolean;
+	    hasSips: boolean;
+	    supportsImageCompression: boolean;
+	    supportsHeic: boolean;
+	    heicLimitationReason?: string;
+	    supportsVideoOptimization: boolean;
+	    videoLimitationReason?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Capabilities(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.hasFfmpeg = source["hasFfmpeg"];
+	        this.ffmpegPath = source["ffmpegPath"];
+	        this.hasImageMagick = source["hasImageMagick"];
+	        this.hasSips = source["hasSips"];
+	        this.supportsImageCompression = source["supportsImageCompression"];
+	        this.supportsHeic = source["supportsHeic"];
+	        this.heicLimitationReason = source["heicLimitationReason"];
+	        this.supportsVideoOptimization = source["supportsVideoOptimization"];
+	        this.videoLimitationReason = source["videoLimitationReason"];
+	    }
+	}
+	export class EstimateItem {
+	    inputPath: string;
+	    fileName: string;
+	    kind: string;
+	    preset: string;
+	    originalBytes: number;
+	    estimatedBytes: number;
+	    reductionPercent: number;
+	    outputFormat: string;
+	    outputResolution: string;
+	    qualityWarning?: string;
+	    metadataWarning?: string;
+	    supported: boolean;
+	    limitationReason?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new EstimateItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.inputPath = source["inputPath"];
+	        this.fileName = source["fileName"];
+	        this.kind = source["kind"];
+	        this.preset = source["preset"];
+	        this.originalBytes = source["originalBytes"];
+	        this.estimatedBytes = source["estimatedBytes"];
+	        this.reductionPercent = source["reductionPercent"];
+	        this.outputFormat = source["outputFormat"];
+	        this.outputResolution = source["outputResolution"];
+	        this.qualityWarning = source["qualityWarning"];
+	        this.metadataWarning = source["metadataWarning"];
+	        this.supported = source["supported"];
+	        this.limitationReason = source["limitationReason"];
+	    }
+	}
+	export class EstimateSummary {
+	    preset: string;
+	    totalOriginalBytes: number;
+	    totalEstimatedBytes: number;
+	    totalReductionPercent: number;
+	    qualityWarning?: string;
+	    metadataWarning?: string;
+	    items: EstimateItem[];
+	
+	    static createFrom(source: any = {}) {
+	        return new EstimateSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.preset = source["preset"];
+	        this.totalOriginalBytes = source["totalOriginalBytes"];
+	        this.totalEstimatedBytes = source["totalEstimatedBytes"];
+	        this.totalReductionPercent = source["totalReductionPercent"];
+	        this.qualityWarning = source["qualityWarning"];
+	        this.metadataWarning = source["metadataWarning"];
+	        this.items = this.convertValues(source["items"], EstimateItem);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace netenv {
 	
 	export class View {

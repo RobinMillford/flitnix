@@ -6,6 +6,7 @@ import {schedule} from '../models';
 import {update} from '../models';
 import {guest} from '../models';
 import {session} from '../models';
+import {media} from '../models';
 import {version} from '../models';
 import {clipboard} from '../models';
 import {netenv} from '../models';
@@ -86,6 +87,8 @@ export function EnsurePeerServer():Promise<string>;
 
 export function EnsurePeerSessionShortCode():Promise<session.ShortCodeView>;
 
+export function EstimateMediaOptimization(arg1:Array<string>,arg2:string):Promise<media.EstimateSummary>;
+
 export function ExportGuestCollection(arg1:string):Promise<guest.ExportResult>;
 
 export function ExportLocalCACert():Promise<string>;
@@ -105,6 +108,8 @@ export function GetHistoryThumbnail(arg1:string):Promise<string>;
 export function GetLocalHTTPSStatus():Promise<main.LocalHTTPSStatus>;
 
 export function GetLocalPeerInfo():Promise<main.LocalPeerInfo>;
+
+export function GetMediaCapabilities():Promise<media.Capabilities>;
 
 export function GetNetworkState():Promise<netenv.NetworkState>;
 
@@ -201,6 +206,8 @@ export function PickFolderForSharing():Promise<main.SharedSourceView>;
 export function PickGuestDestination():Promise<string>;
 
 export function PickGuestSharePaths(arg1:boolean):Promise<Array<string>>;
+
+export function PickMediaFilesForOptimization():Promise<Array<string>>;
 
 export function PickWatchFolderDirectory():Promise<string>;
 
@@ -311,6 +318,8 @@ export function SetVisibilityMode(arg1:string):Promise<devices.VisibilityState>;
 export function SetWatchFolderEnabled(arg1:string,arg2:boolean):Promise<sync.WatchFolder>;
 
 export function SetWatchFolderTwoWayDelete(arg1:string,arg2:boolean):Promise<sync.WatchFolder>;
+
+export function ShareFilesWithOptimization(arg1:Array<string>,arg2:string):Promise<Array<main.SharedSourceView>>;
 
 export function SleepInhibition():Promise<power.Status>;
 

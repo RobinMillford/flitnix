@@ -44,6 +44,7 @@ import (
 	"github.com/itsyamin/flitnix/internal/events"
 	"github.com/itsyamin/flitnix/internal/guest"
 	"github.com/itsyamin/flitnix/internal/history"
+	"github.com/itsyamin/flitnix/internal/media"
 	"github.com/itsyamin/flitnix/internal/netenv"
 	"github.com/itsyamin/flitnix/internal/notify"
 	"github.com/itsyamin/flitnix/internal/power"
@@ -411,6 +412,9 @@ type App struct {
 	remoteSASChs   map[string]chan bool
 	syncStore      *flitsync.FolderStore
 	syncMgr        *flitsync.Manager
+	mediaMgr       *media.Manager
+	mediaTempMu    sync.Mutex
+	mediaTempMap   map[string]string
 	bandwidth      *transfer.BandwidthController
 	scheduler      *schedule.Store
 	scheduleWake   chan struct{}
@@ -616,6 +620,7 @@ func NewApp() (*App, error) {
 	}
 	a.initRemoteManager()
 	a.initSyncManager()
+	a.initMediaManager()
 	a.downloads.SetEventHook(func(d transfer.Download, isProgress bool) {
 		if a.events == nil {
 			return
@@ -1617,6 +1622,7 @@ func (a *App) shutdown(ctx context.Context) {
 		if a.syncMgr != nil {
 			a.syncMgr.Stop()
 		}
+		a.cleanupAllMediaTemp()
 
 		for _, s := range a.sessions.ActiveSessions() {
 			a.transfers.CancelSession(s.Key())
@@ -3248,6 +3254,7 @@ func (a *App) RevokeSharedFile(id string) error {
 	if !a.registry.Remove(id) {
 		return errors.New("flitnix: that file is no longer shared")
 	}
+	a.cleanupMediaTempForSource(id)
 	if a.events != nil {
 		a.events.PublishPersonal("", events.TypeFilesUpdated, map[string]any{"removed": id})
 	}
@@ -3259,6 +3266,7 @@ func (a *App) RevokeSharedSource(id string) error {
 	if !a.registry.RemoveSource(id) {
 		return errors.New("flitnix: that source is no longer selected")
 	}
+	a.cleanupMediaTempForSource(id)
 	if a.events != nil {
 		a.events.PublishPersonal("", events.TypeFilesUpdated, map[string]any{"removed": id})
 	}

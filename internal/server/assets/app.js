@@ -117,6 +117,8 @@
   var pairError = document.getElementById("pair-error");
   var pickBtn = document.getElementById("pick-btn");
   var pickFolderBtn = document.getElementById("pick-folder-btn");
+  var mediaPresetSelect = document.getElementById("media-preset-select");
+  var mediaPresetWarning = document.getElementById("media-preset-warning");
   var fileInput = document.getElementById("file-input");
   var folderInput = document.getElementById("folder-input");
   var queueEl = document.getElementById("queue");
@@ -1434,8 +1436,8 @@
     return li;
   }
 
-  function addFiles(fileList, folder) {
-    Array.prototype.slice.call(fileList).forEach(function (f) {
+  function queuePreparedFiles(filesArr, folder) {
+    filesArr.forEach(function (f) {
       var job = {
         // name/size are cached here: paint, buildItem and the manifest
         // read the cache, so a job never has to dereference its File
@@ -1460,6 +1462,23 @@
     });
     syncWakeLock();
     pump();
+  }
+
+  function addFiles(fileList, folder) {
+    var rawFiles = Array.prototype.slice.call(fileList || []);
+    var preset = mediaPresetSelect ? mediaPresetSelect.value : "original";
+    if (!folder && preset && preset !== "original" && typeof window.FlitnixMediaOptimize !== "undefined") {
+      window.FlitnixMediaOptimize.prepareFiles(rawFiles, preset).then(function (res) {
+        if (res.convertedCount > 0 && res.savedBytes > 0) {
+          showAwarenessBanner("Media optimized (" + res.convertedCount + " image(s) converted to JPEG, saved " + formatBytes(res.savedBytes) + "; EXIF removed; originals untouched).");
+        } else if (res.notes && res.notes.length > 0) {
+          showAwarenessBanner(res.notes[0]);
+        }
+        queuePreparedFiles(res.files, folder);
+      });
+      return;
+    }
+    queuePreparedFiles(rawFiles, folder);
   }
 
   function teardownJobs() {
@@ -4242,6 +4261,18 @@
       addFiles(fileInput.files, "");
       fileInput.value = "";
     });
+    if (mediaPresetSelect && mediaPresetWarning && typeof window.FlitnixMediaOptimize !== "undefined") {
+      mediaPresetSelect.addEventListener("change", function () {
+        var info = window.FlitnixMediaOptimize.describePreset(mediaPresetSelect.value);
+        if (info.preset === "original") {
+          mediaPresetWarning.hidden = true;
+          mediaPresetWarning.textContent = "";
+        } else {
+          mediaPresetWarning.hidden = false;
+          mediaPresetWarning.textContent = "Output: " + info.outputFormat + " · " + info.outputResolution + ". " + info.qualityWarning + " " + info.metadataWarning + " " + info.videoNote;
+        }
+      });
+    }
     var sendPanel = document.getElementById("send-panel");
     if (sendPanel) {
       sendPanel.addEventListener("dragover", function (e) {

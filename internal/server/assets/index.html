@@ -148,6 +148,17 @@
         </div>
       </div>
       <p class="muted" data-i18n="mobile.sendDesc">Select photos, videos, documents, or folders in original quality. Each transfer starts after desktop approval.</p>
+      <div class="media-opt-row" style="margin: 0.45rem 0 0.6rem; display: flex; flex-direction: column; gap: 0.3rem;">
+        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+          <label for="media-preset-select" class="muted" style="font-size: 0.84rem;">Media quality:</label>
+          <select id="media-preset-select" class="theme-select" aria-label="Media quality preset">
+            <option value="original" selected>Original Quality (Recommended)</option>
+            <option value="smaller_jpeg">Smaller JPEG (Images, strips EXIF)</option>
+            <option value="resize_1920">Resize Images (Max 1920px, strips EXIF)</option>
+          </select>
+        </div>
+        <p id="media-preset-warning" class="muted" hidden style="font-size: 0.8rem; margin: 0;"></p>
+      </div>
       <input id="file-input" type="file" multiple hidden>
       <input id="folder-input" type="file" webkitdirectory directory multiple hidden>
       <ul class="queue" id="queue" aria-live="polite"></ul>
@@ -268,6 +279,7 @@
 <script src="/static/nacl-fast.min.js"></script>
 <script src="/static/device-crypto.js"></script>
 <script src="/static/remote-webrtc.js"></script>
+<script src="/static/media-optimize.js"></script>
 <script src="/static/upload-client.js"></script>
 <script src="/static/app.js"></script>
 </body>

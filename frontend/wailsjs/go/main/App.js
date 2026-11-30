@@ -138,6 +138,10 @@ export function EnsurePeerSessionShortCode() {
   return window['go']['main']['App']['EnsurePeerSessionShortCode']();
 }
 
+export function EstimateMediaOptimization(arg1, arg2) {
+  return window['go']['main']['App']['EstimateMediaOptimization'](arg1, arg2);
+}
+
 export function ExportGuestCollection(arg1) {
   return window['go']['main']['App']['ExportGuestCollection'](arg1);
 }
@@ -176,6 +180,10 @@ export function GetLocalHTTPSStatus() {
 
 export function GetLocalPeerInfo() {
   return window['go']['main']['App']['GetLocalPeerInfo']();
+}
+
+export function GetMediaCapabilities() {
+  return window['go']['main']['App']['GetMediaCapabilities']();
 }
 
 export function GetNetworkState() {
@@ -368,6 +376,10 @@ export function PickGuestDestination() {
 
 export function PickGuestSharePaths(arg1) {
   return window['go']['main']['App']['PickGuestSharePaths'](arg1);
+}
+
+export function PickMediaFilesForOptimization() {
+  return window['go']['main']['App']['PickMediaFilesForOptimization']();
 }
 
 export function PickWatchFolderDirectory() {
@@ -588,6 +600,10 @@ export function SetWatchFolderEnabled(arg1, arg2) {
 
 export function SetWatchFolderTwoWayDelete(arg1, arg2) {
   return window['go']['main']['App']['SetWatchFolderTwoWayDelete'](arg1, arg2);
+}
+
+export function ShareFilesWithOptimization(arg1, arg2) {
+  return window['go']['main']['App']['ShareFilesWithOptimization'](arg1, arg2);
 }
 
 export function SleepInhibition() {

@@ -1875,6 +1875,7 @@
         {#if activeTab === 'personal'}
           <div id="panel-personal" role="tabpanel" aria-labelledby="tab-personal" tabindex="0">
             <PersonalTransferView
+              onMediaShared={refresh}
               {sessions}
               {pending}
               {pendingBatches}
