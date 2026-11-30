@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Advanced & Optional Features
+- **Optional Self-Hosted Relay / WebRTC Internet Mode (G20)**:
+  - Added `internal/remote` (`Config`, `SignalingClient`, `RelayServer`, `E2ESession`, `TunnelMux`, `PeerSession`, `Manager`) with Pion WebRTC DTLS DataChannels, Ed25519 + room-secret signed signaling (`ReplayCache`), DTLS-fingerprint-bound X25519/XSalsa20-Poly1305 E2E payload encryption, SAS verification, and strict opt-in (`RemoteModeEnabled = false` default, zero silent 3rd-party relays, explicit metadata disclosure).
+  - Added standalone stateless relay binary `cmd/flitnix-relay` (WebSocket signaling + optional Pion STUN/TURN UDP relay, zero file storage, optional Bearer auth & TLS), Settings Remote configuration UI (`SettingsView.svelte`), Connection Doctor `open_remote_settings` Wi-Fi isolation action (`internal/doctor`), and mobile browser WebRTC fallback (`internal/server/assets/remote-webrtc.js`, `index.html`, `app.js`, `upload-client.js`).
+- **Watch Folders & Incremental Folder Synchronization (G30)**:
+  - Added `internal/sync` (`FolderStore`, `Manifest`, `HashCache`, `EchoGuard`, `Manager`, `PeerTransport`) using `fsnotify` debounced watching (`500ms`), strict `CanonicalizeRoot` / `ConfinePath` symlink-escape and path-traversal rejection, non-destructive default conflict handling, echo-loop suppression, and explicit `TwoWayDeleteAuthorized` guardrails.
+  - Added `POST /api/sync/diff` and `GET /api/sync/file` endpoints (`internal/server/sync_routes.go`), mutual TLS 1.3 desktop peer sync transport (`app_sync.go`), reuse of existing resumable chunked upload/SHA-256 verification (`OpenPartDirectRelative`, `SetUploadTargetDir`, `X-Flitnix-Sync-Folder-ID`) yielding to manual transfers, and Watch Folders panel in `TrustedDevicesView.svelte`.
+- **Consent-Based Media Compression & Format Compatibility (G28)**:
+  - Added `internal/media` (`ProbeCapabilities`, `Manager`, image JPEG/resize encoder, optional `ffmpeg`/`magick`/`sips` HEIC & video adapters) with strict `Original Quality` default (zero conversion overhead / byte-identical pass-through when disabled).
+  - Added pre-send size estimates, savings previews, EXIF/metadata loss & quality warnings, non-destructive bounded temporary storage cleanup, and consent-based opt-in UI on desktop (`app_media.go`, `PersonalTransferView.svelte`) and mobile (`internal/server/assets/media-optimize.js`, `index.html`, `app.js`).
+- **Floating Desktop Drop-Zone Widget & Find My Device Ping (G32)**:
+  - Added Mini Drop Mode (`app_compact.go`, `App.svelte`) with compact `340x360` floating window toggle, Always-on-Top option, saved full-window size/position restoration, drag-and-drop sharing, and one-click return to full mode.
+  - Added rate-limited bi-directional Find My Device ping alerts (`internal/server/ping_alert.go`, `POST /api/ping-alert` with 5s cooldown / `429 Retry-After`, SSE `TypeDevicePingAlert`, mute controls, desktop device ping buttons in `TrustedDevicesView.svelte`, and mobile chime/vibration controls in `app.js`).
+
 ## [0.3.2.0] - 2026-11-29
 
 ### Added — Productivity, UX & Maximum Transfer Performance
