@@ -160,13 +160,39 @@ func (s *RelayServer) authorized(r *http.Request) bool {
 			return true
 		}
 	}
-	// Browser WebSocket API cannot set custom Authorization headers; allow token query parameter when explicitly configured.
+	// Browsers cannot set custom Authorization headers on WebSocket upgrades,
+	// but they can negotiate a subprotocol. Prefer that: the token stays out of
+	// the URL and therefore out of proxy/access logs.
+	const subprotoPrefix = "flitnix-token-"
+	for _, proto := range strings.Split(r.Header.Get("Sec-WebSocket-Protocol"), ",") {
+		proto = strings.TrimSpace(proto)
+		if strings.HasPrefix(proto, subprotoPrefix) {
+			tok := strings.TrimPrefix(proto, subprotoPrefix)
+			if subtle.ConstantTimeCompare([]byte(tok), []byte(s.cfg.AuthToken)) == 1 {
+				return true
+			}
+		}
+	}
+	// Legacy fallback for clients that still put the token in the query string.
 	if qTok := strings.TrimSpace(r.URL.Query().Get("token")); qTok != "" {
 		if subtle.ConstantTimeCompare([]byte(qTok), []byte(s.cfg.AuthToken)) == 1 {
 			return true
 		}
 	}
 	return false
+}
+
+// relaySubprotocol returns the negotiated subprotocol to echo in the upgrade
+// response, so browsers accept the connection when authenticating that way.
+func relaySubprotocol(r *http.Request) string {
+	const subprotoPrefix = "flitnix-token-"
+	for _, proto := range strings.Split(r.Header.Get("Sec-WebSocket-Protocol"), ",") {
+		proto = strings.TrimSpace(proto)
+		if strings.HasPrefix(proto, subprotoPrefix) {
+			return proto
+		}
+	}
+	return ""
 }
 
 func (s *RelayServer) handleWebSocket(w http.ResponseWriter, r *http.Request) {
@@ -201,7 +227,11 @@ func (s *RelayServer) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conn, err := s.upgrader.Upgrade(w, r, nil)
+	upgrader := s.upgrader
+	if sub := relaySubprotocol(r); sub != "" {
+		upgrader.Subprotocols = []string{sub}
+	}
+	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		if len(peers) == 0 {
 			delete(s.rooms, roomID)

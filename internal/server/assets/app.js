@@ -48,6 +48,7 @@
             signalingUrl: rParams.get("sig") || "",
             hostPubHex: rParams.get("hp") || "",
             hostId: rParams.get("hi") || "",
+            signalingAuthToken: rParams.get("sat") || "",
             stunUrls: rParams.get("stun") ? rParams.get("stun").split(",").filter(Boolean) : []
           };
         }
@@ -961,6 +962,7 @@
       roomId: cfg.roomId || "",
       roomSecret: token,
       token: token,
+      relayToken: cfg.signalingAuthToken || "",
       hostId: cfg.hostId || "",
       hostPubHex: cfg.hostPubHex || "",
       stunUrls: cfg.stunUrls || [],

@@ -243,7 +243,10 @@
       var selfId = bytesToHex(sha256Bytes(kp.publicKey));
       var pc = new RTCPeerConnection({ iceServers: iceServers });
       var dc = pc.createDataChannel(DATA_CHANNEL_LABEL, { ordered: true });
-      var ws = new WebSocket(wsUrl);
+      // Negotiate the relay token as a subprotocol so it never appears in a
+      // URL (and therefore in proxy/access logs) when the relay requires auth.
+      var wsProtocols = cfg.relayToken ? ["flitnix-token-" + cfg.relayToken] : [];
+      var ws = wsProtocols.length ? new WebSocket(wsUrl, wsProtocols) : new WebSocket(wsUrl);
       self.pc = pc;
       self.dc = dc;
       self.ws = ws;

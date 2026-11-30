@@ -65,10 +65,17 @@ func (a *App) initRemoteManager() {
 				})
 			}
 
+			// The SAS prompt blocks the WebRTC handshake. Returning after the
+			// handshake deadline would approve a connection the peer already
+			// abandoned, so leave a safety margin.
+			promptDeadline := remote.HandshakeTimeout() - 2*time.Second
+			if promptDeadline <= 0 {
+				promptDeadline = time.Second
+			}
 			select {
 			case ok := <-ch:
 				return ok
-			case <-time.After(60 * time.Second):
+			case <-time.After(promptDeadline):
 				return false
 			}
 		},
@@ -226,6 +233,12 @@ func (a *App) GetRemoteFallbackLink(sessionKey string) (string, error) {
 	if a.hostIdentity != nil {
 		q.Set("hp", a.hostIdentity.PublicKey)
 		q.Set("hi", a.hostIdentity.HostID)
+	}
+	// The relay auth token is placed in the URL fragment, which browsers never
+	// send to the server; the mobile client forwards it as a WebSocket
+	// subprotocol instead of a query parameter.
+	if cfg.SignalingAuthToken != "" {
+		q.Set("sat", cfg.SignalingAuthToken)
 	}
 	if len(cfg.STUNURLs) > 0 {
 		q.Set("stun", strings.Join(cfg.STUNURLs, ","))

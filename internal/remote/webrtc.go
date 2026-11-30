@@ -18,11 +18,15 @@ import (
 )
 
 const (
-	dataChannelLabel        = "flitnix-transfer-v1"
-	dcMaxBufferedAmount     = 512 * 1024
-	dcBufferedLowThreshold  = 128 * 1024
-	handshakeTimeout        = 20 * time.Second
+	dataChannelLabel       = "flitnix-transfer-v1"
+	dcMaxBufferedAmount    = 512 * 1024
+	dcBufferedLowThreshold = 128 * 1024
+	handshakeTimeout       = 20 * time.Second
 )
+
+// HandshakeTimeout returns the deadline for a remote peer handshake. UI prompts
+// that block the handshake must finish before it expires.
+func HandshakeTimeout() time.Duration { return handshakeTimeout }
 
 var sdpFingerprintRe = regexp.MustCompile(`(?i)a=fingerprint:\s*sha-256\s+([0-9a-f:]+)`)
 

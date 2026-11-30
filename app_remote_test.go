@@ -81,12 +81,25 @@ func TestAppRemoteRoomAndFallbackLink(t *testing.T) {
 		t.Fatalf("expected active remote room after StartSession, got %+v", st)
 	}
 
+	// A configured relay auth token is carried in the URL fragment only; it
+	// must never appear in a query sent to the signaling server.
+	s.SignalingAuthToken = "relay-secret-fragment"
+	if err := app.SaveSettings(s); err != nil {
+		t.Fatal(err)
+	}
+
 	link, err := app.GetRemoteFallbackLink(sess.Key)
 	if err != nil {
 		t.Fatalf("GetRemoteFallbackLink: %v", err)
 	}
 	if !strings.Contains(link, "#"+sess.Token+"&") || !strings.Contains(link, "sig=") || !strings.Contains(link, "r="+st.RoomID) {
 		t.Fatalf("unexpected fallback link format: %q", link)
+	}
+	if !strings.Contains(link, "sat=relay-secret-fragment") {
+		t.Fatalf("relay auth token missing from fragment: %q", link)
+	}
+	if strings.Contains(strings.Split(link, "#")[0], "relay-secret-fragment") {
+		t.Fatalf("relay auth token leaked into the server-visible URL: %q", link)
 	}
 
 	// Verify normal LAN QR remains untouched (no remote query params on standard QR payload).
