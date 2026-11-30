@@ -176,6 +176,8 @@ type Services struct {
 	Thumbs         *preview.ThumbCache
 	Bandwidth      *transfer.BandwidthController
 	Sync           *flitsync.Manager
+	PingLimiter    *PingRateLimiter
+	IsPingMuted    func() bool
 	OnPhoneContact func(source string)
 
 	// OnBatchPending, when non-nil, receives notice of a newly declared batch

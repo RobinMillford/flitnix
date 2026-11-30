@@ -408,6 +408,7 @@ func newAPIMux(services *Services, stall time.Duration, grants *DownloadGrantSto
 	mux.Handle("POST /api/clipboard", gate(handleClipboardPush(services)))
 	mux.Handle("POST /api/sync/diff", gate(handleSyncDiff(services)))
 	mux.Handle("GET /api/sync/file", gate(handleSyncFileGet(services)))
+	mux.Handle("POST /api/ping-alert", gate(handlePingAlert(services)))
 	mux.HandleFunc("GET /api/diagnostics/ping", handleDiagnosticsPing(services))
 	mux.HandleFunc("POST /api/diagnostics/ping", handleDiagnosticsPing(services))
 

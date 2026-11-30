@@ -4,7 +4,8 @@
   import {
     ListWatchFolders, PickWatchFolderDirectory, AddWatchFolder,
     PauseWatchFolder, ResumeWatchFolder, SetWatchFolderEnabled,
-    SetWatchFolderTwoWayDelete, RemoveWatchFolder, SyncWatchFolderNow
+    SetWatchFolderTwoWayDelete, RemoveWatchFolder, SyncWatchFolderNow,
+    PingConnectedDevices
   } from '../../wailsjs/go/main/App.js'
   import { fmtTime } from '../utils'
   import ConfirmModal from '../components/ConfirmModal.svelte'
@@ -248,6 +249,21 @@
               <strong class="device-name">{dev.name || 'Unnamed Device'}</strong>
               <span class="device-fingerprint tabular">{formatKeyFingerprint(dev.publicKey)}</span>
             </div>
+            <button
+              type="button"
+              class="button ghost small"
+              on:click={async () => {
+                try {
+                  const res = await PingConnectedDevices(dev.id)
+                  showToast(res.message, res.rateLimited ? 'warning' : res.delivered ? 'success' : 'info')
+                } catch (err: any) {
+                  showToast(err?.message || String(err), 'error')
+                }
+              }}
+              title="Send Find My Device ping alert"
+            >
+              🔔 Ping
+            </button>
             <button
               type="button"
               class="button danger small ghost-danger"

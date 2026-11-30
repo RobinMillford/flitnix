@@ -886,6 +886,30 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class CompactModeState {
+	    active: boolean;
+	    alwaysOnTop: boolean;
+	    savedWidth: number;
+	    savedHeight: number;
+	    savedX: number;
+	    savedY: number;
+	    hasSavedPos: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new CompactModeState(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.active = source["active"];
+	        this.alwaysOnTop = source["alwaysOnTop"];
+	        this.savedWidth = source["savedWidth"];
+	        this.savedHeight = source["savedHeight"];
+	        this.savedX = source["savedX"];
+	        this.savedY = source["savedY"];
+	        this.hasSavedPos = source["hasSavedPos"];
+	    }
+	}
 	export class DownloadView {
 	    id: string;
 	    fileId: string;
@@ -1630,6 +1654,28 @@ export namespace main {
 		    }
 		    return a;
 		}
+	}
+	export class PingAlertResult {
+	    delivered: boolean;
+	    muted: boolean;
+	    rateLimited: boolean;
+	    retryAfterSec?: number;
+	    activeSessions: number;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PingAlertResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.delivered = source["delivered"];
+	        this.muted = source["muted"];
+	        this.rateLimited = source["rateLimited"];
+	        this.retryAfterSec = source["retryAfterSec"];
+	        this.activeSessions = source["activeSessions"];
+	        this.message = source["message"];
+	    }
 	}
 	export class SchedulePeerTransferRequest {
 	    address: string;

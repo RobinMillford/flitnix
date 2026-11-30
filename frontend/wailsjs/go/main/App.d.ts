@@ -87,7 +87,11 @@ export function EnsurePeerServer():Promise<string>;
 
 export function EnsurePeerSessionShortCode():Promise<session.ShortCodeView>;
 
+export function EnterCompactMode(arg1:boolean):Promise<main.CompactModeState>;
+
 export function EstimateMediaOptimization(arg1:Array<string>,arg2:string):Promise<media.EstimateSummary>;
+
+export function ExitCompactMode():Promise<main.CompactModeState>;
 
 export function ExportGuestCollection(arg1:string):Promise<guest.ExportResult>;
 
@@ -98,6 +102,8 @@ export function GetAppVersion():Promise<version.Info>;
 export function GetBatch(arg1:string):Promise<main.BatchView>;
 
 export function GetClipboardSyncStatus():Promise<clipboard.StatusView>;
+
+export function GetCompactModeState():Promise<main.CompactModeState>;
 
 export function GetGuestRoomState():Promise<main.GuestRoomStateView>;
 
@@ -140,6 +146,8 @@ export function GetVisibilityState():Promise<devices.VisibilityState>;
 export function HideWindow():Promise<void>;
 
 export function InspectPeerTarget(arg1:string,arg2:number):Promise<client.PeerProbeInfo>;
+
+export function IsPingAlertsMuted():Promise<boolean>;
 
 export function IsQueuePaused():Promise<boolean>;
 
@@ -210,6 +218,8 @@ export function PickGuestSharePaths(arg1:boolean):Promise<Array<string>>;
 export function PickMediaFilesForOptimization():Promise<Array<string>>;
 
 export function PickWatchFolderDirectory():Promise<string>;
+
+export function PingConnectedDevices(arg1:string):Promise<main.PingAlertResult>;
 
 export function PrioritizeBatchItemNext(arg1:string,arg2:string):Promise<main.BatchView>;
 
@@ -307,9 +317,13 @@ export function SetClipboardSyncEnabled(arg1:boolean):Promise<clipboard.StatusVi
 
 export function SetClipboardSyncPaused(arg1:boolean):Promise<clipboard.StatusView>;
 
+export function SetCompactAlwaysOnTop(arg1:boolean):Promise<main.CompactModeState>;
+
 export function SetDeviceAutoApprove(arg1:string,arg2:boolean):Promise<void>;
 
 export function SetDevicePolicy(arg1:string,arg2:devices.DevicePolicy):Promise<void>;
+
+export function SetPingAlertsMuted(arg1:boolean):Promise<boolean>;
 
 export function SetQRSharingPaused(arg1:boolean):Promise<devices.VisibilityState>;
 
@@ -340,6 +354,8 @@ export function StopRemoteRoom():Promise<remote.StatusSnapshot>;
 export function SwitchDestinationProfile(arg1:string):Promise<main.SettingsView>;
 
 export function SyncWatchFolderNow(arg1:string):Promise<sync.WatchFolder>;
+
+export function ToggleCompactMode(arg1:boolean):Promise<main.CompactModeState>;
 
 export function ToggleQuietMode():Promise<boolean>;
 

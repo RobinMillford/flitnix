@@ -1187,6 +1187,11 @@
       if (payload && payload.id && activeDownloadPolls[payload.id]) {
         try { activeDownloadPolls[payload.id](); } catch (e) {}
       }
+      return;
+    }
+
+    if (envType === "device.ping_alert") {
+      handleIncomingPingAlert(payload);
     }
   }
 
@@ -4191,6 +4196,115 @@
   }
 
   // ------------------------------------------------------------------
+  // Find My Device / Ping Alerts (G32) — local alert only, user opt-in
+  // ------------------------------------------------------------------
+  var mobilePingState = { audioEnabled: false, muted: false, audioCtx: null };
+
+  function playMobilePingChime() {
+    if (!mobilePingState.audioEnabled || mobilePingState.muted) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!mobilePingState.audioCtx) {
+        mobilePingState.audioCtx = new AC();
+      }
+      var ctx = mobilePingState.audioCtx;
+      if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+        ctx.resume().catch(function () {});
+      }
+      var now = ctx.currentTime;
+      [880, 1174.66, 880].forEach(function (freq, idx) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+        gain.gain.exponentialRampToValueAtTime(0.25, now + idx * 0.16 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.14);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.16);
+        osc.stop(now + idx * 0.16 + 0.15);
+      });
+    } catch (_) {}
+  }
+
+  function handleIncomingPingAlert(payload) {
+    if (mobilePingState.muted) return;
+    var banner = document.getElementById("ping-alert-banner");
+    var bannerText = document.getElementById("ping-alert-banner-text");
+    var msg = (payload && payload.message) ? payload.message : "Find My Device ping from Desktop!";
+    if (banner && bannerText) {
+      bannerText.textContent = "🔔 " + msg;
+      banner.hidden = false;
+    }
+    showAwarenessBanner("🔔 " + msg);
+    if (mobilePingState.audioEnabled && typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      try { navigator.vibrate([200, 100, 200, 100, 300]); } catch (_) {}
+    }
+    playMobilePingChime();
+  }
+
+  function initMobilePingControls() {
+    var enableBtn = document.getElementById("ping-audio-enable-btn");
+    var muteBtn = document.getElementById("ping-mute-btn");
+    var pingDesktopBtn = document.getElementById("ping-desktop-btn");
+    var dismissBtn = document.getElementById("ping-alert-dismiss");
+    var banner = document.getElementById("ping-alert-banner");
+
+    if (enableBtn) {
+      enableBtn.addEventListener("click", function () {
+        mobilePingState.audioEnabled = !mobilePingState.audioEnabled;
+        if (mobilePingState.audioEnabled) {
+          mobilePingState.muted = false;
+          try {
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if (AC && !mobilePingState.audioCtx) {
+              mobilePingState.audioCtx = new AC();
+            }
+            if (mobilePingState.audioCtx && typeof mobilePingState.audioCtx.resume === "function") {
+              mobilePingState.audioCtx.resume().catch(function () {});
+            }
+          } catch (_) {}
+          enableBtn.textContent = "Ping Audio/Vibrate: On";
+          if (muteBtn) muteBtn.hidden = false;
+        } else {
+          enableBtn.textContent = "Enable Ping Alerts";
+        }
+      });
+    }
+    if (muteBtn) {
+      muteBtn.addEventListener("click", function () {
+        mobilePingState.muted = !mobilePingState.muted;
+        muteBtn.textContent = mobilePingState.muted ? "Unmute Alerts" : "Mute Alerts";
+        if (mobilePingState.muted && banner) banner.hidden = true;
+      });
+    }
+    if (dismissBtn && banner) {
+      dismissBtn.addEventListener("click", function () {
+        banner.hidden = true;
+      });
+    }
+    if (pingDesktopBtn) {
+      pingDesktopBtn.addEventListener("click", function () {
+        api("/api/ping-alert", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: "Ping from phone browser" })
+        }).then(function (res) {
+          if (res && res.muted) {
+            showAwarenessBanner("Desktop ping alerts are muted by the host.");
+          } else {
+            showAwarenessBanner("Ping sent to Flitnix desktop.");
+          }
+        }).catch(function (err) {
+          showAwarenessBanner((err && err.message) || "Ping failed.");
+        });
+      });
+    }
+  }
+
+  // ------------------------------------------------------------------
   // Boot
   // ------------------------------------------------------------------
   function boot() {
@@ -4273,6 +4387,7 @@
         }
       });
     }
+    initMobilePingControls();
     var sendPanel = document.getElementById("send-panel");
     if (sendPanel) {
       sendPanel.addEventListener("dragover", function (e) {
@@ -4306,6 +4421,7 @@
       if (sources.length) downloadSources(sources, downloadSelectedBtn);
     });
 
+    initMobilePingControls();
     if (!token) {
       // No pairing token in this load. No session was ever opened here,
       // so nothing "ended": the status line names the real next step.

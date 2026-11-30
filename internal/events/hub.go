@@ -66,6 +66,7 @@ const (
 	TypeRemoteStatus        = "remote.status"
 	TypeRemoteSASPrompt     = "remote.sas.prompt"
 	TypeWatchFoldersUpdated = "sync.folders.updated"
+	TypeDevicePingAlert     = "device.ping_alert"
 )
 
 var (

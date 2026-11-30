@@ -138,8 +138,16 @@ export function EnsurePeerSessionShortCode() {
   return window['go']['main']['App']['EnsurePeerSessionShortCode']();
 }
 
+export function EnterCompactMode(arg1) {
+  return window['go']['main']['App']['EnterCompactMode'](arg1);
+}
+
 export function EstimateMediaOptimization(arg1, arg2) {
   return window['go']['main']['App']['EstimateMediaOptimization'](arg1, arg2);
+}
+
+export function ExitCompactMode() {
+  return window['go']['main']['App']['ExitCompactMode']();
 }
 
 export function ExportGuestCollection(arg1) {
@@ -160,6 +168,10 @@ export function GetBatch(arg1) {
 
 export function GetClipboardSyncStatus() {
   return window['go']['main']['App']['GetClipboardSyncStatus']();
+}
+
+export function GetCompactModeState() {
+  return window['go']['main']['App']['GetCompactModeState']();
 }
 
 export function GetGuestRoomState() {
@@ -244,6 +256,10 @@ export function HideWindow() {
 
 export function InspectPeerTarget(arg1, arg2) {
   return window['go']['main']['App']['InspectPeerTarget'](arg1, arg2);
+}
+
+export function IsPingAlertsMuted() {
+  return window['go']['main']['App']['IsPingAlertsMuted']();
 }
 
 export function IsQueuePaused() {
@@ -384,6 +400,10 @@ export function PickMediaFilesForOptimization() {
 
 export function PickWatchFolderDirectory() {
   return window['go']['main']['App']['PickWatchFolderDirectory']();
+}
+
+export function PingConnectedDevices(arg1) {
+  return window['go']['main']['App']['PingConnectedDevices'](arg1);
 }
 
 export function PrioritizeBatchItemNext(arg1, arg2) {
@@ -578,12 +598,20 @@ export function SetClipboardSyncPaused(arg1) {
   return window['go']['main']['App']['SetClipboardSyncPaused'](arg1);
 }
 
+export function SetCompactAlwaysOnTop(arg1) {
+  return window['go']['main']['App']['SetCompactAlwaysOnTop'](arg1);
+}
+
 export function SetDeviceAutoApprove(arg1, arg2) {
   return window['go']['main']['App']['SetDeviceAutoApprove'](arg1, arg2);
 }
 
 export function SetDevicePolicy(arg1, arg2) {
   return window['go']['main']['App']['SetDevicePolicy'](arg1, arg2);
+}
+
+export function SetPingAlertsMuted(arg1) {
+  return window['go']['main']['App']['SetPingAlertsMuted'](arg1);
 }
 
 export function SetQRSharingPaused(arg1) {
@@ -644,6 +672,10 @@ export function SwitchDestinationProfile(arg1) {
 
 export function SyncWatchFolderNow(arg1) {
   return window['go']['main']['App']['SyncWatchFolderNow'](arg1);
+}
+
+export function ToggleCompactMode(arg1) {
+  return window['go']['main']['App']['ToggleCompactMode'](arg1);
 }
 
 export function ToggleQuietMode() {

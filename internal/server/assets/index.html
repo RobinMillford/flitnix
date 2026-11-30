@@ -136,6 +136,18 @@
         Mobile browsers throttle or pause transfers when the screen turns off or the tab is hidden. Keep this tab open for best reliability.
       </p>
       <div class="awareness-card__control" id="wake-lock-container"></div>
+      <div id="ping-alert-controls" style="margin-top: 0.65rem; padding-top: 0.6rem; border-top: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 0.4rem;">
+        <div style="display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center;">
+          <button type="button" class="btn btn--small btn--ghost" id="ping-audio-enable-btn">Enable Ping Alerts</button>
+          <button type="button" class="btn btn--small btn--ghost" id="ping-mute-btn" hidden>Mute Alerts</button>
+          <button type="button" class="btn btn--small btn--ghost" id="ping-desktop-btn">Ping Desktop</button>
+        </div>
+        <p class="muted" style="font-size: 0.78rem; margin: 0;">Local alert only (no GPS). Sound and vibration require user opt-in and only fire while this browser page is active.</p>
+        <div id="ping-alert-banner" hidden role="alert" style="padding: 0.55rem 0.7rem; border-radius: 8px; background: rgba(59,130,246,0.18); border: 1px solid rgba(59,130,246,0.5); display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+          <span id="ping-alert-banner-text"></span>
+          <button type="button" class="btn btn--small btn--ghost" id="ping-alert-dismiss">Dismiss</button>
+        </div>
+      </div>
     </section>
 
     <section class="panel" id="send-panel">

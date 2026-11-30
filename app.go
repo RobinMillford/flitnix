@@ -415,6 +415,9 @@ type App struct {
 	mediaMgr       *media.Manager
 	mediaTempMu    sync.Mutex
 	mediaTempMap   map[string]string
+	compactMgr     *compactManager
+	pingLimiter    *server.PingRateLimiter
+	pingAlertsMuted atomic.Bool
 	bandwidth      *transfer.BandwidthController
 	scheduler      *schedule.Store
 	scheduleWake   chan struct{}
@@ -621,6 +624,7 @@ func NewApp() (*App, error) {
 	a.initRemoteManager()
 	a.initSyncManager()
 	a.initMediaManager()
+	a.initCompactAndPing()
 	a.downloads.SetEventHook(func(d transfer.Download, isProgress bool) {
 		if a.events == nil {
 			return
@@ -1749,6 +1753,8 @@ func (a *App) startServerLocked(listen string) error {
 			Thumbs:         a.thumbCache,
 			Bandwidth:      a.bandwidth,
 			Sync:           a.syncMgr,
+			PingLimiter:    a.pingLimiter,
+			IsPingMuted:    a.IsPingAlertsMuted,
 			OnPhoneContact: a.recordPhoneContact,
 			Diagnose:       a.logTransferDiagnostics,
 			SessionHints:   a.sessionHints,
