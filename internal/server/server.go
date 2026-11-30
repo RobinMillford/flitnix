@@ -73,6 +73,7 @@ import (
 	"github.com/itsyamin/flitnix/internal/preview"
 	"github.com/itsyamin/flitnix/internal/recovery"
 	"github.com/itsyamin/flitnix/internal/session"
+	flitsync "github.com/itsyamin/flitnix/internal/sync"
 	"github.com/itsyamin/flitnix/internal/textmsg"
 	"github.com/itsyamin/flitnix/internal/transfer"
 )
@@ -174,6 +175,7 @@ type Services struct {
 	Events         *events.Hub
 	Thumbs         *preview.ThumbCache
 	Bandwidth      *transfer.BandwidthController
+	Sync           *flitsync.Manager
 	OnPhoneContact func(source string)
 
 	// OnBatchPending, when non-nil, receives notice of a newly declared batch

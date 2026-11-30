@@ -373,6 +373,7 @@ func handleBatchPatch(svcs *Services, stall time.Duration) http.HandlerFunc {
 		diagnose(svcs, "batch item done (resumable) session=%s item=%s bytes=%d",
 			shortKey(sess.Key()), shortID(itemID), res.Written)
 		compact := r.Header.Get("X-Flitnix-Compact-Ack") == "1"
+		recordSyncCommit(svcs, contentID, res.SHA256)
 		view, completeErr := svcs.Coordinator.CompleteItemWithResolution(sess.Key(), lease, res.SHA256, res.Resolution, compact)
 		if completeErr != nil {
 			writeBatchError(w, completeErr)

@@ -154,6 +154,7 @@
   })
   let requestedSettingsSection: 'general' | 'storage' | 'network' | 'appearance' | 'about' | null = null
   let remoteSasPrompt: { peerId: string; peerName: string; sasCode: string } | null = null
+  let watchFoldersRevision = 0
   let queuePaused = false
   let settingsSavedAlert = ''
   let settingsError = ''
@@ -1516,6 +1517,9 @@
       if (ev?.type === 'remote.sas.prompt' && ev?.payload) {
         remoteSasPrompt = ev.payload as { peerId: string; peerName: string; sasCode: string }
       }
+      if (ev?.type === 'sync.folders.updated') {
+        watchFoldersRevision += 1
+      }
     })
     EventsOn('settings:changed', (s: main.SettingsView) => {
       if (!disposed && s) settingsState = s
@@ -2045,6 +2049,7 @@
               denyPairingAction={handleDenyPairing}
               reArmPairingAction={handleReArmPairing}
               {showToast}
+              {watchFoldersRevision}
             />
           </div>
         {:else if activeTab === 'history'}

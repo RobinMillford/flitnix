@@ -63,8 +63,9 @@ const (
 	TypeGuestProgress      = "guest.upload.progress"
 	TypePeerTransfer       = "peer.transfer.updated"
 	TypeHistoryUpdated     = "history.updated"
-	TypeRemoteStatus       = "remote.status"
-	TypeRemoteSASPrompt    = "remote.sas.prompt"
+	TypeRemoteStatus        = "remote.status"
+	TypeRemoteSASPrompt     = "remote.sas.prompt"
+	TypeWatchFoldersUpdated = "sync.folders.updated"
 )
 
 var (

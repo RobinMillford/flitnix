@@ -813,7 +813,8 @@ func (s *Service) SubmitChunk(
 	itemID = u.itemID
 	lastModMs = u.lastModifiedMs
 
-	metaKey := s.store.MetaKey()
+	targetStore := s.storeForUploadLocked(u)
+	metaKey := targetStore.MetaKey()
 	if u.partPath == "" {
 		hasher = sha256.New()
 		hstate, herr := marshalHashState(hasher)
@@ -825,12 +826,16 @@ func (s *Service) SubmitChunk(
 		var perr error
 		orgRule := s.OrganizationRule()
 		if u.relativePath != "" {
-			pf, perr = s.store.OpenPartPathOrganized(u.root, u.relativePath)
+			if u.storeOverride != nil && u.root == "" {
+				pf, perr = targetStore.OpenPartDirectRelative(u.relativePath)
+			} else {
+				pf, perr = targetStore.OpenPartPathOrganized(u.root, u.relativePath)
+			}
 		} else if orgRule == OrgFlat {
-			pf, perr = s.store.OpenPart(u.name)
+			pf, perr = targetStore.OpenPart(u.name)
 		} else {
 			subdir := OrganizationSubdir(orgRule, u.name, u.deviceName, u.lastModifiedMs, time.Now())
-			pf, perr = s.store.OpenPartOrganized(subdir, u.name)
+			pf, perr = targetStore.OpenPartOrganized(subdir, u.name)
 		}
 		if perr != nil {
 			u.state = StateInterrupted
@@ -868,7 +873,7 @@ func (s *Service) SubmitChunk(
 			return ChunkResult{}, herr
 		}
 		hasher = h
-		rf, _, rerr := s.store.ReopenPartForAppend(partPath, curOffset)
+		rf, _, rerr := targetStore.ReopenPartForAppend(partPath, curOffset)
 		if rerr != nil {
 			if errors.Is(rerr, ErrStagingQuarantined) {
 				u.quarantined = true
@@ -1059,7 +1064,7 @@ func (s *Service) SubmitChunk(
 		if herr != nil {
 			return ChunkResult{}, herr
 		}
-		partRel, relErr := filepath.Rel(s.store.Dir(), partPath)
+		partRel, relErr := filepath.Rel(targetStore.Dir(), partPath)
 		if relErr != nil {
 			return ChunkResult{}, relErr
 		}
@@ -1086,7 +1091,7 @@ func (s *Service) SubmitChunk(
 		if err := WriteResumableMeta(metaPath, metaKey, updatedMeta); err != nil {
 			// Notice .part has newOffset bytes, .meta still points to curOffset.
 			// Truncate .part back to curOffset to match authoritative .meta.
-			f2, _, oerr := s.store.ReopenPartForAppend(partPath, curOffset)
+			f2, _, oerr := targetStore.ReopenPartForAppend(partPath, curOffset)
 			if oerr == nil {
 				_ = f2.Close()
 			}
@@ -1208,7 +1213,7 @@ func (s *Service) SubmitChunk(
 	u.pub = pubPublishing
 	u.mu.Unlock()
 
-	finalPath, resolution, cerr := s.store.CommitResumablePartWithPolicy(partPath, metaPath, finalDir, name, lastModMs, effPolicy, sumHex)
+	finalPath, resolution, cerr := targetStore.CommitResumablePartWithPolicy(partPath, metaPath, finalDir, name, lastModMs, effPolicy, sumHex)
 	u.mu.Lock()
 	if cerr != nil {
 		u.reason = cerr.Error()

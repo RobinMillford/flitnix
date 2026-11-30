@@ -54,6 +54,7 @@ import (
 	"github.com/itsyamin/flitnix/internal/server"
 	"github.com/itsyamin/flitnix/internal/session"
 	"github.com/itsyamin/flitnix/internal/settings"
+	flitsync "github.com/itsyamin/flitnix/internal/sync"
 	"github.com/itsyamin/flitnix/internal/textmsg"
 	"github.com/itsyamin/flitnix/internal/transfer"
 	"github.com/itsyamin/flitnix/internal/tray"
@@ -408,6 +409,8 @@ type App struct {
 	remoteMgr      *remote.Manager
 	remoteSASMu    sync.Mutex
 	remoteSASChs   map[string]chan bool
+	syncStore      *flitsync.FolderStore
+	syncMgr        *flitsync.Manager
 	bandwidth      *transfer.BandwidthController
 	scheduler      *schedule.Store
 	scheduleWake   chan struct{}
@@ -612,6 +615,7 @@ func NewApp() (*App, error) {
 		a.coordinator.SetConcurrency(cfg.TransferConcurrencyMode, cfg.TransferConcurrency)
 	}
 	a.initRemoteManager()
+	a.initSyncManager()
 	a.downloads.SetEventHook(func(d transfer.Download, isProgress bool) {
 		if a.events == nil {
 			return
@@ -784,6 +788,9 @@ func (a *App) startup(ctx context.Context) {
 			defer a.bgWg.Done()
 			a.runEventsBridge(bgCtx)
 		}()
+	}
+	if a.syncMgr != nil {
+		_ = a.syncMgr.Start(bgCtx)
 	}
 
 	if a.visibility != nil {
@@ -1607,6 +1614,9 @@ func (a *App) shutdown(ctx context.Context) {
 		if a.remoteMgr != nil {
 			a.remoteMgr.Stop()
 		}
+		if a.syncMgr != nil {
+			a.syncMgr.Stop()
+		}
 
 		for _, s := range a.sessions.ActiveSessions() {
 			a.transfers.CancelSession(s.Key())
@@ -1732,6 +1742,7 @@ func (a *App) startServerLocked(listen string) error {
 			Events:         a.events,
 			Thumbs:         a.thumbCache,
 			Bandwidth:      a.bandwidth,
+			Sync:           a.syncMgr,
 			OnPhoneContact: a.recordPhoneContact,
 			Diagnose:       a.logTransferDiagnostics,
 			SessionHints:   a.sessionHints,

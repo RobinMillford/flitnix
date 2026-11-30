@@ -1,5 +1,11 @@
 <script lang="ts">
-  import type { devices } from '../../wailsjs/go/models'
+  import { onMount } from 'svelte'
+  import type { devices, sync } from '../../wailsjs/go/models'
+  import {
+    ListWatchFolders, PickWatchFolderDirectory, AddWatchFolder,
+    PauseWatchFolder, ResumeWatchFolder, SetWatchFolderEnabled,
+    SetWatchFolderTwoWayDelete, RemoveWatchFolder, SyncWatchFolderNow
+  } from '../../wailsjs/go/main/App.js'
   import { fmtTime } from '../utils'
   import ConfirmModal from '../components/ConfirmModal.svelte'
 
@@ -17,9 +23,123 @@
   export let denyPairingAction: (ip: string) => void = () => {}
   export let reArmPairingAction: () => void = () => {}
   export let showToast: (msg: string, type?: any) => void = () => {}
+  export let watchFoldersRevision: number = 0
 
   let deviceToRevoke: devices.Device | null = null
   let confirmRevokeOpen: boolean = false
+
+  let watchFolders: sync.WatchFolder[] = []
+  let wfName: string = ''
+  let wfPath: string = ''
+  let wfPeerDeviceId: string = ''
+  let wfPeerAddress: string = ''
+  let wfDirection: 'one_way_send' | 'one_way_receive' | 'two_way' = 'one_way_send'
+  let wfTwoWayDelete: boolean = false
+  let wfError: string = ''
+  let wfBusy: boolean = false
+
+  async function refreshWatchFolders() {
+    try {
+      watchFolders = (await ListWatchFolders()) || []
+    } catch {
+      // ignore outside Wails
+    }
+  }
+
+  $: if (watchFoldersRevision >= 0) {
+    refreshWatchFolders()
+  }
+
+  onMount(() => {
+    refreshWatchFolders()
+  })
+
+  async function pickWatchFolder() {
+    wfError = ''
+    try {
+      const dir = await PickWatchFolderDirectory()
+      if (dir) {
+        wfPath = dir
+        if (!wfName.trim()) {
+          const seg = dir.replace(/\\/g, '/').split('/').filter(Boolean).pop()
+          if (seg) wfName = seg
+        }
+      }
+    } catch (err: any) {
+      wfError = err?.message || String(err)
+    }
+  }
+
+  async function addWatchFolderAction() {
+    wfError = ''
+    if (!wfPath.trim() || !wfPeerDeviceId.trim()) {
+      wfError = 'Select a folder and a trusted peer device with Auto-Approve enabled.'
+      return
+    }
+    wfBusy = true
+    try {
+      await AddWatchFolder({
+        name: wfName.trim(),
+        localPath: wfPath.trim(),
+        peerDeviceId: wfPeerDeviceId.trim(),
+        peerAddress: wfPeerAddress.trim(),
+        direction: wfDirection,
+        enabled: true,
+        twoWayDeleteAuthorized: wfDirection === 'two_way' && wfTwoWayDelete
+      })
+      wfName = ''
+      wfPath = ''
+      wfPeerAddress = ''
+      wfTwoWayDelete = false
+      await refreshWatchFolders()
+      showToast('Watch folder added', 'success')
+    } catch (err: any) {
+      wfError = err?.message || String(err)
+    } finally {
+      wfBusy = false
+    }
+  }
+
+  async function toggleWatchPause(wf: sync.WatchFolder) {
+    try {
+      if (wf.paused) await ResumeWatchFolder(wf.id)
+      else await PauseWatchFolder(wf.id)
+      await refreshWatchFolders()
+    } catch (err: any) {
+      wfError = err?.message || String(err)
+    }
+  }
+
+  async function toggleWatchEnabled(wf: sync.WatchFolder) {
+    try {
+      await SetWatchFolderEnabled(wf.id, !wf.enabled)
+      await refreshWatchFolders()
+    } catch (err: any) {
+      wfError = err?.message || String(err)
+    }
+  }
+
+  async function syncWatchNow(wf: sync.WatchFolder) {
+    wfError = ''
+    try {
+      await SyncWatchFolderNow(wf.id)
+      await refreshWatchFolders()
+      showToast(`Synchronized "${wf.name}"`, 'success')
+    } catch (err: any) {
+      wfError = err?.message || String(err)
+      await refreshWatchFolders()
+    }
+  }
+
+  async function removeWatch(wf: sync.WatchFolder) {
+    try {
+      await RemoveWatchFolder(wf.id)
+      await refreshWatchFolders()
+      showToast(`Removed watch folder "${wf.name}"`, 'info')
+    } catch (err: any) {
+      wfError = err?.message || String(err)
+    }
+  }
 
   function requestRevoke(d: devices.Device) {
     deviceToRevoke = d
@@ -237,6 +357,107 @@
       </div>
     </div>
   {/if}
+
+  <!-- Watch Folders & Incremental Folder Sync Panel (G30) -->
+  <div class="devices-header-card" style="flex-direction: column; align-items: stretch; gap: 14px; margin-top: 8px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+      <div class="header-text-group">
+        <h3>Watch Folders (Incremental Folder Sync)</h3>
+        <p>Explicitly selected folders stay incrementally synchronized with mutually paired, Auto-Approve trusted desktop peers over TLS 1.3. Non-destructive append/update is default; deletions never propagate unless explicitly authorized.</p>
+      </div>
+      <button type="button" class="button ghost small" on:click={refreshWatchFolders}>↻ Refresh Sync</button>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; padding: 12px; background: var(--bg-surface-elevated); border-radius: 10px; border: 1px solid var(--border-subtle);">
+      <div>
+        <label for="wf-path" class="meta-lbl" style="display:block; margin-bottom:4px;">Approved Local Folder</label>
+        <div style="display:flex; gap:6px;">
+          <input id="wf-path" type="text" class="text-input" placeholder="/path/to/folder" bind:value={wfPath} style="flex:1; min-width:0;" />
+          <button type="button" class="button secondary small" on:click={pickWatchFolder}>Browse…</button>
+        </div>
+      </div>
+      <div>
+        <label for="wf-name" class="meta-lbl" style="display:block; margin-bottom:4px;">Sync Label</label>
+        <input id="wf-name" type="text" class="text-input" placeholder="ProjectDocs" bind:value={wfName} />
+      </div>
+      <div>
+        <label for="wf-peer" class="meta-lbl" style="display:block; margin-bottom:4px;">Trusted Auto-Approve Peer</label>
+        <select id="wf-peer" class="text-input" bind:value={wfPeerDeviceId}>
+          <option value="">Select paired peer…</option>
+          {#each trustedDevices.filter((d) => d.autoApprove) as td (td.id)}
+            <option value={td.id}>{td.name} ({td.id.slice(0, 8)}…)</option>
+          {/each}
+        </select>
+      </div>
+      <div>
+        <label for="wf-addr" class="meta-lbl" style="display:block; margin-bottom:4px;">Peer Address (Optional host:port)</label>
+        <input id="wf-addr" type="text" class="text-input" placeholder="192.168.1.50:43821" bind:value={wfPeerAddress} />
+      </div>
+      <div>
+        <label for="wf-dir" class="meta-lbl" style="display:block; margin-bottom:4px;">Sync Direction</label>
+        <select id="wf-dir" class="text-input" bind:value={wfDirection}>
+          <option value="one_way_send">One-Way Send (Recommended)</option>
+          <option value="one_way_receive">One-Way Receive</option>
+          <option value="two_way">Two-Way Sync</option>
+        </select>
+      </div>
+      <div style="display:flex; flex-direction:column; justify-content:flex-end; gap:6px;">
+        {#if wfDirection === 'two_way'}
+          <label style="display:flex; align-items:center; gap:6px; font-size:12px;">
+            <input type="checkbox" bind:checked={wfTwoWayDelete} />
+            <span>Authorize two-way deletion propagation</span>
+          </label>
+        {/if}
+        <button type="button" class="button primary small" disabled={wfBusy} on:click={addWatchFolderAction}>
+          {wfBusy ? 'Adding…' : '+ Add Watch Folder'}
+        </button>
+      </div>
+    </div>
+
+    {#if wfError}
+      <div class="meta-val" style="color: var(--danger); font-size: 12.5px;">{wfError}</div>
+    {/if}
+
+    {#if watchFolders.length === 0}
+      <div class="meta-lbl">No watch folders configured yet.</div>
+    {:else}
+      <div class="devices-grid">
+        {#each watchFolders as wf (wf.id)}
+          <div class="device-card">
+            <div class="device-card-head">
+              <div class="device-avatar-icon">📂</div>
+              <div class="device-identity">
+                <span class="device-name">{wf.name}</span>
+                <span class="device-fingerprint">{wf.direction} · state: {wf.state}</span>
+              </div>
+              <button type="button" class="button ghost-danger small" on:click={() => removeWatch(wf)}>Remove</button>
+            </div>
+            <div class="device-meta-row" style="flex-direction: column; gap: 4px;">
+              <div><span class="meta-lbl">Root:</span> <code style="font-size:11px; word-break:break-all;">{wf.localPath}</code></div>
+              <div><span class="meta-lbl">Peer:</span> <span class="meta-val">{wf.peerDeviceId.slice(0, 12)}…</span> {#if wf.peerAddress}· {wf.peerAddress}{/if}</div>
+              <div><span class="meta-lbl">Synced files:</span> <span class="meta-val">{wf.filesSynced}</span> {#if wf.twoWayDeleteAuthorized}· <strong>2-way delete enabled</strong>{/if}</div>
+              {#if wf.lastError}
+                <div style="color: var(--danger); font-size: 11.5px;">Error: {wf.lastError}</div>
+              {/if}
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <button type="button" class="button primary small" disabled={!wf.enabled || wf.paused} on:click={() => syncWatchNow(wf)}>Sync Now</button>
+              <button type="button" class="button secondary small" disabled={!wf.enabled} on:click={() => toggleWatchPause(wf)}>{wf.paused ? 'Resume' : 'Pause'}</button>
+              <button type="button" class="button ghost small" on:click={() => toggleWatchEnabled(wf)}>{wf.enabled ? 'Disable' : 'Enable'}</button>
+              {#if wf.direction === 'two_way'}
+                <button type="button" class="button ghost small" on:click={async () => {
+                  await SetWatchFolderTwoWayDelete(wf.id, !wf.twoWayDeleteAuthorized)
+                  await refreshWatchFolders()
+                }}>
+                  {wf.twoWayDeleteAuthorized ? 'Lock Deletions' : 'Allow 2-Way Delete'}
+                </button>
+              {/if}
+            </div>
+          </div>
+        {/each}
+      </div>
+    {/if}
+  </div>
 </div>
 
 <!-- Confirm Revoke Modal -->

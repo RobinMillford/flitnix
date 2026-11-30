@@ -2010,6 +2010,32 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class WatchFolderConfigRequest {
+	    name: string;
+	    localPath: string;
+	    peerDeviceId: string;
+	    peerAddress: string;
+	    direction: string;
+	    enabled: boolean;
+	    twoWayDeleteAuthorized: boolean;
+	    conflictPolicy?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WatchFolderConfigRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.localPath = source["localPath"];
+	        this.peerDeviceId = source["peerDeviceId"];
+	        this.peerAddress = source["peerAddress"];
+	        this.direction = source["direction"];
+	        this.enabled = source["enabled"];
+	        this.twoWayDeleteAuthorized = source["twoWayDeleteAuthorized"];
+	        this.conflictPolicy = source["conflictPolicy"];
+	    }
+	}
 
 }
 
@@ -2310,6 +2336,71 @@ export namespace settings {
 	        this.path = source["path"];
 	        this.organizationRule = source["organizationRule"];
 	    }
+	}
+
+}
+
+export namespace sync {
+	
+	export class WatchFolder {
+	    id: string;
+	    name: string;
+	    localPath: string;
+	    peerDeviceId: string;
+	    peerAddress: string;
+	    direction: string;
+	    enabled: boolean;
+	    paused: boolean;
+	    twoWayDeleteAuthorized: boolean;
+	    conflictPolicy?: string;
+	    // Go type: time
+	    createdAt: any;
+	    // Go type: time
+	    lastSyncAt?: any;
+	    filesSynced: number;
+	    state: string;
+	    lastError?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WatchFolder(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.localPath = source["localPath"];
+	        this.peerDeviceId = source["peerDeviceId"];
+	        this.peerAddress = source["peerAddress"];
+	        this.direction = source["direction"];
+	        this.enabled = source["enabled"];
+	        this.paused = source["paused"];
+	        this.twoWayDeleteAuthorized = source["twoWayDeleteAuthorized"];
+	        this.conflictPolicy = source["conflictPolicy"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	        this.lastSyncAt = this.convertValues(source["lastSyncAt"], null);
+	        this.filesSynced = source["filesSynced"];
+	        this.state = source["state"];
+	        this.lastError = source["lastError"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }

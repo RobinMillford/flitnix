@@ -14,6 +14,10 @@ export function AddGuestSharedPaths(arg1) {
   return window['go']['main']['App']['AddGuestSharedPaths'](arg1);
 }
 
+export function AddWatchFolder(arg1) {
+  return window['go']['main']['App']['AddWatchFolder'](arg1);
+}
+
 export function ApplyHistoryRetentionNow() {
   return window['go']['main']['App']['ApplyHistoryRetentionNow']();
 }
@@ -302,6 +306,10 @@ export function ListTrustedDevices() {
   return window['go']['main']['App']['ListTrustedDevices']();
 }
 
+export function ListWatchFolders() {
+  return window['go']['main']['App']['ListWatchFolders']();
+}
+
 export function OpenDownloadFolder() {
   return window['go']['main']['App']['OpenDownloadFolder']();
 }
@@ -330,6 +338,10 @@ export function PauseQueue() {
   return window['go']['main']['App']['PauseQueue']();
 }
 
+export function PauseWatchFolder(arg1) {
+  return window['go']['main']['App']['PauseWatchFolder'](arg1);
+}
+
 export function PickExportDestination() {
   return window['go']['main']['App']['PickExportDestination']();
 }
@@ -356,6 +368,10 @@ export function PickGuestDestination() {
 
 export function PickGuestSharePaths(arg1) {
   return window['go']['main']['App']['PickGuestSharePaths'](arg1);
+}
+
+export function PickWatchFolderDirectory() {
+  return window['go']['main']['App']['PickWatchFolderDirectory']();
 }
 
 export function PrioritizeBatchItemNext(arg1, arg2) {
@@ -438,6 +454,10 @@ export function RemoveTrustedDevice(arg1) {
   return window['go']['main']['App']['RemoveTrustedDevice'](arg1);
 }
 
+export function RemoveWatchFolder(arg1) {
+  return window['go']['main']['App']['RemoveWatchFolder'](arg1);
+}
+
 export function ReorderBatchItems(arg1, arg2) {
   return window['go']['main']['App']['ReorderBatchItems'](arg1, arg2);
 }
@@ -476,6 +496,10 @@ export function ResumeBatchItem(arg1, arg2) {
 
 export function ResumeQueue() {
   return window['go']['main']['App']['ResumeQueue']();
+}
+
+export function ResumeWatchFolder(arg1) {
+  return window['go']['main']['App']['ResumeWatchFolder'](arg1);
 }
 
 export function RevealHistoryFile(arg1) {
@@ -558,6 +582,14 @@ export function SetVisibilityMode(arg1) {
   return window['go']['main']['App']['SetVisibilityMode'](arg1);
 }
 
+export function SetWatchFolderEnabled(arg1, arg2) {
+  return window['go']['main']['App']['SetWatchFolderEnabled'](arg1, arg2);
+}
+
+export function SetWatchFolderTwoWayDelete(arg1, arg2) {
+  return window['go']['main']['App']['SetWatchFolderTwoWayDelete'](arg1, arg2);
+}
+
 export function SleepInhibition() {
   return window['go']['main']['App']['SleepInhibition']();
 }
@@ -592,6 +624,10 @@ export function StopRemoteRoom() {
 
 export function SwitchDestinationProfile(arg1) {
   return window['go']['main']['App']['SwitchDestinationProfile'](arg1);
+}
+
+export function SyncWatchFolderNow(arg1) {
+  return window['go']['main']['App']['SyncWatchFolderNow'](arg1);
 }
 
 export function ToggleQuietMode() {

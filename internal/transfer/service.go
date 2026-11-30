@@ -247,6 +247,8 @@ type Upload struct {
 	DeviceID        string // Enrolled device ID if transfer was authenticated
 	ApprovalReason  string // Explanation when conditional auto-approval required manual review
 	Resolution      string // Outcome: transferred, skipped, replaced, renamed, failed
+	SyncFolderID    string `json:"-"`
+	RelativePath    string `json:"-"`
 }
 
 // ContentResult describes a successfully received upload body.
@@ -294,6 +296,8 @@ type upload struct {
 	deviceName     string
 	approvalReason string
 	conflictPolicy ConflictPolicy
+	storeOverride  *Store
+	syncFolderID   string
 
 	mu         sync.Mutex
 	state      State
@@ -367,6 +371,8 @@ func (u *upload) snapshotLocked() Upload {
 		DeviceID:        u.deviceID,
 		ApprovalReason:  u.approvalReason,
 		Resolution:      u.resolution,
+		SyncFolderID:    u.syncFolderID,
+		RelativePath:    u.relativePath,
 	}
 }
 
@@ -497,6 +503,34 @@ func (s *Service) SetApprovalReason(id, reason string) error {
 	u.approvalReason = reason
 	u.mu.Unlock()
 	return nil
+}
+
+// SetUploadTargetDir overrides the destination Store for a specific upload
+// (used for confined Watch Folder synchronization).
+func (s *Service) SetUploadTargetDir(id, syncFolderID, targetDir string) error {
+	u, err := s.lookup(id, "")
+	if err != nil {
+		return err
+	}
+	st, err := NewStore(StoreConfig{
+		Dir: targetDir,
+	})
+	if err != nil {
+		return err
+	}
+	st.SetPreserveModTimes(s.store != nil && s.store.PreserveModTimes())
+	u.mu.Lock()
+	u.storeOverride = st
+	u.syncFolderID = syncFolderID
+	u.mu.Unlock()
+	return nil
+}
+
+func (s *Service) storeForUploadLocked(u *upload) *Store {
+	if u != nil && u.storeOverride != nil {
+		return u.storeOverride
+	}
+	return s.store
 }
 
 func (s *Service) declare(sessionKey, rawName, root, relativePath string, size int64, managed bool, expectedSHA256, deviceID string) (Upload, error) {
@@ -827,14 +861,19 @@ func (s *Service) SubmitContentWithPublish(id, sessionKey string, body io.Reader
 	// u.state == StateApproved: claim this submission for the stream.
 	var sink contentSink
 	var perr error
+	st := s.storeForUploadLocked(u)
 	orgRule := s.OrganizationRule()
 	if u.relativePath != "" {
-		sink, perr = s.store.OpenPartPathOrganized(u.root, u.relativePath)
+		if u.storeOverride != nil && u.root == "" {
+			sink, perr = st.OpenPartDirectRelative(u.relativePath)
+		} else {
+			sink, perr = st.OpenPartPathOrganized(u.root, u.relativePath)
+		}
 	} else if orgRule == OrgFlat {
-		sink, perr = newPartSink(s.store, u.name)
+		sink, perr = newPartSink(st, u.name)
 	} else {
 		subdir := OrganizationSubdir(orgRule, u.name, u.deviceName, u.lastModifiedMs, time.Now())
-		sink, perr = s.store.OpenPartOrganized(subdir, u.name)
+		sink, perr = st.OpenPartOrganized(subdir, u.name)
 	}
 	if perr != nil {
 		u.makeFailedLocked(perr)
