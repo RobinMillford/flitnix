@@ -1208,7 +1208,7 @@
           <p>High-speed, private, offline-first local network file transfer.</p>
           <p class="about-subline">Optional advanced modes: self-hosted WebRTC relay, watch-folder sync, media optimization, mini drop zone &amp; device ping.</p>
           <span class="version-tag monospace">
-            {appVersionInfo ? `Version ${appVersionInfo.version}` : 'Version 0.3.3.0'}
+            {appVersionInfo ? `Version ${appVersionInfo.version}` : 'Version 0.3.4.0'}
           </span>
         </div>
       </div>

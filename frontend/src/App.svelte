@@ -2281,7 +2281,7 @@
   <!-- Update Modal -->
   <UpdateModal
     isOpen={updateModalOpen}
-    currentVersion={appVersionInfo?.version || '0.3.3.0'}
+    currentVersion={appVersionInfo?.version || '0.3.4.0'}
     onClose={() => { updateModalOpen = false }}
   />
 
