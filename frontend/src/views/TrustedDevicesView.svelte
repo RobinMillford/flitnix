@@ -341,7 +341,6 @@
   {:else}
     <!-- RICH INFORMATIVE EMPTY STATE -->
     <div class="devices-empty-guide">
-      <div class="empty-icon-shield"></div>
       <h3>No Trusted Devices Paired Yet</h3>
       <p class="empty-intro">
         Pairing creates a cryptographic trust relationship between your desktop and mobile phone so you don’t have to scan QR codes or approve transfers every single time.
@@ -349,19 +348,16 @@
 
       <div class="guide-cards-grid">
         <div class="guide-card">
-          <span class="guide-icon"></span>
           <strong>Ed25519 Signatures</strong>
           <p>Every paired phone generates a private key stored strictly in hardware/browser keystore. Zero passwords or cloud accounts.</p>
         </div>
 
         <div class="guide-card">
-          <span class="guide-icon">!</span>
           <strong>Automatic Approval</strong>
           <p>When enabled, files sent from your paired phone bypass the manual confirmation prompt and stream directly to your receive folder.</p>
         </div>
 
         <div class="guide-card">
-          <span class="guide-icon"></span>
           <strong>Revoke Any Time</strong>
           <p>You maintain complete control. Revoking a device instantly drops its cryptographic capability on the local network.</p>
         </div>
@@ -384,7 +380,7 @@
       <button type="button" class="button ghost small" on:click={refreshWatchFolders}>↻ Refresh Sync</button>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--space-xs); padding: var(--space-sm); background: var(--bg-surface-elevated); border-radius: 0; border: 1px solid var(--border-subtle);">
+    <div class="wf-grid">
       <div>
         <label for="wf-path" class="meta-lbl" style="display:block; margin-bottom: var(--space-2xs);">Approved Local Folder</label>
         <div style="display:flex; gap: var(--space-2xs);">
@@ -540,6 +536,13 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+
+  .header-text-group {
+    flex: 1 1 16rem;
+    min-width: 0;
   }
 
   .header-text-group h3 {
@@ -558,6 +561,7 @@
   .header-actions {
     display: flex;
     gap: var(--space-xs);
+    flex-wrap: wrap;
   }
 
   /* DEVICES GRID */
@@ -636,7 +640,37 @@
 
   .meta-lbl {
     color: var(--text-muted);
+    font-size: 12.5px;
+    line-height: 1.5;
     margin-right: var(--space-2xs);
+  }
+
+  /* Watch-folder field grid: wide enough columns that every label fits on one
+     line, so the controls in a row share a baseline. */
+  .wf-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-xs);
+    padding: var(--space-sm);
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: 0;
+  }
+
+  @media (max-width: 1180px) {
+    .wf-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 820px) {
+    .wf-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .wf-grid > div {
+    min-width: 0;
   }
 
   .meta-val {
@@ -722,10 +756,6 @@
     gap: var(--space-sm);
   }
 
-  .empty-icon-shield {
-    font-size: 40px;
-  }
-
   .devices-empty-guide h3 {
     margin: 0;
     font-size: 18px;
@@ -764,10 +794,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2xs);
-  }
-
-  .guide-icon {
-    font-size: 20px;
   }
 
   .guide-card strong {

@@ -241,7 +241,6 @@
       {/if}
     {:else}
       <div class="empty-audit-box">
-        
         <h4>No audit events match your filter</h4>
         <p>All administrative actions, device pairings, and room lifecycle changes are recorded in the local append-only audit trail.</p>
       </div>
@@ -416,6 +415,10 @@
     color: var(--text-secondary);
   }
 
+  .filter-item label {
+    white-space: nowrap;
+  }
+
   .filter-stats {
     margin-left: auto;
     font-size: 12px;
@@ -552,14 +555,11 @@
   }
 
   .empty-audit-box {
-    padding: var(--space-lg) 0;
+    padding: var(--space-md) 0;
     text-align: left;
-    display: block;
-    border-top: var(--rule-hair) solid var(--color-rule);
-  }
-
-  .empty-icon {
-    font-size: 32px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
   }
 
   .empty-audit-box h4 {

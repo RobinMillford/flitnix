@@ -67,8 +67,6 @@
               ×
             {:else if report?.overallStatus === 'WARNING'}
               !
-            {:else}
-              
             {/if}
           </div>
           <div>

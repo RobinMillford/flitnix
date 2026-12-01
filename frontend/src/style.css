@@ -88,6 +88,7 @@ summary:focus-visible,
   width: 250px;
   min-width: 250px;
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--sidebar-bg);
@@ -2052,6 +2053,7 @@ td.num, .count, .countdown-chip {
 /* The shell: sidebar is a ruled index, header is a running head. */
 .app-shell {
   width: 100%;
+  height: 100vh;
   height: 100dvh;
 }
 
@@ -2129,6 +2131,27 @@ td.num, .count, .countdown-chip {
 .main-header {
   border-bottom: var(--rule-heavy) solid var(--color-ink);
   background: var(--color-paper);
+}
+
+/* Keep the running head on the same measure as the content column below it. */
+.header-inner {
+  width: 100%;
+  max-width: 84rem;
+  margin: 0 auto;
+  padding-inline: var(--space-xl);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-lg);
+  min-width: 0;
+}
+
+/* The running head keeps a readable measure; when it cannot, the header
+   actions drop to their own line instead of squeezing the subtitle. */
+.header-title-area {
+  flex: 1 1 auto;
+  min-width: 14rem;
 }
 
 .main-header h2 {
@@ -2425,11 +2448,13 @@ tr:last-child td {
   .nav-tab-btn { flex: 0 0 auto; min-height: 2rem; border-bottom: 0; border-right: var(--rule-hair) solid var(--color-rule); padding: var(--space-xs) var(--space-sm); white-space: nowrap; }
   .nav-tab-btn.active { box-shadow: inset 0 -2px var(--color-accent); }
   .main-viewport { flex: 1 1 auto; min-height: 0; width: 100%; min-width: 0; }
-  .main-header { padding: var(--space-sm) var(--space-md); }
+  .main-header { height: auto; min-height: 0; padding: var(--space-sm) var(--space-md); }
+  .header-inner { padding-inline: var(--space-md); }
   .main-header h2 { font-size: 1.25rem; }
+  .main-content-scroll { padding-inline: var(--space-md); }
   .main-content-inner { padding-inline: var(--space-md); }
   .header-actions .status-pill, .header-actions .network-header-pill { display: none; }
-  [class*="grid"] { grid-template-columns: minmax(0, 1fr) !important; }
+  [class*="grid"]:not(.wf-grid):not(.history-stats-grid) { grid-template-columns: minmax(0, 1fr) !important; }
   [class*="columns"] { grid-template-columns: minmax(0, 1fr) !important; }
 }
 
@@ -2472,4 +2497,14 @@ tr:last-child td {
   border-top: 1px solid var(--color-rule);
   border-radius: 0;
   box-shadow: none;
+}
+
+
+/* Respect a higher-contrast OS preference without inverting anything. */
+@media (prefers-contrast: more) {
+  :root {
+    --color-rule-2: var(--color-ink-2);
+    --color-muted: var(--color-ink-2);
+    --border-input: var(--color-ink);
+  }
 }

@@ -356,6 +356,10 @@
     color: var(--text-secondary);
   }
 
+  .sort-wrap label {
+    white-space: nowrap;
+  }
+
   .category-chips-row {
     display: flex;
     gap: var(--space-xs);

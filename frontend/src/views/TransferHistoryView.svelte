@@ -312,8 +312,7 @@
                 B
               {:else if item.direction === 'peer_outgoing'}
                 C
-              {:else}
-                {/if}
+              {/if}
             </div>
           {/if}
 
@@ -494,6 +493,8 @@
 
   .device-filter-input {
     min-width: 150px;
+    flex: 0 1 220px;
+    width: auto;
     padding: var(--space-xs) var(--space-sm);
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
@@ -573,10 +574,22 @@
   .status-select-wrap {
     display: flex;
     align-items: center;
-    gap: var(--space-xs);
+    gap: var(--space-xs) var(--space-sm);
     font-size: 12.5px;
     color: var(--text-secondary);
     flex-wrap: wrap;
+  }
+
+  .status-select-wrap label {
+    flex: 0 0 auto;
+  }
+
+  /* Keep both selects on one line beside their labels; full-width inputs here
+     used to stack the filter block four rows deep. */
+  .status-select-wrap .text-input {
+    width: auto;
+    flex: 0 1 135px;
+    min-width: 135px;
   }
 
   .history-list-card {

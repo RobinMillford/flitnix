@@ -1981,6 +1981,20 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--space-md);
+    align-items: stretch;
+  }
+
+  /* Columns are peers: their bottom edges land on the same line. */
+  .workspace-column {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    min-width: 0;
+  }
+
+  /* A column holding a single card grows that card, so both columns end level. */
+  .workspace-column > .column-card:only-child {
+    flex: 1 1 auto;
   }
 
   @media (max-width: 900px) {
@@ -2068,6 +2082,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
     text-align: center;
     gap: var(--space-xs);
     transition: background var(--duration-fast, 150ms) ease;

@@ -887,6 +887,32 @@
     background: var(--success);
   }
 
+  /* Narrow windows: drop the connector rules and give each step an equal
+     column, so the three steps wrap their labels instead of overflowing. */
+  @media (max-width: 48rem) {
+    .wizard-stepper-bar {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-2xs);
+      padding: var(--space-2xs);
+    }
+
+    .stepper-line {
+      display: none;
+    }
+
+    .step-nav-btn {
+      justify-content: flex-start;
+      padding: var(--space-2xs);
+      font-size: 12px;
+      line-height: 1.3;
+    }
+
+    .step-num {
+      flex: 0 0 auto;
+    }
+  }
+
   /* STEP CARD */
   .step-card {
     background: var(--bg-surface);
@@ -1181,6 +1207,14 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) 1fr;
     gap: var(--space-sm);
+  }
+
+  /* The sharing-mode row sets its own three-up inline grid; stack it on narrow
+     windows so each choice keeps a readable measure. */
+  @media (max-width: 48rem) {
+    .policy-radio-group {
+      grid-template-columns: minmax(0, 1fr) !important;
+    }
   }
 
   .policy-choice {

@@ -801,6 +801,12 @@
     gap: var(--space-md);
   }
 
+  /* The last card in each column absorbs the leftover height, so the two
+     columns finish on the same line instead of ending ragged. */
+  .peer-col > .peer-card:last-child {
+    flex: 1 1 auto;
+  }
+
   .peer-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
