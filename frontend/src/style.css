@@ -106,11 +106,13 @@ summary:focus-visible,
 }
 
 .brand-logo-img {
-  height: 38px;
-  width: auto;
-  max-width: 48px;
+  height: 40px;
+  width: 40px;
+  max-width: 40px;
+  flex-shrink: 0;
   object-fit: contain;
-  border-radius: 0;
+  object-position: center;
+  border-radius: var(--radius-md);
   box-shadow: none;
 }
 
@@ -122,7 +124,7 @@ summary:focus-visible,
 .brand-info h1 {
   margin: 0;
   font-size: 19px;
-  font-weight: 800;
+  font-weight: var(--display-weight);
   letter-spacing: -0.02em;
   color: var(--text-main);
   line-height: 1.15;
@@ -2060,6 +2062,9 @@ td.num, .count, .countdown-chip {
 }
 
 .sidebar-brand {
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
   border-bottom: var(--rule-heavy) solid var(--color-ink);
   padding-block: var(--space-md);
 }

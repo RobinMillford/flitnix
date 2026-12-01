@@ -4,7 +4,7 @@
   import { main } from '../wailsjs/go/models'
   import type { netenv, doctor, guest, audit, devices, power, version, update, transfer, session, discovery, client, clipboard } from '../wailsjs/go/models'
   import { OnFileDrop, OnFileDropOff, EventsOn, EventsOff } from '../wailsjs/runtime/runtime.js'
-  import logoUrl from './assets/images/logo-universal.png'
+  const logoUrl = '/appicon.png'
   import { createRefreshScheduler } from './refreshScheduler'
   import { createDesktopEventCoalescer, type DesktopRealtimeEvent } from './realtimeEvents'
   import ConnectionDoctorModal from './components/ConnectionDoctorModal.svelte'
@@ -1675,7 +1675,7 @@
   <!-- SIDEBAR -->
   <aside class="app-sidebar" aria-label={$t('nav.tabsLabel')}>
     <div class="sidebar-brand">
-      <img class="brand-logo-img" src={logoUrl} alt="Flitnix" />
+      <img class="brand-logo-img" src={logoUrl} alt="Flitnix" width="40" height="40" />
       <div class="brand-info">
         <h1>{$t('app.title')}</h1>
         <span class="brand-badge">LAN Transfer</span>
@@ -1898,7 +1898,7 @@
       </button>
 
       <div class="sidebar-app-version">
-        <span>Flitnix {appVersionInfo ? `v${appVersionInfo.version}` : $t('sidebar.version')}</span>
+        <span>Flitnix {appVersionInfo?.version ? `v${appVersionInfo.version}` : $t('sidebar.version')}</span>
         {#if updateAvailableBadge}
           <button
             type="button"
@@ -1949,9 +1949,9 @@
           type="button"
           class="button ghost small"
           on:click={enterMiniDropMode}
-          title="Switch to floating Mini Drop Zone"
+          title="Switch to a floating Droplet"
         >
-          B Mini Mode
+          Droplet
         </button>
 
         <button
