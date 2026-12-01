@@ -93,3 +93,71 @@ docs/TRANSPORT_ENCRYPTION_EVALUATION.md
 !docs/architecture.md
 !docs/batch-transfer-contract.md
 !docs/phase3-scenario-matrix.md
+
+# ==========================================================================
+# Build packages, compiled binaries, and runtime artifacts
+# (generated output; never commit these)
+# ==========================================================================
+# Native/compiled artifacts
+*.exe
+*.exe~
+*.dll
+*.dylib
+*.so
+*.so.*
+*.a
+*.lib
+*.wasm
+*.syso
+*.o
+
+# Platform packages / installers produced by Wails packaging
+*.app
+*.dmg
+*.AppImage
+*.deb
+*.rpm
+*.snap
+*.msi
+*.pkg
+*.zip
+*.tar.gz
+*.tgz
+
+# Wails build output (keep packaging sources in build/, ignore binaries)
+/build/bin/
+build/bin/
+build/output/
+build/packaged/
+
+# Frontend build output and caches
+frontend/dist/
+frontend/.vite/
+.vite/
+dist-ssr/
+*.tsbuildinfo
+.svelte-kit/
+
+# Temporary test/build output
+*.test
+*.test.exe
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+
+# OS / editor noise (extra)
+.Spotlight-V100
+.Trashes
+
+# Scratch / diagnostics output
+*.log
+*.tmp
+*.temp
+
+# Hallmark artifacts and generated scratch (keep out of git)
+.hallmark/
+.hallmark
+
+# Wails-generated package checksum (regenerated on every dev run / build)
+frontend/package.json.md5
