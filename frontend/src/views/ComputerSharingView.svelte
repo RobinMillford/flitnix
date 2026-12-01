@@ -687,7 +687,7 @@
 
   .peer-hero-left {
     flex: 1;
-    min-width: 280px;
+    min-width: min(280px, 100%);
   }
 
   .peer-hero-left h2 {
@@ -780,6 +780,7 @@
 
   .hero-btn-row {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-xs);
   }
 

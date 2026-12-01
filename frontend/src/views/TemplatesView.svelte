@@ -310,7 +310,7 @@
 
   .search-box {
     flex: 1;
-    min-width: 260px;
+    min-width: min(260px, 100%);
     position: relative;
     display: flex;
     align-items: center;

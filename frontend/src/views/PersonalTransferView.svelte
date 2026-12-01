@@ -2117,6 +2117,7 @@
 
   .drop-zone-btn-row {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-xs);
     margin-top: var(--space-2xs);
   }

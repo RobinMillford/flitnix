@@ -46,8 +46,8 @@ func main() {
 		Title:       "Flitnix",
 		Width:       1024,
 		Height:      768,
-		MinWidth:    720,
-		MinHeight:   560,
+		MinWidth:    640,
+		MinHeight:   480,
 		StartHidden: startHidden,
 		AssetServer: &assetserver.Options{
 			Assets:  assets,
