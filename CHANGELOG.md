@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.4.0] - 2026-12-01
+
+### Changed — Responsive, Adaptive Desktop Layout
+- **Global shell**: app root fills the viewport; single responsive flex shell; header occupies its own layout space and can no longer overlap page titles/descriptions/controls; `min-height: 0` / `min-width: 0` on nested flex & grid regions; independent main-content scrolling (scroll container reserves space, bottom content reachable); sidebar scrolls independently.
+- **Header height**: fixed `height: 68px` replaced with `height: auto; min-height: 68px`; header actions/title wrap; header and content share one measure. No page heading hidden behind the header.
+- **Adaptive sidebar**: full sidebar when wide; compact icon rail on narrow windows; every navigation destination preserved (labels visually hidden but kept in the accessibility tree); badges preserved; no functionality removed; no hardcoded offsets.
+- **Responsive content**: `max-width: 100%`, `overflow-wrap: break-word`, `box-sizing: border-box`, wrapping rows, `min(...)` width floors; two-column layouts become single-column when narrow; `.wf-grid` / `.history-stats-grid` responsive grids preserved; no unnecessary horizontal scrollbars; nothing hidden to avoid overflow.
+- **Breakpoints**: consolidated to one compact breakpoint; removed duplicated/conflicting `960px` / `900px` / `60rem` overlaps; works across Wails WebViews on Linux, Windows, macOS; no JS resize required.
+- **Personal Transfer / Computer Sharing / Guest Drop Box / Templates / Trusted Devices / Transfer History / Audit History / Settings / Connection Doctor**: per-page responsive fixes; controls stay usable; nothing clipped; vertical scrolling preserved.
+- **Native window (Wails v2)**: `MinWidth` 720→640, `MinHeight` 560→480 to allow split-screen/small windows (no unnecessarily large minimum); `100vh` + `100dvh`; `wails.json` `productVersion` → `0.3.4.0`.
+- **Sidebar branding**: app icon; mini-mode button labeled Droplet; version no longer `vundefined`.
+
+### Changed — Release
+- Bump version to **0.3.4.0** (UI + `wails.json`, `frontend/package.json`(+lock), `internal/version`, README, this changelog, locale fallbacks). Release **tag** to be created by the maintainer; `scripts/genversion` stamps the binary from `FLITNIX_VERSION` / `GITHUB_REF_NAME` / nearest git tag.
+
+### Changed — Repository hygiene
+- `.gitignore`: ignore build outputs, native/package artifacts, Wails `build/bin`, `frontend/dist`, caches, `.hallmark`, and `frontend/package.json.md5`; stop tracking the generated `frontend/package.json.md5`. No build packages or runtime artifacts committed on this branch.
+
+---
+
 ## [0.3.3.0] - 2026-11-30
 
 ### Added — Advanced & Optional Features

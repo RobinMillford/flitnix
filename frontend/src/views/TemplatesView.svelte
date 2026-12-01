@@ -28,10 +28,10 @@
 
   function getCategoryIcon(cat: string): string {
     switch (cat) {
-      case 'classroom': return '📚'
-      case 'meeting': return '💼'
-      case 'photo': return '📷'
-      default: return '📁'
+      case 'classroom': return 'C'
+      case 'meeting': return 'M'
+      case 'photo': return 'P'
+      default: return 'F'
     }
   }
 
@@ -92,7 +92,7 @@
   <div class="templates-controls-card">
     <div class="search-sort-row">
       <div class="search-box">
-        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="11" cy="11" r="8"/>
           <line x1="21" y1="21" x2="16.65" y2="16.65"/>
         </svg>
@@ -111,7 +111,7 @@
         <label for="template-sort">Sort by:</label>
         <select id="template-sort" class="text-input compact" bind:value={sortBy}>
           <option value="recent">Recently Added</option>
-          <option value="name">Name (A – Z)</option>
+          <option value="name">Name (A, Z)</option>
           <option value="duration">Duration</option>
         </select>
       </div>
@@ -133,7 +133,7 @@
         class:active={selectedCategory === 'classroom'}
         on:click={() => { selectedCategory = 'classroom' }}
       >
-        📚 Classroom
+        C Classroom
       </button>
       <button
         type="button"
@@ -141,7 +141,7 @@
         class:active={selectedCategory === 'meeting'}
         on:click={() => { selectedCategory = 'meeting' }}
       >
-        💼 Meetings
+        M Meetings
       </button>
       <button
         type="button"
@@ -149,7 +149,7 @@
         class:active={selectedCategory === 'photo'}
         on:click={() => { selectedCategory = 'photo' }}
       >
-        📷 Photos
+        P Photos
       </button>
       <button
         type="button"
@@ -157,7 +157,7 @@
         class:active={selectedCategory === 'general'}
         on:click={() => { selectedCategory = 'general' }}
       >
-        📁 General
+        F General
       </button>
     </div>
   </div>
@@ -184,9 +184,9 @@
           <div class="t-meta-chips">
             <span class="t-chip tabular">⏱ {t.durationMinutes || 60}m</span>
             <span class="t-chip">{t.collisionPolicy === 'reject' ? 'Strict Reject' : 'Preserve Both'}</span>
-            <span class="t-chip tabular">📝 {t.formSchema?.length || 0} Fields</span>
+            <span class="t-chip tabular">F {t.formSchema?.length || 0} Fields</span>
             {#if (t.expectedParticipants?.length || 0) > 0}
-              <span class="t-chip tabular">👥 {t.expectedParticipants?.length} Roster</span>
+              <span class="t-chip tabular">G {t.expectedParticipants?.length} Roster</span>
             {/if}
           </div>
 
@@ -215,7 +215,7 @@
                 title="Delete template"
                 aria-label="Delete {t.name}"
               >
-                🗑
+                ×
               </button>
             </div>
           </div>
@@ -227,7 +227,7 @@
     {#if totalPages > 1}
       <div class="pagination-bar">
         <span class="pagination-info tabular">
-          Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredTemplates.length)} of {filteredTemplates.length} templates
+          Showing {(currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, filteredTemplates.length)} of {filteredTemplates.length} templates
         </span>
         <div class="pagination-controls">
           <button
@@ -245,14 +245,14 @@
             on:click={() => { currentPage = Math.min(totalPages, currentPage + 1) }}
             disabled={currentPage === totalPages}
           >
-            Next →
+            Next
           </button>
         </div>
       </div>
     {/if}
   {:else}
     <div class="empty-templates-card">
-      <div class="empty-icon">📋</div>
+      
       <h3>No matching templates found</h3>
       <p>
         {#if searchQuery}
@@ -285,32 +285,32 @@
   .templates-view-container {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-md);
     width: 100%;
   }
 
   .templates-controls-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-sm);
-    padding: 16px 20px;
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--space-md) var(--space-md);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .search-sort-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 16px;
+    gap: var(--space-md);
     flex-wrap: wrap;
   }
 
   .search-box {
     flex: 1;
-    min-width: 260px;
+    min-width: min(260px, 100%);
     position: relative;
     display: flex;
     align-items: center;
@@ -325,10 +325,10 @@
 
   .search-input {
     width: 100%;
-    padding: 9px 36px 9px 36px;
+    padding: var(--space-xs) var(--space-xl) var(--space-xs) var(--space-xl);
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-md, 10px);
+    border-radius: 0;
     font-size: 13.5px;
     color: var(--text-primary);
   }
@@ -351,27 +351,34 @@
   .sort-wrap {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-xs);
     font-size: 12.5px;
     color: var(--text-secondary);
   }
 
+  .sort-wrap label {
+    white-space: nowrap;
+  }
+
   .category-chips-row {
     display: flex;
-    gap: 8px;
+    gap: var(--space-xs);
     flex-wrap: wrap;
   }
 
   .cat-chip {
-    padding: 5px 12px;
-    border-radius: 999px;
+    min-height: 2rem;
+    display: inline-flex;
+    align-items: center;
+    padding: var(--space-2xs) var(--space-sm);
+    border-radius: var(--radius-md);
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-secondary);
     cursor: pointer;
-    transition: all var(--duration-fast, 150ms) ease;
+    transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
   }
 
   .cat-chip:hover {
@@ -388,31 +395,31 @@
   .templates-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 16px;
+    gap: var(--space-md);
   }
 
   .template-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-sm);
-    padding: 18px 20px;
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--space-md) var(--space-md);
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    transition: all var(--duration-fast, 150ms) ease;
+    gap: var(--space-sm);
+    transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
   }
 
   .template-card:hover {
     transform: translateY(-2px);
-    box-shadow: var(--shadow-md);
+    box-shadow: none;
     border-color: var(--accent-border);
   }
 
   .t-card-head {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .t-icon {
@@ -425,12 +432,12 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
   }
 
   .t-name {
     font-size: 14px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
@@ -440,10 +447,10 @@
   .t-category-badge {
     align-self: flex-start;
     font-size: 10px;
-    font-weight: 700;
-    text-transform: uppercase;
-    padding: 1px 6px;
-    border-radius: 4px;
+    font-weight: 500;
+    text-transform: none;
+    padding: 1px var(--space-2xs);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     color: var(--text-muted);
   }
@@ -479,13 +486,13 @@
   .t-meta-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .t-chip {
     font-size: 11px;
-    padding: 3px 8px;
-    border-radius: 4px;
+    padding: var(--space-3xs) var(--space-xs);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
     color: var(--text-secondary);
@@ -496,17 +503,17 @@
     justify-content: space-between;
     align-items: center;
     border-top: 1px solid var(--border-subtle);
-    padding-top: 12px;
+    padding-top: var(--space-sm);
     margin-top: auto;
   }
 
   .secondary-btn-group {
     display: flex;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .icon-only {
-    padding: 4px 8px;
+    padding: var(--space-2xs) var(--space-xs);
   }
 
   /* PAGINATION */
@@ -514,10 +521,10 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 12px 18px;
+    padding: var(--space-sm) var(--space-md);
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
+    border-radius: 0;
   }
 
   .pagination-info {
@@ -528,26 +535,23 @@
   .pagination-controls {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .page-current {
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-primary);
   }
 
   /* EMPTY STATE */
   .empty-templates-card {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    padding: 48px 24px;
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
+    padding: var(--space-lg) 0;
+    text-align: left;
+    display: block;
+    background: transparent;
+    border: 0;
+    border-top: var(--rule-hair) solid var(--color-rule);
   }
 
   .empty-icon {
@@ -557,7 +561,7 @@
   .empty-templates-card h3 {
     margin: 0;
     font-size: 16px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .empty-templates-card p {
@@ -568,7 +572,7 @@
   }
 
   .loading-state {
-    padding: 36px;
+    padding: var(--space-xl);
     text-align: center;
     color: var(--text-muted);
   }

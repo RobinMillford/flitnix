@@ -192,7 +192,7 @@
   <div class="history-controls-card">
     <div class="search-actions-row">
       <div class="search-box">
-        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="11" cy="11" r="8"/>
           <line x1="21" y1="21" x2="16.65" y2="16.65"/>
         </svg>
@@ -217,9 +217,9 @@
         on:input={resetPageAndLoad}
       />
 
-      <div class="open-folder-wrap" style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <div class="open-folder-wrap" style="display: flex; gap: var(--space-xs); flex-wrap: wrap;">
         <button type="button" class="button secondary small" on:click={handleOpenDownloadFolder}>
-          📁 Open Receive Folder
+          F Open Receive Folder
         </button>
         {#if confirmClear}
           <button type="button" class="button danger small" on:click={handleClearAll}>
@@ -243,16 +243,16 @@
           All ({stats.totalRecords})
         </button>
         <button type="button" class="filter-chip" class:active={filterDirection === 'incoming'} on:click={() => { filterDirection = 'incoming'; resetPageAndLoad() }}>
-          ↙ Incoming
+          P Incoming
         </button>
         <button type="button" class="filter-chip" class:active={filterDirection === 'batch'} on:click={() => { filterDirection = 'batch'; resetPageAndLoad() }}>
-          📦 Batches
+          B Batches
         </button>
         <button type="button" class="filter-chip" class:active={filterDirection === 'outgoing'} on:click={() => { filterDirection = 'outgoing'; resetPageAndLoad() }}>
-          ↗ Sent to Phone
+          Sent to Phone
         </button>
         <button type="button" class="filter-chip" class:active={filterDirection === 'peer_outgoing'} on:click={() => { filterDirection = 'peer_outgoing'; resetPageAndLoad() }}>
-          💻 Computer Sharing
+          C Computer Sharing
         </button>
       </div>
 
@@ -300,20 +300,18 @@
                 src="/local-preview/history/{item.id}/thumb"
                 alt={item.displayName}
                 class="history-thumb-img"
-                loading="lazy"
+                loading="eager" fetchpriority="high"
                 on:error={() => { failedThumbs = { ...failedThumbs, [item.id]: true } }}
               />
             </button>
           {:else}
             <div class="record-direction-icon" class:incoming={item.direction === 'incoming'} class:batch={item.direction === 'batch'}>
               {#if item.direction === 'incoming'}
-                ↙
+                P
               {:else if item.direction === 'batch'}
-                📦
+                B
               {:else if item.direction === 'peer_outgoing'}
-                💻
-              {:else}
-                ↗
+                C
               {/if}
             </div>
           {/if}
@@ -329,14 +327,14 @@
 
             <div class="record-details-row">
               <span class="detail-item tabular">{formatBytes(item.transferred || item.size)} of {formatBytes(item.size)}</span>
-              <span class="detail-sep">·</span>
+              <span class="detail-sep" aria-hidden="true"></span>
               <span class="detail-item tabular">{fmtTime(item.timestamp)}</span>
               {#if item.itemCount > 1}
-                <span class="detail-sep">·</span>
+                <span class="detail-sep" aria-hidden="true"></span>
                 <span class="detail-item tabular">{item.itemCount} items</span>
               {/if}
               {#if item.error}
-                <span class="detail-sep">·</span>
+                <span class="detail-sep" aria-hidden="true"></span>
                 <span class="detail-error">{item.error}</span>
               {/if}
             </div>
@@ -383,7 +381,7 @@
         </div>
       {:else}
         <div class="empty-history-box">
-          <div class="empty-icon">📂</div>
+          
           <h4>{loading ? 'Loading history…' : 'No transfer records found'}</h4>
           <p>
             {#if searchQuery || deviceFilter || filterDirection !== 'all' || filterStatus !== 'all' || dateRange !== 'all'}
@@ -413,7 +411,7 @@
           disabled={(currentPage + 1) >= totalPages || loading}
           on:click={() => { currentPage += 1; void loadHistory() }}
         >
-          Next →
+          Next
         </button>
       </div>
     {/if}
@@ -432,24 +430,24 @@
   .history-view-container {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-md);
     width: 100%;
   }
 
   .history-stats-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 10px;
+    gap: var(--space-xs);
   }
 
   .stat-pill {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-md, 10px);
-    padding: 12px 14px;
+    border-radius: 0;
+    padding: var(--space-sm) var(--space-sm);
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
   }
 
   .stat-label {
@@ -469,25 +467,25 @@
   .history-controls-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-sm);
-    padding: 16px 20px;
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--space-md) var(--space-md);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .search-actions-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-sm);
     flex-wrap: wrap;
   }
 
   .search-box {
     flex: 1;
-    min-width: 240px;
+    min-width: min(240px, 100%);
     position: relative;
     display: flex;
     align-items: center;
@@ -495,10 +493,12 @@
 
   .device-filter-input {
     min-width: 150px;
-    padding: 8px 12px;
+    flex: 0 1 220px;
+    width: auto;
+    padding: var(--space-xs) var(--space-sm);
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-md, 10px);
+    border-radius: 0;
     font-size: 13px;
     color: var(--text-primary);
   }
@@ -512,10 +512,10 @@
 
   .search-input {
     width: 100%;
-    padding: 9px 36px;
+    padding: var(--space-xs) var(--space-xl);
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-md, 10px);
+    border-radius: 0;
     font-size: 13px;
     color: var(--text-primary);
   }
@@ -539,26 +539,26 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 14px;
+    gap: var(--space-sm);
     flex-wrap: wrap;
   }
 
   .chip-group {
     display: flex;
-    gap: 8px;
+    gap: var(--space-xs);
     flex-wrap: wrap;
   }
 
   .filter-chip {
-    padding: 5px 12px;
-    border-radius: 999px;
+    padding: var(--space-2xs) var(--space-sm);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-secondary);
     cursor: pointer;
-    transition: all var(--duration-fast, 150ms) ease;
+    transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
   }
 
   .filter-chip:hover {
@@ -574,43 +574,55 @@
   .status-select-wrap {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-xs) var(--space-sm);
     font-size: 12.5px;
     color: var(--text-secondary);
     flex-wrap: wrap;
   }
 
+  .status-select-wrap label {
+    flex: 0 0 auto;
+  }
+
+  /* Keep both selects on one line beside their labels; full-width inputs here
+     used to stack the filter block four rows deep. */
+  .status-select-wrap .text-input {
+    width: auto;
+    flex: 0 1 135px;
+    min-width: 135px;
+  }
+
   .history-list-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-sm);
-    padding: 20px 24px;
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--space-md) var(--space-lg);
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-sm);
   }
 
   .list-header-row h3 {
     margin: 0;
     font-size: 16px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .items-flow {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-xs);
   }
 
   .history-record-row {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 12px 16px;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md, 10px);
+    border-radius: 0;
     flex-wrap: wrap;
   }
 
@@ -628,7 +640,7 @@
     align-items: center;
     justify-content: center;
     font-size: 16px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .record-direction-icon.incoming {
@@ -646,13 +658,13 @@
     min-width: 220px;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-3xs);
   }
 
   .name-status-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-xs);
     flex-wrap: wrap;
   }
 
@@ -667,8 +679,8 @@
 
   .device-pill {
     font-size: 11px;
-    padding: 1px 7px;
-    border-radius: 999px;
+    padding: 1px var(--space-xs);
+    border-radius: 0;
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
     color: var(--text-secondary);
@@ -676,10 +688,10 @@
 
   .status-badge {
     font-size: 10px;
-    font-weight: 700;
-    padding: 1px 6px;
-    border-radius: 4px;
-    text-transform: uppercase;
+    font-weight: 500;
+    padding: 1px var(--space-2xs);
+    border-radius: 0;
+    text-transform: none;
   }
 
   .status-badge.completed {
@@ -700,7 +712,7 @@
   .record-details-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
     font-size: 12px;
     color: var(--text-secondary);
     flex-wrap: wrap;
@@ -715,13 +727,13 @@
   }
 
   .sha-box {
-    margin-top: 2px;
+    margin-top: var(--space-3xs);
   }
 
   .sha-btn {
     background: transparent;
     border: none;
-    font-family: monospace;
+    font-family: var(--font-ui);
     font-size: 10.5px;
     color: var(--text-muted);
     cursor: pointer;
@@ -735,7 +747,7 @@
 
   .record-actions-col {
     display: flex;
-    gap: 6px;
+    gap: var(--space-2xs);
     flex-wrap: wrap;
   }
 
@@ -743,17 +755,15 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-top: 8px;
+    padding-top: var(--space-xs);
     border-top: 1px solid var(--border-subtle);
   }
 
   .empty-history-box {
-    padding: 36px;
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
+    padding: var(--space-lg) 0;
+    text-align: left;
+    display: block;
+    border-top: var(--rule-hair) solid var(--color-rule);
   }
 
   .empty-icon {
@@ -776,7 +786,7 @@
     width: 44px;
     height: 44px;
     padding: 0;
-    border-radius: 8px;
+    border-radius: 0;
     border: 1px solid var(--border-subtle);
     background: var(--bg-surface-elevated);
     overflow: hidden;

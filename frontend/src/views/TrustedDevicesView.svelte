@@ -181,7 +181,7 @@
   <!-- PENDING PAIRING NOTIFICATION (If a phone is currently requesting pairing) -->
   {#if pairingStatus?.requiresApproval}
     <div class="pairing-alert-banner">
-      <div class="alert-icon-box">🔑</div>
+      <div class="alert-icon-box"></div>
       <div class="alert-text-col">
         <strong>Incoming Pairing Request</strong>
         <p>A mobile device <code>{pairingStatus.deviceName || pairingStatus.clientId || 'Mobile Device'}</code> is requesting to pair cryptographically (Code: <strong>{pairingStatus.sas || '---'}</strong>).</p>
@@ -242,9 +242,9 @@
   {:else if trustedDevices.length > 0}
     <div class="devices-grid">
       {#each trustedDevices as dev (dev.id)}
-        <div class="device-card">
-          <div class="device-card-head">
-            <div class="device-avatar-icon">📱</div>
+        <div class="device-row">
+          <div class="device-row-head">
+            <div class="device-avatar-icon">P</div>
             <div class="device-identity">
               <strong class="device-name">{dev.name || 'Unnamed Device'}</strong>
               <span class="device-fingerprint tabular">{formatKeyFingerprint(dev.publicKey)}</span>
@@ -262,7 +262,7 @@
               }}
               title="Send Find My Device ping alert"
             >
-              🔔 Ping
+               Ping
             </button>
             <button
               type="button"
@@ -341,27 +341,23 @@
   {:else}
     <!-- RICH INFORMATIVE EMPTY STATE -->
     <div class="devices-empty-guide">
-      <div class="empty-icon-shield">🛡️</div>
       <h3>No Trusted Devices Paired Yet</h3>
       <p class="empty-intro">
-        Pairing creates a cryptographic trust relationship between your desktop and mobile phone so you don't have to scan QR codes or approve transfers every single time.
+        Pairing creates a cryptographic trust relationship between your desktop and mobile phone so you don’t have to scan QR codes or approve transfers every single time.
       </p>
 
       <div class="guide-cards-grid">
         <div class="guide-card">
-          <span class="guide-icon">🔒</span>
           <strong>Ed25519 Signatures</strong>
           <p>Every paired phone generates a private key stored strictly in hardware/browser keystore. Zero passwords or cloud accounts.</p>
         </div>
 
         <div class="guide-card">
-          <span class="guide-icon">⚡</span>
           <strong>Automatic Approval</strong>
           <p>When enabled, files sent from your paired phone bypass the manual confirmation prompt and stream directly to your receive folder.</p>
         </div>
 
         <div class="guide-card">
-          <span class="guide-icon">🛡️</span>
           <strong>Revoke Any Time</strong>
           <p>You maintain complete control. Revoking a device instantly drops its cryptographic capability on the local network.</p>
         </div>
@@ -369,14 +365,14 @@
 
       <div class="how-to-pair-box">
         <strong>How to Pair:</strong>
-        <span>Start a session in <strong>Personal Transfer</strong> and tap "Pair Device" on your phone's browser when scanning the QR code.</span>
+        <span>Start a session in <strong>Personal Transfer</strong> and tap “Pair Device” on your phone’s browser when scanning the QR code.</span>
       </div>
     </div>
   {/if}
 
   <!-- Watch Folders & Incremental Folder Sync Panel (G30) -->
-  <div class="devices-header-card" style="flex-direction: column; align-items: stretch; gap: 14px; margin-top: 8px;">
-    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+  <div class="devices-header-card" style="flex-direction: column; align-items: stretch; gap: var(--space-sm); margin-top: var(--space-xs);">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); flex-wrap: wrap;">
       <div class="header-text-group">
         <h3>Watch Folders (Incremental Folder Sync)</h3>
         <p>Explicitly selected folders stay incrementally synchronized with mutually paired, Auto-Approve trusted desktop peers over TLS 1.3. Non-destructive append/update is default; deletions never propagate unless explicitly authorized.</p>
@@ -384,20 +380,20 @@
       <button type="button" class="button ghost small" on:click={refreshWatchFolders}>↻ Refresh Sync</button>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; padding: 12px; background: var(--bg-surface-elevated); border-radius: 10px; border: 1px solid var(--border-subtle);">
+    <div class="wf-grid">
       <div>
-        <label for="wf-path" class="meta-lbl" style="display:block; margin-bottom:4px;">Approved Local Folder</label>
-        <div style="display:flex; gap:6px;">
+        <label for="wf-path" class="meta-lbl" style="display:block; margin-bottom: var(--space-2xs);">Approved Local Folder</label>
+        <div style="display:flex; gap: var(--space-2xs);">
           <input id="wf-path" type="text" class="text-input" placeholder="/path/to/folder" bind:value={wfPath} style="flex:1; min-width:0;" />
           <button type="button" class="button secondary small" on:click={pickWatchFolder}>Browse…</button>
         </div>
       </div>
       <div>
-        <label for="wf-name" class="meta-lbl" style="display:block; margin-bottom:4px;">Sync Label</label>
+        <label for="wf-name" class="meta-lbl" style="display:block; margin-bottom: var(--space-2xs);">Sync Label</label>
         <input id="wf-name" type="text" class="text-input" placeholder="ProjectDocs" bind:value={wfName} />
       </div>
       <div>
-        <label for="wf-peer" class="meta-lbl" style="display:block; margin-bottom:4px;">Trusted Auto-Approve Peer</label>
+        <label for="wf-peer" class="meta-lbl" style="display:block; margin-bottom: var(--space-2xs);">Trusted Auto-Approve Peer</label>
         <select id="wf-peer" class="text-input" bind:value={wfPeerDeviceId}>
           <option value="">Select paired peer…</option>
           {#each trustedDevices.filter((d) => d.autoApprove) as td (td.id)}
@@ -406,20 +402,20 @@
         </select>
       </div>
       <div>
-        <label for="wf-addr" class="meta-lbl" style="display:block; margin-bottom:4px;">Peer Address (Optional host:port)</label>
+        <label for="wf-addr" class="meta-lbl" style="display:block; margin-bottom: var(--space-2xs);">Peer Address (Optional host:port)</label>
         <input id="wf-addr" type="text" class="text-input" placeholder="192.168.1.50:43821" bind:value={wfPeerAddress} />
       </div>
       <div>
-        <label for="wf-dir" class="meta-lbl" style="display:block; margin-bottom:4px;">Sync Direction</label>
+        <label for="wf-dir" class="meta-lbl" style="display:block; margin-bottom: var(--space-2xs);">Sync Direction</label>
         <select id="wf-dir" class="text-input" bind:value={wfDirection}>
           <option value="one_way_send">One-Way Send (Recommended)</option>
           <option value="one_way_receive">One-Way Receive</option>
           <option value="two_way">Two-Way Sync</option>
         </select>
       </div>
-      <div style="display:flex; flex-direction:column; justify-content:flex-end; gap:6px;">
+      <div style="display:flex; flex-direction:column; justify-content:flex-end; gap: var(--space-2xs);">
         {#if wfDirection === 'two_way'}
-          <label style="display:flex; align-items:center; gap:6px; font-size:12px;">
+          <label style="display:flex; align-items:center; gap: var(--space-2xs); font-size:12px;">
             <input type="checkbox" bind:checked={wfTwoWayDelete} />
             <span>Authorize two-way deletion propagation</span>
           </label>
@@ -439,16 +435,16 @@
     {:else}
       <div class="devices-grid">
         {#each watchFolders as wf (wf.id)}
-          <div class="device-card">
-            <div class="device-card-head">
-              <div class="device-avatar-icon">📂</div>
+          <div class="device-row">
+            <div class="device-row-head">
+              <div class="device-avatar-icon">F</div>
               <div class="device-identity">
                 <span class="device-name">{wf.name}</span>
-                <span class="device-fingerprint">{wf.direction} · state: {wf.state}</span>
+                <span class="device-fingerprint">{wf.direction}, state: {wf.state}</span>
               </div>
               <button type="button" class="button ghost-danger small" on:click={() => removeWatch(wf)}>Remove</button>
             </div>
-            <div class="device-meta-row" style="flex-direction: column; gap: 4px;">
+            <div class="device-meta-row" style="flex-direction: column; gap: var(--space-2xs);">
               <div><span class="meta-lbl">Root:</span> <code style="font-size:11px; word-break:break-all;">{wf.localPath}</code></div>
               <div><span class="meta-lbl">Peer:</span> <span class="meta-val">{wf.peerDeviceId.slice(0, 12)}…</span> {#if wf.peerAddress}· {wf.peerAddress}{/if}</div>
               <div><span class="meta-lbl">Synced files:</span> <span class="meta-val">{wf.filesSynced}</span> {#if wf.twoWayDeleteAuthorized}· <strong>2-way delete enabled</strong>{/if}</div>
@@ -456,7 +452,7 @@
                 <div style="color: var(--danger); font-size: 11.5px;">Error: {wf.lastError}</div>
               {/if}
             </div>
-            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <div style="display:flex; flex-wrap:wrap; gap: var(--space-xs);">
               <button type="button" class="button primary small" disabled={!wf.enabled || wf.paused} on:click={() => syncWatchNow(wf)}>Sync Now</button>
               <button type="button" class="button secondary small" disabled={!wf.enabled} on:click={() => toggleWatchPause(wf)}>{wf.paused ? 'Resume' : 'Pause'}</button>
               <button type="button" class="button ghost small" on:click={() => toggleWatchEnabled(wf)}>{wf.enabled ? 'Disable' : 'Enable'}</button>
@@ -491,18 +487,18 @@
   .devices-view-container {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-md);
     width: 100%;
   }
 
   .pairing-alert-banner {
     background: var(--warning-subtle);
     border: 1.5px solid var(--warning-border);
-    border-radius: var(--radius-md, 10px);
-    padding: 14px 18px;
+    border-radius: 0;
+    padding: var(--space-sm) var(--space-md);
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: var(--space-md);
   }
 
   .alert-icon-box {
@@ -517,7 +513,7 @@
   .alert-text-col strong {
     font-size: 14px;
     display: block;
-    margin-bottom: 2px;
+    margin-bottom: var(--space-3xs);
   }
 
   .alert-text-col p {
@@ -528,24 +524,31 @@
 
   .alert-actions-row {
     display: flex;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .devices-header-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-sm);
-    padding: 20px 24px;
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--space-md) var(--space-lg);
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+
+  .header-text-group {
+    flex: 1 1 16rem;
+    min-width: 0;
   }
 
   .header-text-group h3 {
-    margin: 0 0 4px;
+    margin: 0 0 var(--space-2xs);
     font-size: 18px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .header-text-group p {
@@ -557,31 +560,32 @@
 
   .header-actions {
     display: flex;
-    gap: 8px;
+    gap: var(--space-xs);
+    flex-wrap: wrap;
   }
 
   /* DEVICES GRID */
   .devices-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 16px;
+    gap: var(--space-md);
   }
 
-  .device-card {
+  .device-row {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-sm);
-    padding: 18px 20px;
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--space-md) var(--space-md);
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-sm);
   }
 
-  .device-card-head {
+  .device-row-head {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .device-avatar-icon {
@@ -605,12 +609,12 @@
 
   .device-name {
     font-size: 14px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--text-primary);
   }
 
   .device-fingerprint {
-    font-family: monospace;
+    font-family: var(--font-ui);
     font-size: 11px;
     color: var(--text-muted);
   }
@@ -628,15 +632,45 @@
   .device-meta-row {
     display: flex;
     justify-content: space-between;
-    padding: 8px 12px;
+    padding: var(--space-xs) var(--space-sm);
     background: var(--bg-surface-elevated);
-    border-radius: var(--radius-sm, 6px);
+    border-radius: 0;
     font-size: 11.5px;
   }
 
   .meta-lbl {
     color: var(--text-muted);
-    margin-right: 4px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    margin-right: var(--space-2xs);
+  }
+
+  /* Watch-folder field grid: wide enough columns that every label fits on one
+     line, so the controls in a row share a baseline. */
+  .wf-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-xs);
+    padding: var(--space-sm);
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: 0;
+  }
+
+  @media (max-width: 1180px) {
+    .wf-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 820px) {
+    .wf-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .wf-grid > div {
+    min-width: 0;
   }
 
   .meta-val {
@@ -646,27 +680,27 @@
 
   .auto-approve-toggle-box {
     border-top: 1px solid var(--border-subtle);
-    padding-top: 12px;
+    padding-top: var(--space-sm);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-xs);
   }
 
   .device-policy-rules {
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm, 8px);
-    padding: 10px 12px;
+    border-radius: 0;
+    padding: var(--space-xs) var(--space-sm);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .policy-field {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-xs);
     font-size: 12px;
     color: var(--text-secondary);
   }
@@ -674,7 +708,7 @@
   .policy-check {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-xs);
     font-size: 11.5px;
     color: var(--text-secondary);
     cursor: pointer;
@@ -683,14 +717,14 @@
   .toggle-label {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
+    gap: var(--space-xs);
     cursor: pointer;
   }
 
   .toggle-label input {
     width: 16px;
     height: 16px;
-    margin-top: 2px;
+    margin-top: var(--space-3xs);
     accent-color: var(--accent);
     cursor: pointer;
   }
@@ -712,24 +746,20 @@
   .devices-empty-guide {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-sm);
-    padding: 36px 32px;
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--space-xl) var(--space-lg);
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 14px;
-  }
-
-  .empty-icon-shield {
-    font-size: 40px;
+    gap: var(--space-sm);
   }
 
   .devices-empty-guide h3 {
     margin: 0;
     font-size: 18px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .empty-intro {
@@ -743,31 +773,27 @@
   .guide-cards-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
+    gap: var(--space-md);
     width: 100%;
     max-width: 780px;
-    margin-top: 12px;
+    margin-top: var(--space-sm);
     text-align: left;
   }
 
   @media (max-width: 750px) {
     .guide-cards-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 
   .guide-card {
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md, 10px);
-    padding: 16px;
+    border-radius: 0;
+    padding: var(--space-md);
     display: flex;
     flex-direction: column;
-    gap: 6px;
-  }
-
-  .guide-icon {
-    font-size: 20px;
+    gap: var(--space-2xs);
   }
 
   .guide-card strong {
@@ -783,16 +809,16 @@
   }
 
   .how-to-pair-box {
-    margin-top: 12px;
-    padding: 10px 18px;
-    border-radius: 999px;
+    margin-top: var(--space-sm);
+    padding: var(--space-xs) var(--space-md);
+    border-radius: 0;
     background: var(--accent-subtle);
     font-size: 12.5px;
     color: var(--accent);
   }
 
   .loading-state {
-    padding: 36px;
+    padding: var(--space-xl);
     text-align: center;
     color: var(--text-muted);
   }

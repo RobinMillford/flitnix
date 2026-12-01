@@ -46,15 +46,18 @@ func main() {
 		Title:       "Flitnix",
 		Width:       1024,
 		Height:      768,
+		MinWidth:    640,
+		MinHeight:   480,
 		StartHidden: startHidden,
 		AssetServer: &assetserver.Options{
 			Assets:  assets,
 			Handler: app.assetPreviewHandler(),
 		},
-		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
+		BackgroundColour: &options.RGBA{R: 248, G: 248, B: 245, A: 1},
 		DragAndDrop:      &options.DragAndDrop{EnableFileDrop: true},
 		Linux:            &linux.Options{Icon: appIcon},
 		Mac: &mac.Options{
+			TitleBar:   mac.TitleBarDefault(),
 			OnFileOpen: app.onMacFileOpen,
 		},
 		SingleInstanceLock: &options.SingleInstanceLock{

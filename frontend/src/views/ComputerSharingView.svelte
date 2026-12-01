@@ -143,10 +143,10 @@
 
   function osIcon(os: string): string {
     switch ((os || '').toLowerCase()) {
-      case 'windows': return '🪟'
-      case 'darwin': return '🍎'
-      case 'linux': return '🐧'
-      default: return '💻'
+      case 'windows': return 'W'
+      case 'darwin': return 'M'
+      case 'linux': return 'L'
+      default: return 'C'
     }
   }
 
@@ -285,14 +285,14 @@
       <div class="peer-pill-row">
         <span class="peer-status-chip" class:online={!!serverAddress}>
           <span class="dot"></span>
-          {serverAddress ? `🔒 TLS 1.3 Pinned + HTTP on ${serverAddress}` : 'Starting local peer listener…'}
+          {serverAddress ? ` TLS 1.3 Pinned + HTTP on ${serverAddress}` : 'Starting local peer listener…'}
         </span>
         {#if localPeerInfo?.requireEncrypted}
           <span class="trust-badge trusted" title="Desktop peer transfers always use TLS 1.3 with Ed25519 host identity verification">Encrypted Required</span>
         {/if}
         {#if localPeerInfo}
           <span class="peer-fp-chip tabular" title="Cryptographic Ed25519 Host ID">
-            {osIcon(localPeerInfo.os)} {localPeerInfo.deviceName} · ID {localPeerInfo.fingerprint}
+            {osIcon(localPeerInfo.os)} {localPeerInfo.deviceName}, ID {localPeerInfo.fingerprint}
           </span>
         {/if}
       </div>
@@ -327,7 +327,6 @@
       <section class="peer-card">
         <div class="card-head">
           <div>
-            <span class="eyebrow">Nearby LAN Discovery</span>
             <h3>Computers on This Network</h3>
           </div>
           <span class="count-badge">{nearbyPeers.length}</span>
@@ -350,19 +349,19 @@
                     {#if peer.trusted}
                       <span class="trust-badge trusted">Trusted</span>
                     {:else if peer.nameConflictWarning}
-                      <span class="trust-badge conflict">⚠ Spoofed Name Risk (Unverified)</span>
+                      <span class="trust-badge conflict">! Spoofed Name Risk (Unverified)</span>
                     {:else}
                       <span class="trust-badge">Unverified Hint</span>
                     {/if}
                   </div>
                   <span class="peer-sub tabular">
-                    {osLabel(peer.os)} · {peer.address}:{peer.port} · ID {shortFp(peer.hostId)}
+                    {osLabel(peer.os)}, {peer.address}:{peer.port}, ID {shortFp(peer.hostId)}
                   </span>
                 </div>
               </div>
               <div class="peer-item-actions">
                 <button type="button" class="button primary small" on:click={() => selectDiscoveredPeer(peer)}>
-                  {selectedPeer?.hostId === peer.hostId ? 'Selected ✓' : 'Select'}
+                  {selectedPeer?.hostId === peer.hostId ? 'Selected ' : 'Select'}
                 </button>
                 {#if !peer.trusted}
                   <button type="button" class="button ghost small" on:click={() => { selectDiscoveredPeer(peer); handlePairSelected() }}>
@@ -383,8 +382,7 @@
       <section class="peer-card">
         <div class="card-head">
           <div>
-            <span class="eyebrow">Receive From Another Computer</span>
-            <h3>This Computer's 6-Digit Share Code</h3>
+            <h3>This Computer’s 6-Digit Share Code</h3>
           </div>
           {#if shortCode?.code && !shortCode.used && !shortCode.expired}
             <button type="button" class="button ghost small" on:click={() => regenerateShortCodeAction(shortCode?.sessionKey || '')}>
@@ -399,7 +397,7 @@
         {#if shortCode?.code && !shortCode.used && !shortCode.expired}
           <div class="code-share-box">
             <strong class="code-digits tabular">{shortCode.code.slice(0, 3)} {shortCode.code.slice(3)}</strong>
-            <span class="peer-sub">Enter on another desktop (works even in Hidden or Trusted Only mode). Single-use · 3 min TTL.</span>
+            <span class="peer-sub">Enter on another desktop (works even in Hidden or Trusted Only mode). Single-use, 3 min TTL.</span>
           </div>
         {:else}
           <div class="empty-box">
@@ -412,7 +410,6 @@
       <section class="peer-card">
         <div class="card-head">
           <div>
-            <span class="eyebrow">Direct Connection &amp; Code Fallback</span>
             <h3>Connect Manually by Address</h3>
           </div>
         </div>
@@ -434,7 +431,7 @@
           </label>
 
           <label class="field-lbl">
-            <span>6-Digit Connection Code (optional — works in Hidden mode)</span>
+            <span>6-Digit Connection Code (optional, works in Hidden mode)</span>
             <input
               type="text"
               class="text-input tabular"
@@ -471,7 +468,6 @@
       <section class="peer-card">
         <div class="card-head">
           <div>
-            <span class="eyebrow">Send to Computer</span>
             <h3>Files &amp; Folders to Send</h3>
           </div>
           <span class="target-pill">Target: {activeTargetLabel}</span>
@@ -505,14 +501,14 @@
           <button type="button" class="button primary full-width" disabled={!canSend} on:click={handleSend}>
             {sending ? 'Starting Transfer…' : `Send ${stagedPaths.length} ${stagedPaths.length === 1 ? 'Item' : 'Items'} Over TLS 1.3`}
           </button>
-          <div style="display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap;">
+          <div style="display:flex; gap: var(--space-xs); align-items:center; margin-top: var(--space-xs); flex-wrap:wrap;">
             <input type="datetime-local" class="text-input" bind:value={scheduleTimeLocal} aria-label="Schedule transfer date and time" style="flex:1 1 190px;" />
             <button type="button" class="button secondary small" disabled={!canSend || schedulingBusy} on:click={handleScheduleTransfer}>
               {schedulingBusy ? 'Scheduling…' : 'Schedule Transfer'}
             </button>
           </div>
           {#if scheduleError}
-            <div class="error-box" style="margin-top:8px;">{scheduleError}</div>
+            <div class="error-box" style="margin-top: var(--space-xs);">{scheduleError}</div>
           {/if}
         {:else}
           <div class="empty-box">
@@ -525,7 +521,6 @@
       <section class="peer-card">
         <div class="card-head">
           <div>
-            <span class="eyebrow">Outbound Transfers</span>
             <h3>Desktop Transfer Activity</h3>
           </div>
           {#if peerTransfers.some((j) => ['completed', 'failed', 'canceled'].includes(j.state))}
@@ -549,9 +544,9 @@
               />
               <div class="job-meta tabular">
                 <span>
-                  {formatBytes(job.sentBytes)} / {formatBytes(job.totalBytes)} · {job.completedItems}/{job.totalItems} items
+                  {formatBytes(job.sentBytes)} / {formatBytes(job.totalBytes)}, {job.completedItems}/{job.totalItems} items
                   {#if job.state === 'transferring' && job.speed > 0}
-                    · {speed(job.speed)} · ETA {calcEta(job.sentBytes, job.totalBytes, job.speed)}
+                   , {speed(job.speed)}, ETA {calcEta(job.sentBytes, job.totalBytes, job.speed)}
                   {/if}
                 </span>
                 {#if !['completed', 'failed', 'canceled'].includes(job.state)}
@@ -577,7 +572,6 @@
       <section class="peer-card">
         <div class="card-head">
           <div>
-            <span class="eyebrow">Scheduled Transfers</span>
             <h3>Queued Future Transfers</h3>
           </div>
           <span class="count-badge">{scheduledTransfers.length}</span>
@@ -618,7 +612,6 @@
         <section class="peer-card">
           <div class="card-head">
             <div>
-              <span class="eyebrow">Incoming Requests</span>
               <h3>Awaiting Your Approval</h3>
             </div>
             <span class="count-badge">{pending.length + pendingBatches.length}</span>
@@ -627,7 +620,7 @@
             <div class="incoming-row">
               <div>
                 <strong>{u.name}</strong>
-                <span class="peer-sub tabular">{formatBytes(u.size)} · {u.trustedDevice ? (u.deviceName || 'Trusted Peer') : 'Untrusted Peer'}</span>
+                <span class="peer-sub tabular">{formatBytes(u.size)}, {u.trustedDevice ? (u.deviceName || 'Trusted Peer') : 'Untrusted Peer'}</span>
               </div>
               <div class="peer-item-actions">
                 <button type="button" class="button success small" on:click={() => decide(u, true)} disabled={isBusy(`approve:${u.id}`)}>Approve</button>
@@ -639,7 +632,7 @@
             <div class="incoming-row">
               <div>
                 <strong>{b.rootName || `${b.totalItemCount} files`}</strong>
-                <span class="peer-sub tabular">{formatBytes(b.declaredTotalBytes)} · {b.trustedDevice ? (b.deviceName || 'Trusted Peer') : 'Untrusted Peer'}</span>
+                <span class="peer-sub tabular">{formatBytes(b.declaredTotalBytes)}, {b.trustedDevice ? (b.deviceName || 'Trusted Peer') : 'Untrusted Peer'}</span>
               </div>
               <div class="peer-item-actions">
                 <button type="button" class="button success small" on:click={() => decideBatch(b, true)} disabled={isBusy(`approve-batch:${b.id}`)}>Approve</button>
@@ -656,13 +649,13 @@
   {#if pairingSasPrompt}
     <div class="global-pairing-overlay" role="dialog" aria-modal="true" aria-label="Confirm Computer Pairing Code">
       <div class="global-pairing-modal">
-        <div class="global-pairing-badge">🔐 Verify Remote Computer SAS</div>
-        <h3>Pairing with {pairingSasPrompt.peerName || 'Remote Computer'}</h3>
+        
+        <h3>Pairing with {pairingSasPrompt.peerName || 'Remote Computer'}</h3><div class="global-pairing-badge"> Verify Remote Computer SAS</div>
         <p>Confirm this 6-digit code matches the approval prompt on the remote desktop before trusting:</p>
         <div class="global-pairing-sas tabular">{pairingSasPrompt.sas}</div>
         <div class="global-pairing-actions">
           <button type="button" class="button success" on:click={() => resolvePairSasAction(pairingSasPrompt?.requestId || '', true)}>
-            Codes Match — Pair
+            Codes Match, Pair
           </button>
           <button type="button" class="button danger" on:click={() => resolvePairSasAction(pairingSasPrompt?.requestId || '', false)}>
             Cancel
@@ -677,30 +670,31 @@
   .computer-sharing-view {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: var(--space-md);
   }
 
   .peer-hero-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    padding: 20px 24px;
+    border-radius: 0;
+    padding: var(--space-md) var(--space-lg);
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    gap: 20px;
+    gap: var(--space-md);
     flex-wrap: wrap;
   }
 
   .peer-hero-left {
     flex: 1;
-    min-width: 280px;
+    min-width: min(280px, 100%);
   }
 
   .peer-hero-left h2 {
-    margin: 10px 0 6px;
+    text-wrap: balance;
+    margin: var(--space-xs) 0 var(--space-2xs);
     font-size: 20px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .peer-hero-left p {
@@ -713,18 +707,18 @@
   .peer-pill-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-xs);
     align-items: center;
   }
 
   .peer-status-chip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 999px;
+    gap: var(--space-2xs);
+    padding: var(--space-2xs) var(--space-xs);
+    border-radius: 0;
     font-size: 11.5px;
-    font-weight: 600;
+    font-weight: 500;
     background: var(--bg-surface-elevated);
     color: var(--text-secondary);
   }
@@ -747,9 +741,9 @@
 
   .peer-fp-chip {
     font-size: 11.5px;
-    font-weight: 600;
-    padding: 4px 10px;
-    border-radius: 999px;
+    font-weight: 500;
+    padding: var(--space-2xs) var(--space-xs);
+    border-radius: 0;
     background: var(--accent-subtle);
     color: var(--accent);
   }
@@ -758,13 +752,13 @@
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 10px;
+    gap: var(--space-xs);
   }
 
   .vis-pills-group {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .vis-btn {
@@ -772,84 +766,91 @@
     background: var(--bg-surface-elevated);
     color: var(--text-secondary);
     font-size: 11.5px;
-    font-weight: 600;
-    padding: 5px 10px;
-    border-radius: 999px;
+    font-weight: 500;
+    padding: var(--space-2xs) var(--space-xs);
+    border-radius: 0;
     cursor: pointer;
   }
 
   .vis-btn.active {
     background: var(--accent);
-    color: #fff;
+    color: var(--color-paper);
     border-color: var(--accent);
   }
 
   .hero-btn-row {
     display: flex;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
   }
 
   .peer-workspace-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
+    gap: var(--space-md);
   }
 
   @media (max-width: 960px) {
     .peer-workspace-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 
   .peer-col {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-md);
+  }
+
+  /* The last card in each column absorbs the leftover height, so the two
+     columns finish on the same line instead of ending ragged. */
+  .peer-col > .peer-card:last-child {
+    flex: 1 1 auto;
   }
 
   .peer-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    padding: 18px 20px;
+    border-radius: 0;
+    padding: var(--space-md) var(--space-md);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .card-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .eyebrow {
     font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: normal;
     color: var(--accent);
   }
 
   .card-head h3 {
-    margin: 2px 0 0;
+    margin: var(--space-3xs) 0 0;
     font-size: 15.5px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .count-badge, .target-pill {
     font-size: 11.5px;
-    font-weight: 700;
-    padding: 3px 9px;
-    border-radius: 999px;
+    font-weight: 500;
+    padding: var(--space-3xs) var(--space-xs);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     color: var(--text-secondary);
   }
 
   .info-banner {
-    padding: 10px 12px;
-    border-radius: 8px;
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: 0;
     background: var(--warning-subtle);
     color: var(--text-primary);
     font-size: 12px;
@@ -859,16 +860,16 @@
   .peers-list, .jobs-list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-xs);
   }
 
   .peer-item {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
-    padding: 12px;
-    border-radius: 10px;
+    gap: var(--space-sm);
+    padding: var(--space-sm);
+    border-radius: 0;
     border: 1px solid var(--border-subtle);
     background: var(--bg-surface-elevated);
   }
@@ -881,7 +882,7 @@
   .peer-item-main {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-xs);
     min-width: 0;
   }
 
@@ -906,7 +907,7 @@
   .peer-name-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
     flex-wrap: wrap;
   }
 
@@ -917,9 +918,9 @@
 
   .trust-badge {
     font-size: 10px;
-    font-weight: 700;
-    padding: 1px 6px;
-    border-radius: 999px;
+    font-weight: 500;
+    padding: 1px var(--space-2xs);
+    border-radius: 0;
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
     color: var(--text-secondary);
@@ -933,28 +934,28 @@
 
   .peer-item-actions {
     display: flex;
-    gap: 6px;
+    gap: var(--space-2xs);
     flex-shrink: 0;
   }
 
   .manual-form {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-xs);
   }
 
   .field-lbl {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-2xs);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-secondary);
   }
 
   .input-row, .picker-row {
     display: flex;
-    gap: 8px;
+    gap: var(--space-xs);
     align-items: center;
   }
 
@@ -974,7 +975,7 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2xs);
     max-height: 180px;
     overflow-y: auto;
   }
@@ -982,15 +983,15 @@
   .staged-row {
     display: flex;
     flex-direction: column;
-    padding: 7px 10px;
-    border-radius: 8px;
+    padding: var(--space-xs) var(--space-xs);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
   }
 
   .staged-name {
     font-size: 12.5px;
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .staged-path {
@@ -1002,32 +1003,32 @@
   }
 
   .tofu-verify-box {
-    padding: 10px 12px;
-    border-radius: 8px;
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: 0;
     border: 1px solid var(--accent);
     background: var(--accent-subtle);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2xs);
     font-size: 12px;
   }
 
   .tofu-check {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
     cursor: pointer;
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .job-item, .incoming-row {
-    padding: 10px 12px;
-    border-radius: 10px;
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .incoming-row {
@@ -1040,13 +1041,13 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-xs);
     font-size: 12px;
   }
 
   .job-state {
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--accent);
   }
 
@@ -1059,8 +1060,8 @@
   }
 
   .empty-box {
-    padding: 14px;
-    border-radius: 8px;
+    padding: var(--space-sm);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     font-size: 12.5px;
     color: var(--text-muted);
@@ -1068,8 +1069,8 @@
   }
 
   .error-box {
-    padding: 8px 10px;
-    border-radius: 6px;
+    padding: var(--space-xs) var(--space-xs);
+    border-radius: 0;
     background: var(--danger-subtle);
     color: var(--danger-text);
     font-size: 12px;
@@ -1083,16 +1084,16 @@
   .code-share-box {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 12px 14px;
-    border-radius: 10px;
+    gap: var(--space-2xs);
+    padding: var(--space-sm) var(--space-sm);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     border: 1px dashed var(--accent);
   }
 
   .code-digits {
     font-size: 24px;
-    letter-spacing: 0.14em;
+    letter-spacing: normal;
     color: var(--accent);
   }
 </style>

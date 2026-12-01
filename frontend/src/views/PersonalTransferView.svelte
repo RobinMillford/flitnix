@@ -266,7 +266,7 @@
     return ['starting', 'transferring', 'finalizing', 'paused'].includes(d.state)
   }
   function downloadStateLabel(d: main.DownloadView): string {
-    if (d.state === 'paused') return `Paused — ${formatBytes(d.written)} of ${formatBytes(d.size)}`
+    if (d.state === 'paused') return `Paused, ${formatBytes(d.written)} of ${formatBytes(d.size)}`
     if (d.state === 'starting') return 'Starting…'
     if (d.state === 'finalizing') return 'Finishing…'
     return d.state
@@ -288,8 +288,8 @@
   }
   function batchStateLabel(b: main.BatchView): string {
     const item = currentItem(b)
-    if (b.state === 'paused') return 'Paused — partial bytes saved'
-    if (b.state === 'interrupted') return item ? `Interrupted on ${item.displayName} — ready to resume` : 'Interrupted — ready to resume'
+    if (b.state === 'paused') return 'Paused, partial bytes saved'
+    if (b.state === 'interrupted') return item ? `Interrupted on ${item.displayName}, ready to resume` : 'Interrupted, ready to resume'
     if (b.state === 'completed' && b.skippedCount && b.skippedCount > 0) {
       return `Completed (${b.skippedCount} duplicate${b.skippedCount === 1 ? '' : 's'} skipped)`
     }
@@ -301,7 +301,7 @@
     switch (u.state) {
       case 'uploading': return u.resumable ? 'Resuming' : 'Uploading'
       case 'paused': return 'Paused'
-      case 'interrupted': return 'Interrupted — ready to resume'
+      case 'interrupted': return 'Interrupted, ready to resume'
       case 'approved': return 'Approved'
       case 'pending': return 'Pending'
       case 'completed': return 'Completed'
@@ -364,7 +364,7 @@
 
             {#if currentNetwork && interfaces.length > 0 && networkState?.status !== 'no_network'}
               <span class="hub-network-chip">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
                   <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
                   <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
@@ -383,7 +383,7 @@
               title="Refresh network status"
               aria-label="Refresh network status"
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
               </svg>
             </button>
@@ -442,10 +442,10 @@
             </div>
           {/if}
 
-          <div class="network-details-drawer" style="margin-top: 10px;">
-            <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end;">
+          <div class="network-details-drawer" style="margin-top: var(--space-xs);">
+            <div style="display:flex; flex-wrap:wrap; gap: var(--space-sm); align-items:flex-end;">
               <div style="min-width:140px; flex:1;">
-                <label for="session-pin-input" style="font-size:11.5px; font-weight:600; display:block; margin-bottom:4px;">Access PIN (Optional)</label>
+                <label for="session-pin-input" style="font-size:11.5px; font-weight: 500; display:block; margin-bottom: var(--space-2xs);">Access PIN (Optional)</label>
                 <input
                   id="session-pin-input"
                   type="password"
@@ -456,7 +456,7 @@
                 />
               </div>
               <div style="min-width:130px;">
-                <label for="session-dl-limit" style="font-size:11.5px; font-weight:600; display:block; margin-bottom:4px;">Download Limit</label>
+                <label for="session-dl-limit" style="font-size:11.5px; font-weight: 500; display:block; margin-bottom: var(--space-2xs);">Download Limit</label>
                 <select id="session-dl-limit" class="text-input compact" bind:value={sessionMaxDownloads}>
                   <option value={0}>Unlimited</option>
                   <option value={1}>1-Time Self-Destruct</option>
@@ -466,7 +466,7 @@
                 </select>
               </div>
               <div style="min-width:130px;">
-                <label for="session-expiry-select" style="font-size:11.5px; font-weight:600; display:block; margin-bottom:4px;">Session Expiry</label>
+                <label for="session-expiry-select" style="font-size:11.5px; font-weight: 500; display:block; margin-bottom: var(--space-2xs);">Session Expiry</label>
                 <select id="session-expiry-select" class="text-input compact" bind:value={sessionDurationMinutes}>
                   <option value={0}>Default (10m idle)</option>
                   <option value={5}>5 Minutes</option>
@@ -482,7 +482,7 @@
         <div class="hub-action-col">
           <div class="hub-action-box">
             <div class="action-icon-circle">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <rect x="2" y="2" width="20" height="8" rx="2" ry="2"/>
                 <rect x="2" y="14" width="20" height="8" rx="2" ry="2"/>
                 <line x1="6" y1="6" x2="6.01" y2="6"/>
@@ -532,7 +532,7 @@
           </div>
           <span class="qr-caption">Scan with phone camera</span>
           {#if shortCode}
-            <div class="short-code-card" aria-label="6-digit one-time connection code">
+            <div class="short-code-block" aria-label="6-digit one-time connection code">
               <div class="short-code-head">
                 <span>One-time code</span>
                 {#if shortCode.active}
@@ -583,16 +583,16 @@
             {/if}
             {#if qrUseHttps && localHttpsStatus?.active}
               <span class="hub-status-chip ready" title="TLS 1.3 encrypted local HTTPS origin (Local Root CA)">
-                🔒 Local HTTPS (TLS 1.3)
+                 Local HTTPS (TLS 1.3)
               </span>
             {:else}
               <span class="hub-network-chip" title="Unencrypted local network HTTP for zero-install QR scanning">
-                LAN HTTP
+                Local HTTP
               </span>
             {/if}
-            <span class="muted" style="font-size: 12px;">Port 43821 · Ephemeral Token</span>
+            <span class="muted" style="font-size: 12px;">Port 43821, Ephemeral Token</span>
             {#if sessions[0]?.pinRequired}
-              <span class="hub-status-chip ready" title="Phone/browser must verify the session PIN before accessing files">🔐 PIN Protected</span>
+              <span class="hub-status-chip ready" title="Phone/browser must verify the session PIN before accessing files"> PIN Protected</span>
             {/if}
             {#if (sessions[0]?.maxDownloads ?? 0) > 0}
               <span class="hub-network-chip" title="Completed and remaining download allowance for this session">
@@ -611,7 +611,7 @@
               title="Refresh network status"
               aria-label="Refresh network status"
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
               </svg>
             </button>
@@ -641,13 +641,13 @@
           </div>
 
           {#if localHttpsStatus?.active}
-            <div class="active-controls-row" style="margin-bottom: 6px;">
+            <div class="active-controls-row" style="margin-bottom: var(--space-2xs);">
               <button
                 type="button"
                 class="button {qrUseHttps ? 'primary' : 'ghost'} small"
                 on:click={() => toggleQrHttpsAction(!qrUseHttps)}
               >
-                {qrUseHttps ? 'Using Local HTTPS QR (Switch to LAN HTTP)' : 'Use Local HTTPS QR (PWA / TLS 1.3)'}
+                {qrUseHttps ? 'Using Local HTTPS QR (Switch to Local HTTP)' : 'Use Local HTTPS QR (PWA / TLS 1.3)'}
               </button>
               {#if localHttpsStatus.caDownloadUrl}
                 <button
@@ -771,7 +771,7 @@
           <div class="transfer-card outgoing">
             <div class="transfer-card-header">
               <div class="transfer-direction-badge outgoing">
-                <span>↗ Sending to Phone</span>
+                <span>Sending to Phone</span>
               </div>
               <span class="transfer-meta-rate tabular">{speed(d.speed)}</span>
             </div>
@@ -787,7 +787,7 @@
               <span class="transfer-bytes tabular">
                 {formatBytes(d.written)} of {formatBytes(d.size)}
                 {#if calcEta(d.written, d.size, d.speed)}
-                  · ETA {calcEta(d.written, d.size, d.speed)}
+                 , ETA {calcEta(d.written, d.size, d.speed)}
                 {/if}
               </span>
               <span class="transfer-substatus">{downloadStateLabel(d)}</span>
@@ -800,7 +800,7 @@
           <div class="transfer-card incoming">
             <div class="transfer-card-header">
               <div class="transfer-direction-badge incoming">
-                <span>↙ Receiving Batch from Phone</span>
+                <span>P Receiving Batch from Phone</span>
               </div>
               <div class="header-right-actions">
                 {#if b.items.length > 1}
@@ -853,7 +853,7 @@
                   >
                     <span class="queue-drag-handle" title="Drag to reorder">⋮⋮</span>
                     <span class="queue-item-name" title={it.displayName}>{it.displayName}</span>
-                    <span class="queue-item-meta tabular">{formatBytes(it.transferred)}/{formatBytes(it.declaredSize)} · {it.state}</span>
+                    <span class="queue-item-meta tabular">{formatBytes(it.transferred)}/{formatBytes(it.declaredSize)}, {it.state}</span>
                     <div class="queue-item-actions">
                       {#if it.state === 'queued' || it.state === 'interrupted'}
                         <button type="button" class="button ghost small" on:click={() => prioritizeBatchItem(b.id, it.id)} disabled={isBusy(`prio-item:${b.id}:${it.id}`)}>Next</button>
@@ -876,7 +876,7 @@
           <div class="transfer-card incoming">
             <div class="transfer-card-header">
               <div class="transfer-direction-badge incoming">
-                <span>↙ Receiving from Phone</span>
+                <span>P Receiving from Phone</span>
               </div>
               <div class="header-right-actions">
                 <span class="transfer-meta-rate tabular">{speed(u.speed)}</span>
@@ -899,7 +899,7 @@
               <span class="transfer-bytes tabular">
                 {formatBytes(u.uploaded)} of {formatBytes(u.size)}
                 {#if calcEta(u.uploaded, u.size, u.speed)}
-                  · ETA {calcEta(u.uploaded, u.size, u.speed)}
+                 , ETA {calcEta(u.uploaded, u.size, u.speed)}
                 {/if}
               </span>
               <span class="transfer-substatus">{uploadStateLabel(u)}</span>
@@ -917,8 +917,7 @@
       <div class="column-card drop-target-box">
         <div class="card-head-row">
           <div>
-            <span class="eyebrow-accent">Send to Phone</span>
-            <h3>Shared Files & Folders</h3>
+            <h3>Send to phone</h3>
           </div>
           <span class="count-pill">{totalSharedFiles}</span>
         </div>
@@ -927,7 +926,7 @@
         <!-- Drop & Pick Area -->
         <div class="drop-zone-interactive">
           <div class="drop-zone-icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
               <polyline points="17 8 12 3 7 8"/>
               <line x1="12" y1="3" x2="12" y2="15"/>
@@ -960,18 +959,18 @@
               on:click={openMediaOptimizer}
               disabled={picking || pickingFolder || mediaPreparing}
             >
-              🎛 Optimize Media…
+              O Optimize Media…
             </button>
           </div>
         </div>
 
         {#if mediaOptOpen}
-          <div class="card" style="margin-top: 12px; padding: 14px; border: 1px solid var(--border-base); border-radius: 10px; background: var(--bg-surface-elevated);">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+          <div class="media-options" style="margin-top: var(--space-sm); padding: var(--space-sm); border: 1px solid var(--border-base); border-radius: 0; background: var(--bg-surface-elevated);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap: var(--space-xs); margin-bottom: var(--space-xs);">
               <strong>Consent-Based Media Optimization ({mediaOptPaths.length} file(s))</strong>
               <button type="button" class="button ghost small" on:click={() => { mediaOptOpen = false; mediaOptPaths = [] }}>Cancel</button>
             </div>
-            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px;">
+            <div style="display:flex; flex-wrap:wrap; gap: var(--space-xs); align-items:center; margin-bottom: var(--space-xs);">
               <label for="desktop-media-preset" style="font-size:12.5px; color:var(--text-secondary);">Quality / Format:</label>
               <select
                 id="desktop-media-preset"
@@ -980,7 +979,7 @@
                 value={mediaOptPreset}
                 on:change={(e) => updateMediaPreset((e.currentTarget as HTMLSelectElement).value)}
               >
-                <option value="original">Original Quality (Recommended — Byte-Identical)</option>
+                <option value="original">Original Quality (Recommended, Byte-Identical)</option>
                 <option value="smaller_jpeg">Smaller JPEG (Images, Quality ~82)</option>
                 <option value="resize_1920">Image Resize (Max 1920px JPEG)</option>
                 <option value="heic_to_jpeg" disabled={mediaCaps ? !mediaCaps.supportsHeic : false}>
@@ -996,23 +995,23 @@
             </div>
 
             {#if mediaEstimate}
-              <div style="font-size:12.5px; display:flex; flex-direction:column; gap:6px; margin-bottom:10px;">
+              <div style="font-size:12.5px; display:flex; flex-direction:column; gap: var(--space-2xs); margin-bottom: var(--space-xs);">
                 <div>
                   <strong>Estimated Output:</strong> {formatBytes(mediaEstimate.totalEstimatedBytes)}
                   (from {formatBytes(mediaEstimate.totalOriginalBytes)}
                   {#if mediaEstimate.totalReductionPercent > 0}
-                    · ~{mediaEstimate.totalReductionPercent.toFixed(0)}% smaller
+                   , ~{mediaEstimate.totalReductionPercent.toFixed(0)}% smaller
                   {/if})
                 </div>
                 {#if mediaEstimate.qualityWarning}
-                  <div style="color: var(--warning-text);">⚠ {mediaEstimate.qualityWarning}</div>
+                  <div style="color: var(--warning-text);">! {mediaEstimate.qualityWarning}</div>
                 {/if}
                 {#if mediaEstimate.metadataWarning}
-                  <div style="color: var(--warning-text);">⚠ {mediaEstimate.metadataWarning}</div>
+                  <div style="color: var(--warning-text);">! {mediaEstimate.metadataWarning}</div>
                 {/if}
                 <div style="color: var(--text-secondary);">Originals are never modified or overwritten; converted copies use temporary storage only.</div>
                 {#each mediaEstimate.items as item (item.inputPath)}
-                  <div style="display:flex; justify-content:space-between; gap:8px; padding:4px 8px; background:var(--bg-surface); border-radius:6px;">
+                  <div style="display:flex; justify-content:space-between; gap: var(--space-xs); padding: var(--space-2xs) var(--space-xs); background:var(--bg-surface); border-radius: 0;">
                     <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{item.fileName} → <code>{item.outputFormat}</code> ({item.outputResolution})</span>
                     <span class="tabular" style="white-space:nowrap;">
                       {#if !item.supported}
@@ -1027,10 +1026,10 @@
             {/if}
 
             {#if mediaError}
-              <div style="color:var(--danger); font-size:12px; margin-bottom:8px;">{mediaError}</div>
+              <div style="color:var(--danger); font-size:12px; margin-bottom: var(--space-xs);">{mediaError}</div>
             {/if}
 
-            <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <div style="display:flex; justify-content:flex-end; gap: var(--space-xs);">
               <button type="button" class="button primary small" disabled={mediaPreparing} on:click={confirmMediaShare}>
                 {mediaPreparing ? 'Preparing…' : 'Confirm & Share'}
               </button>
@@ -1128,7 +1127,7 @@
                 <span class="file-ext-chip folder">DIR</span>
                 <div class="item-details">
                   <span class="item-name" title={s.rootName || s.name}>{s.rootName || s.name}</span>
-                  <span class="item-size tabular">{s.itemCount} items · {formatBytes(s.totalBytes)}</span>
+                  <span class="item-size tabular">{s.itemCount} items, {formatBytes(s.totalBytes)}</span>
                 </div>
                 <button
                   type="button"
@@ -1157,10 +1156,9 @@
       <div class="column-card inbox-card">
         <div class="card-head-row">
           <div>
-            <span class="eyebrow-blue">Receive from Phone</span>
-            <h3>Approval Inbox</h3>
+            <h3>Receive from phone</h3>
           </div>
-          <div style="display: flex; align-items: center; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: var(--space-xs);">
             {#if storageStatus}
               <span class="storage-pill {storageStatus.status === 'critical' ? 'danger' : storageStatus.status === 'low' ? 'warn' : ''}" title="Available receive disk space">
                 {storageStatus.available ? `${formatBytes(storageStatus.headroomBytes)} free` : 'Disk space unknown'}
@@ -1175,7 +1173,7 @@
           {#each pending as u (u.id)}
             <div class="inbox-request-item" class:storage-blocked={u.storageFits === false}>
               <div class="request-device">
-                <span class="request-device-icon" aria-hidden="true">{u.trustedDevice ? '📱' : '↙'}</span>
+                <span class="request-device-icon" aria-hidden="true">{u.trustedDevice ? 'P' : 'P'}</span>
                 <div class="request-device-text">
                   <strong>{u.deviceName || (u.trustedDevice ? 'Trusted Device' : 'QR Session')}</strong>
                   <span class="request-device-status">
@@ -1190,11 +1188,11 @@
                 {/if}
                 <strong title={u.name}>{u.name}</strong>
                 <span class="tabular">
-                  {formatBytes(u.size)} · Pending Approval
+                  {formatBytes(u.size)}, Pending Approval
                   {#if u.storageFits === false}
-                    · <strong class="storage-warn-inline">Insufficient disk space</strong>
+                   , <strong class="storage-warn-inline">Insufficient disk space</strong>
                   {:else if storageStatus?.available}
-                    · Fits on disk
+                   , Fits on disk
                   {/if}
                 </span>
                 {#if u.approvalReason}
@@ -1228,7 +1226,7 @@
           {#each pendingBatches as b (b.id)}
             <div class="inbox-request-item batch-item" class:storage-blocked={b.storageFits === false}>
               <div class="request-device">
-                <span class="request-device-icon" aria-hidden="true">{b.trustedDevice ? '📱' : '↙'}</span>
+                <span class="request-device-icon" aria-hidden="true">{b.trustedDevice ? 'P' : 'P'}</span>
                 <div class="request-device-text">
                   <strong>{b.deviceName || (b.trustedDevice ? 'Trusted Device' : 'QR Session')}</strong>
                   <span class="request-device-status">
@@ -1249,11 +1247,11 @@
                   </div>
                 {/if}
                 <span class="tabular">
-                  {formatBytes(b.declaredTotalBytes)} · {b.totalItemCount} files
+                  {formatBytes(b.declaredTotalBytes)}, {b.totalItemCount} files
                   {#if b.storageFits === false}
-                    · <strong class="storage-warn-inline">Exceeds free disk space</strong>
+                   , <strong class="storage-warn-inline">Exceeds free disk space</strong>
                   {:else if storageStatus?.available}
-                    · Fits on disk
+                   , Fits on disk
                   {/if}
                 </span>
                 {#if b.duplicateCount && b.duplicateCount > 0}
@@ -1318,7 +1316,7 @@
 
           {#if pending.length === 0 && pendingBatches.length === 0}
             <div class="empty-state-compact">
-              <div class="empty-icon-shield">✓</div>
+              <div class="empty-icon-shield"></div>
               <span>No pending requests. Incoming transfers will ask for your approval here.</span>
             </div>
           {/if}
@@ -1329,10 +1327,9 @@
       <div class="column-card notes-card">
         <div class="card-head-row">
           <div>
-            <span class="eyebrow-neutral">Quick Text & Links</span>
             <h3>Notes & Clipboard</h3>
           </div>
-          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap: var(--space-2xs); flex-wrap:wrap;">
             {#if clipboardStatus}
               <button
                 type="button"
@@ -1412,8 +1409,7 @@
                         class="mini-action-btn link"
                         on:click={() => { if (msg.url) openExternalURL(msg.url) }}
                       >
-                        Open Link ↗
-                      </button>
+                        Open Link </button>
                     {/if}
                   </div>
                 </div>
@@ -1421,7 +1417,7 @@
             </div>
           {:else}
             <div class="notes-empty">
-              <span class="notes-empty-icon" aria-hidden="true">💬</span>
+              
               <p class="notes-empty-text">
                 {sessions.length
                   ? 'No notes or links shared yet. Send one above, or send one from your phone.'
@@ -1442,25 +1438,25 @@
         <p>Latest files transferred during this session</p>
       </div>
       <button type="button" class="button ghost small" on:click={goToHistory}>
-        View Full Transfer History →
+        View full transfer history
       </button>
     </div>
 
     <div class="strip-items-grid">
       {#each [...uploads.filter((u) => !activeUpload(u)), ...downloads.filter((d) => !activeDownload(d))].slice(-3).reverse() as item (item.id)}
         <div class="strip-row">
-          <span class="strip-icon">{'fileId' in item ? '↗' : '↙'}</span>
+          <span class="strip-icon">{'fileId' in item ? '' : 'P'}</span>
           <div class="strip-info">
             <span class="strip-name" title={item.name}>{item.name}</span>
             <span class="strip-meta tabular">
-              {formatBytes('fileId' in item ? item.written : item.uploaded)} · {item.state}
+              {formatBytes('fileId' in item ? item.written : item.uploaded)}, {item.state}
             </span>
           </div>
           {#if item.state === 'completed' && !('fileId' in item)}
             <button
               type="button"
               class="button ghost small"
-              style="padding: 2px 6px; font-size: 11px;"
+              style="padding: var(--space-3xs) var(--space-2xs); font-size: 11px;"
               on:click={handleOpenDownloadFolder}
             >
               Show
@@ -1490,7 +1486,7 @@
   .personal-view-container {
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: var(--space-md);
     width: 100%;
   }
 
@@ -1498,9 +1494,9 @@
   .connection-hub-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-sm);
-    padding: 24px 28px;
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--space-lg) var(--space-lg);
     transition: border-color var(--duration-fast, 150ms) ease;
   }
 
@@ -1511,27 +1507,27 @@
 
   .hub-inactive-grid {
     display: grid;
-    grid-template-columns: 1fr 280px;
-    gap: 32px;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: var(--space-lg);
     align-items: center;
   }
 
   .hub-pill-row {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 12px;
+    gap: var(--space-xs);
+    margin-bottom: var(--space-sm);
     flex-wrap: wrap;
   }
 
   .hub-status-chip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 999px;
+    gap: var(--space-2xs);
+    padding: var(--space-2xs) var(--space-xs);
+    border-radius: 0;
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .hub-status-chip.ready {
@@ -1567,7 +1563,7 @@
   }
 
   .chip-pulse.active {
-    box-shadow: 0 0 0 3px var(--success-border);
+    box-shadow: none;
   }
 
   .chip-pulse.off {
@@ -1593,12 +1589,12 @@
     justify-content: center;
     width: 26px;
     height: 26px;
-    border-radius: var(--radius-sm);
+    border-radius: 0;
     border: 1px solid var(--border-default);
     background: var(--bg-surface);
     color: var(--text-secondary);
     cursor: pointer;
-    transition: all var(--duration-fast, 150ms) var(--ease-default);
+    transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
     padding: 0;
   }
 
@@ -1622,38 +1618,38 @@
   }
 
   .hub-fallback-hint {
-    margin: -4px 0 12px;
+    margin: calc(var(--space-2xs) * -1) 0 var(--space-sm);
     font-size: 12px;
     line-height: 1.4;
     color: var(--warning-text);
     background: var(--warning-subtle);
-    padding: 6px 12px;
-    border-radius: var(--radius-sm);
+    padding: var(--space-2xs) var(--space-sm);
+    border-radius: 0;
     border: 1px solid var(--warning-border);
   }
 
   .hub-network-chip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 999px;
+    gap: var(--space-2xs);
+    padding: var(--space-2xs) var(--space-xs);
+    border-radius: 0;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     background: var(--bg-surface-elevated);
     color: var(--text-secondary);
   }
 
   .hub-heading {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-xs);
     font-size: 22px;
-    font-weight: 700;
+    font-weight: 500;
     letter-spacing: -0.02em;
     color: var(--text-primary);
   }
 
   .hub-desc {
-    margin: 0 0 16px;
+    margin: 0 0 var(--space-md);
     font-size: 13.5px;
     line-height: 1.5;
     color: var(--text-secondary);
@@ -1663,14 +1659,14 @@
   .hub-network-selector-row {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: var(--space-md);
     flex-wrap: wrap;
   }
 
   .network-select-wrap {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-xs);
     font-size: 12.5px;
   }
 
@@ -1678,36 +1674,36 @@
     background: transparent;
     border: none;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--accent);
     cursor: pointer;
-    padding: 4px 0;
+    padding: var(--space-2xs) 0;
   }
 
   .network-details-drawer {
-    margin-top: 14px;
-    padding: 12px 16px;
+    margin-top: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md, 10px);
+    border-radius: 0;
   }
 
   .details-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-    gap: 8px 16px;
+    gap: var(--space-xs) var(--space-md);
     margin: 0;
   }
 
   .details-grid dt {
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-muted);
-    text-transform: uppercase;
+    text-transform: none;
   }
 
   .details-grid dd {
-    margin: 2px 0 0;
+    margin: var(--space-3xs) 0 0;
     font-size: 12.5px;
     font-weight: 500;
     color: var(--text-primary);
@@ -1718,11 +1714,11 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 12px;
+    gap: var(--space-sm);
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md, 10px);
-    padding: 24px 20px;
+    border-radius: 0;
+    padding: var(--space-lg) var(--space-md);
   }
 
   .action-icon-circle {
@@ -1744,8 +1740,8 @@
   /* ACTIVE CONNECTION GRID */
   .hub-active-grid {
     display: grid;
-    grid-template-columns: 190px 1fr;
-    gap: 32px;
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: var(--space-lg);
     align-items: center;
   }
 
@@ -1753,17 +1749,17 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .qr-frame-box {
     width: 170px;
     height: 170px;
-    background: #ffffff;
-    padding: 8px;
-    border-radius: 12px;
+    background: var(--color-paper);
+    padding: var(--space-xs);
+    border-radius: 0;
     border: 2px solid var(--border-base);
-    box-shadow: var(--shadow-md);
+    box-shadow: none;
     position: relative;
     display: flex;
     align-items: center;
@@ -1774,7 +1770,7 @@
     width: 100%;
     height: 100%;
     object-fit: contain;
-    border-radius: 6px;
+    border-radius: 0;
   }
 
   .qr-loading {
@@ -1799,7 +1795,7 @@
 
   .qr-caption {
     font-size: 11.5px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-secondary);
   }
 
@@ -1807,17 +1803,17 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 8px;
+    margin-bottom: var(--space-xs);
   }
 
   .active-heading {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-2xs);
     font-size: 20px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .active-instructions {
-    margin: 0 0 14px;
+    margin: 0 0 var(--space-sm);
     font-size: 13px;
     line-height: 1.5;
     color: var(--text-secondary);
@@ -1829,33 +1825,33 @@
     justify-content: space-between;
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-md, 10px);
-    padding: 8px 14px;
-    margin-bottom: 16px;
+    border-radius: 0;
+    padding: var(--space-xs) var(--space-sm);
+    margin-bottom: var(--space-md);
   }
 
   .url-text {
-    font-family: ui-monospace, SFMono-Regular, monospace;
+    font-family: var(--font-ui);
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--accent);
   }
 
   .active-controls-row {
     display: flex;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   /* 2. ACTIVE TRANSFERS DOCK */
   .active-transfers-dock {
     background: var(--bg-surface);
     border: 1.5px solid var(--accent);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-md);
-    padding: 18px 24px;
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--space-md) var(--space-lg);
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-sm);
     animation: fadeIn 150ms ease;
   }
 
@@ -1868,7 +1864,7 @@
   .dock-title-group {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .dock-pulse {
@@ -1876,38 +1872,38 @@
     height: 8px;
     border-radius: 50%;
     background: var(--accent);
-    box-shadow: 0 0 0 4px var(--accent-subtle);
+    box-shadow: none;
   }
 
   .dock-title-group h4 {
     margin: 0;
     font-size: 15px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .dock-badge {
     font-size: 11.5px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--accent);
     background: var(--accent-subtle);
-    padding: 2px 8px;
-    border-radius: 999px;
+    padding: var(--space-3xs) var(--space-xs);
+    border-radius: 0;
   }
 
   .dock-cards-list {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .transfer-card {
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-md, 10px);
-    padding: 12px 16px;
+    border-radius: 0;
+    padding: var(--space-sm) var(--space-md);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .transfer-card-header {
@@ -1918,10 +1914,10 @@
 
   .transfer-direction-badge {
     font-size: 11px;
-    font-weight: 700;
-    padding: 2px 8px;
-    border-radius: 4px;
-    text-transform: uppercase;
+    font-weight: 500;
+    padding: var(--space-3xs) var(--space-xs);
+    border-radius: 0;
+    text-transform: none;
   }
 
   .transfer-direction-badge.outgoing {
@@ -1936,7 +1932,7 @@
 
   .transfer-meta-rate {
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--text-primary);
   }
 
@@ -1944,7 +1940,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .transfer-name {
@@ -1956,7 +1952,7 @@
 
   .transfer-percent {
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--accent);
   }
 
@@ -1971,7 +1967,7 @@
     background: transparent;
     border: none;
     font-size: 11.5px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--danger);
     cursor: pointer;
   }
@@ -1983,25 +1979,39 @@
   /* 3. TWO-COLUMN WORKSPACE */
   .transfer-workspace-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 20px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-md);
+    align-items: stretch;
+  }
+
+  /* Columns are peers: their bottom edges land on the same line. */
+  .workspace-column {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    min-width: 0;
+  }
+
+  /* A column holding a single card grows that card, so both columns end level. */
+  .workspace-column > .column-card:only-child {
+    flex: 1 1 auto;
   }
 
   @media (max-width: 900px) {
     .transfer-workspace-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 
   .column-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-sm);
-    padding: 20px 22px;
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--space-md) var(--space-lg);
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-sm);
   }
 
   .card-head-row {
@@ -2012,46 +2022,46 @@
 
   .eyebrow-accent {
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--accent);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    text-transform: none;
+    letter-spacing: normal;
     display: block;
-    margin-bottom: 2px;
+    margin-bottom: var(--space-3xs);
   }
 
   .eyebrow-blue {
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--accent);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    text-transform: none;
+    letter-spacing: normal;
     display: block;
-    margin-bottom: 2px;
+    margin-bottom: var(--space-3xs);
   }
 
   .eyebrow-neutral {
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    text-transform: none;
+    letter-spacing: normal;
     display: block;
-    margin-bottom: 2px;
+    margin-bottom: var(--space-3xs);
   }
 
   .card-head-row h3 {
     margin: 0;
     font-size: 17px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--text-primary);
   }
 
   .count-pill {
     font-size: 12px;
-    font-weight: 700;
-    padding: 2px 8px;
-    border-radius: 999px;
+    font-weight: 500;
+    padding: var(--space-3xs) var(--space-xs);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     color: var(--text-secondary);
   }
@@ -2067,13 +2077,15 @@
   .drop-zone-interactive {
     border: 1.5px dashed var(--accent);
     background: var(--accent-subtle);
-    border-radius: var(--radius-md, 10px);
-    padding: 20px 16px;
+    border-radius: 0;
+    padding: var(--space-md) var(--space-md);
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
     text-align: center;
-    gap: 10px;
+    gap: var(--space-xs);
     transition: background var(--duration-fast, 150ms) ease;
   }
 
@@ -2105,30 +2117,31 @@
 
   .drop-zone-btn-row {
     display: flex;
-    gap: 8px;
-    margin-top: 4px;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    margin-top: var(--space-2xs);
   }
 
   .shared-summary-strip {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 8px 12px;
+    padding: var(--space-xs) var(--space-sm);
     background: var(--bg-surface-elevated);
-    border-radius: var(--radius-sm, 6px);
+    border-radius: 0;
     font-size: 12px;
     color: var(--text-secondary);
   }
 
   .clear-btn {
-    padding: 2px 8px;
+    padding: var(--space-3xs) var(--space-xs);
     font-size: 11px;
   }
 
   .shared-items-list {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2xs);
     max-height: 240px;
     overflow-y: auto;
   }
@@ -2136,21 +2149,21 @@
   .shared-item-row {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 12px;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm, 6px);
+    border-radius: 0;
   }
 
   .file-ext-chip {
     font-size: 10px;
-    font-weight: 700;
-    padding: 3px 6px;
-    border-radius: 4px;
+    font-weight: 500;
+    padding: var(--space-3xs) var(--space-2xs);
+    border-radius: 0;
     background: var(--accent-subtle);
     color: var(--accent);
-    font-family: monospace;
+    font-family: var(--font-ui);
   }
 
   .file-ext-chip.folder {
@@ -2167,7 +2180,7 @@
 
   .item-name {
     font-size: 12.5px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
@@ -2186,8 +2199,8 @@
     color: var(--text-muted);
     cursor: pointer;
     line-height: 1;
-    padding: 2px 6px;
-    border-radius: 4px;
+    padding: var(--space-3xs) var(--space-2xs);
+    border-radius: 0;
   }
 
   .remove-item-btn:hover {
@@ -2199,24 +2212,24 @@
   .inbox-requests-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .inbox-request-item {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 10px 12px;
-    padding: 10px 14px;
+    gap: var(--space-xs) var(--space-sm);
+    padding: var(--space-xs) var(--space-sm);
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-md, 10px);
+    border-radius: 0;
   }
 
   .request-device {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-xs);
     flex: 1 1 150px;
     min-width: 0;
   }
@@ -2238,7 +2251,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
   }
 
   .request-device-text strong {
@@ -2252,7 +2265,7 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 5px;
+    gap: var(--space-2xs);
     font-size: 10.5px;
     color: var(--text-secondary);
   }
@@ -2278,50 +2291,50 @@
 
   .request-actions {
     display: flex;
-    gap: 6px;
+    gap: var(--space-2xs);
     margin-left: auto;
   }
 
   .storage-pill {
     font-size: 11px;
-    font-weight: 600;
-    padding: 2px 8px;
-    border-radius: 999px;
+    font-weight: 500;
+    padding: var(--space-3xs) var(--space-xs);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-base);
     color: var(--text-secondary);
   }
 
   .storage-pill.warn {
-    color: var(--warning-text, #f59e0b);
-    border-color: var(--warning, #f59e0b);
+    color: var(--warning-text, var(--color-warning));
+    border-color: var(--warning, var(--color-warning));
   }
 
   .storage-pill.danger {
-    color: var(--danger-text, #ef4444);
-    border-color: var(--danger, #ef4444);
+    color: var(--danger-text, var(--color-error));
+    border-color: var(--danger, var(--color-error));
   }
 
   .inbox-request-item.storage-blocked {
-    border-color: var(--danger, #ef4444);
+    border-color: var(--danger, var(--color-error));
   }
 
   .storage-warn-inline {
-    color: var(--danger-text, #ef4444);
-    font-weight: 600;
+    color: var(--danger-text, var(--color-error));
+    font-weight: 500;
   }
 
   .empty-state-compact {
-    padding: 18px;
+    padding: var(--space-md);
     text-align: center;
     background: var(--bg-surface-elevated);
-    border-radius: var(--radius-sm, 6px);
+    border-radius: 0;
     font-size: 12.5px;
     color: var(--text-muted);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .empty-icon-shield {
@@ -2334,28 +2347,28 @@
     align-items: center;
     justify-content: center;
     font-size: 14px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   /* QUICK TEXT / NOTES */
   .quick-text-widget {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-xs);
   }
 
   .text-compose-box {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .notes-textarea {
     resize: vertical;
     min-height: 54px;
     font-size: 12.5px;
-    font-family: inherit;
-    padding: 8px 10px;
+    font-family: var(--font-ui);
+    padding: var(--space-xs) var(--space-xs);
   }
 
   .compose-bar {
@@ -2372,28 +2385,28 @@
   .notes-feed {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-xs);
     max-height: 160px;
     overflow-y: auto;
-    padding-right: 4px;
+    padding-right: var(--space-2xs);
   }
 
   .note-bubble {
-    padding: 8px 12px;
-    border-radius: var(--radius-sm, 6px);
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-2xs);
   }
 
   .note-bubble.phone {
-    border-left: 3px solid var(--accent);
+    border-left: 0; box-shadow: inset 2px 0 var(--accent);
   }
 
   .note-bubble.desktop {
-    border-left: 3px solid var(--border-strong);
+    border-left: 0; box-shadow: inset 2px 0 var(--border-strong);
   }
 
   .note-bubble.phone .note-sender {
@@ -2401,15 +2414,15 @@
   }
 
   .notes-empty {
-    padding: 14px 10px;
+    padding: var(--space-sm) var(--space-xs);
     text-align: center;
     background: var(--bg-surface-elevated);
-    border-radius: var(--radius-sm, 6px);
+    border-radius: 0;
     border: 1px dashed var(--border-subtle);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-2xs);
   }
 
   .notes-empty-icon {
@@ -2419,7 +2432,7 @@
 
   .notes-empty-text {
     margin: 0;
-    font-size: 11.5px;
+    font-size: 0.75rem;
     color: var(--text-muted);
     line-height: 1.4;
   }
@@ -2432,7 +2445,7 @@
   }
 
   .note-sender {
-    font-weight: 600;
+    font-weight: 500;
     text-transform: capitalize;
   }
 
@@ -2444,8 +2457,8 @@
 
   .note-actions {
     display: flex;
-    gap: 8px;
-    margin-top: 2px;
+    gap: var(--space-xs);
+    margin-top: var(--space-3xs);
   }
 
   .mini-action-btn {
@@ -2465,11 +2478,11 @@
   .recent-strip-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    padding: 16px 22px;
+    border-radius: 0;
+    padding: var(--space-md) var(--space-lg);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .strip-header {
@@ -2481,11 +2494,11 @@
   .strip-header h4 {
     margin: 0;
     font-size: 14.5px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .strip-header p {
-    margin: 2px 0 0;
+    margin: var(--space-3xs) 0 0;
     font-size: 12px;
     color: var(--text-secondary);
   }
@@ -2493,23 +2506,23 @@
   .strip-items-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 10px;
+    gap: var(--space-xs);
   }
 
   .strip-row {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 12px;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
     background: var(--bg-surface-elevated);
-    border-radius: var(--radius-sm, 6px);
+    border-radius: 0;
     border: 1px solid var(--border-subtle);
   }
 
   .strip-icon {
     font-size: 14px;
     color: var(--accent);
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .strip-info {
@@ -2521,7 +2534,7 @@
 
   .strip-name {
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2536,48 +2549,48 @@
     font-size: 12px;
     color: var(--text-muted);
     font-style: italic;
-    padding: 4px 0;
+    padding: var(--space-2xs) 0;
   }
 
   .visibility-switcher-box {
-    margin-top: 10px;
-    padding: 10px 12px;
-    border-radius: var(--radius-md, 10px);
+    margin-top: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .visibility-switcher-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .visibility-lbl {
     font-size: 11.5px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    text-transform: none;
+    letter-spacing: normal;
   }
 
   .visibility-countdown {
     font-size: 11.5px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--accent);
     background: var(--accent-subtle);
-    padding: 2px 8px;
-    border-radius: 999px;
+    padding: var(--space-3xs) var(--space-xs);
+    border-radius: 0;
   }
 
   .visibility-pills-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .vis-pill {
@@ -2585,15 +2598,15 @@
     background: var(--bg-surface);
     color: var(--text-secondary);
     font-size: 12px;
-    font-weight: 600;
-    padding: 5px 10px;
-    border-radius: 999px;
+    font-weight: 500;
+    padding: var(--space-2xs) var(--space-xs);
+    border-radius: 0;
     cursor: pointer;
   }
 
   .vis-pill.active {
     background: var(--accent);
-    color: #fff;
+    color: var(--color-paper);
     border-color: var(--accent);
   }
 
@@ -2609,10 +2622,10 @@
     flex-shrink: 0;
     white-space: nowrap;
     font-size: 10.5px;
-    font-weight: 700;
+    font-weight: 500;
     line-height: 1.4;
-    padding: 2px 7px;
-    border-radius: 999px;
+    padding: var(--space-3xs) var(--space-xs);
+    border-radius: 0;
   }
 
   .sender-trust-pill.trusted {
@@ -2632,17 +2645,17 @@
     color: var(--text-secondary);
   }
 
-  .short-code-card {
-    margin-top: 8px;
+  .short-code-block {
+    margin-top: var(--space-xs);
     width: 100%;
-    padding: 8px 10px;
-    border-radius: var(--radius-md, 10px);
+    padding: var(--space-xs) var(--space-xs);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .short-code-head {
@@ -2651,41 +2664,41 @@
     justify-content: space-between;
     align-items: center;
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-muted);
   }
 
   .short-code-ttl {
     color: var(--accent);
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .short-code-state {
     color: var(--danger-text);
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .short-code-value {
     font-size: 20px;
     font-weight: 800;
-    letter-spacing: 0.14em;
+    letter-spacing: normal;
     color: var(--text-primary);
   }
 
   .short-code-actions {
     display: flex;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   .shared-strip-controls {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-xs);
   }
 
   .view-mode-toggle {
     display: inline-flex;
-    gap: 4px;
+    gap: var(--space-2xs);
   }
 
   .view-mode-toggle .active-mode {
@@ -2697,21 +2710,21 @@
   .shared-items-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 10px;
+    gap: var(--space-xs);
     max-height: 320px;
   }
 
   .shared-item-row.grid-card {
     flex-direction: column;
     align-items: stretch;
-    padding: 10px;
-    gap: 8px;
+    padding: var(--space-xs);
+    gap: var(--space-xs);
   }
 
   .shared-thumb-btn {
     padding: 0;
     border: 1px solid var(--border-subtle);
-    border-radius: 6px;
+    border-radius: 0;
     background: var(--bg-surface);
     overflow: hidden;
     cursor: pointer;
@@ -2742,11 +2755,11 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 4px;
+    gap: var(--space-2xs);
   }
 
   .preview-item-btn {
-    padding: 2px 7px;
+    padding: var(--space-3xs) var(--space-xs);
     font-size: 11px;
   }
 
@@ -2754,15 +2767,15 @@
     width: 72px;
     height: 72px;
     object-fit: cover;
-    border-radius: 6px;
+    border-radius: 0;
     border: 1px solid var(--border-subtle);
-    margin-bottom: 6px;
+    margin-bottom: var(--space-2xs);
   }
 
   .inbox-thumb-strip {
     display: flex;
-    gap: 6px;
-    margin: 4px 0 6px;
+    gap: var(--space-2xs);
+    margin: var(--space-2xs) 0 var(--space-2xs);
     flex-wrap: wrap;
   }
 
@@ -2770,17 +2783,17 @@
     width: 44px;
     height: 44px;
     object-fit: cover;
-    border-radius: 5px;
+    border-radius: 0;
     border: 1px solid var(--border-subtle);
   }
 
   .batch-queue-items {
-    margin-top: 10px;
-    padding-top: 8px;
+    margin-top: var(--space-xs);
+    padding-top: var(--space-xs);
     border-top: 1px solid var(--border-subtle);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2xs);
     max-height: 220px;
     overflow-y: auto;
   }
@@ -2788,10 +2801,10 @@
   .batch-queue-row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 5px 8px;
-    border-radius: 6px;
-    background: var(--surface-subtle, rgba(127, 127, 127, 0.06));
+    gap: var(--space-xs);
+    padding: var(--space-2xs) var(--space-xs);
+    border-radius: 0;
+    background: var(--surface-subtle, color-mix(in oklab, var(--color-muted) 6%, transparent));
     font-size: 12px;
   }
 
@@ -2818,7 +2831,7 @@
 
   .queue-item-actions {
     display: inline-flex;
-    gap: 4px;
+    gap: var(--space-2xs);
   }
 
   @keyframes fadeIn {

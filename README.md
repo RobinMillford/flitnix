@@ -62,6 +62,14 @@ Flitnix provides high-speed, private local file transfers between desktop comput
   - **Consent-Based Media Optimization**: Opt-in JPEG/PNG resizing and optional HEIC/video conversion using host tools when available. Original quality is the default, and original files are never modified.
   - **Mini Drop Mode & Find My Device**: A compact floating window for drag-and-drop receiving plus rate-limited, trusted-device ping alerts between the desktop and paired phones.
 
+### What's New in v0.3.4.0
+
+- **Responsive, adaptive desktop layout**: The shell, header, sidebar, and every page stay usable at any window size — no hidden headings, overlapping cards, clipped controls, or unnecessary horizontal scrollbars. The header occupies its own space, the main content scrolls independently, `min-width/height: 0` and wrapping prevent siblings spilling over each other, grids collapse to one column when narrow, and long text/controls shrink or wrap.
+- **Adaptive sidebar**: Full sidebar when wide, a compact icon rail on narrow windows; every destination and all sidebar functionality preserved.
+- **Split-screen & small windows**: Lowered the native minimum window size so snapping and small windows work; no reload needed (pure CSS).
+- **Sidebar app icon**: Sidebar branding uses the app icon; mini-mode action labeled **Droplet**; version no longer shows `vundefined`.
+- **Cleaner git hygiene**: Build outputs, packages, `.hallmark`, and the Wails-regenerated `frontend/package.json.md5` are not tracked.
+
 ### What's New in v0.3.3.0
 
 - **Optional Self-Hosted Relay & WebRTC Internet Mode**: Disabled by default with no silent third-party STUN/TURN. Signed, room-secret-authenticated signaling and end-to-end encrypted data channels let two desktops exchange files when they are not on the same LAN; run your own `flitnix-relay`.
@@ -205,7 +213,7 @@ Every release includes a verified `SHA256SUMS.txt` manifest.
 
 ## Platform Compatibility & Project Status
 
-### Flitnix v0.3.3.0 Project & Release Status
+### Flitnix v0.3.4.0 Project & Release Status
 
 | Platform / Target | Minimum Version | Status | Verification & Readiness Notes |
 | :--- | :--- | :--- | :--- |
@@ -213,7 +221,7 @@ Every release includes a verified `SHA256SUMS.txt` manifest.
 | **Windows (Desktop)** | Windows 10 (1809+) / Windows 11 (64-bit) | **CI Pending** | Single-pass streaming and atomic collision-safe publication verified; local repeated tests pass (50/50); remote Windows GitHub Actions CI confirmation pending. Authenticode code signing pending. |
 | **macOS (Desktop)** | macOS 11.0 Big Sur or later | **Native Validation Pending** | Universal binary configuration present (`.dmg` / `.zip`); direct streaming upload engine cross-compiled; native hardware execution, code signing, and notarization pending. |
 | **Mobile Browsers** | iOS 14+ (Safari), Android 8+ (Chrome, Firefox, etc.) | **Automated Tests Passed** | Direct single-pass HTTP streaming with native progress reporting and wake-lock test suites pass; physical mobile device validation across diverse hardware pending. |
-| **Physical RF Wi-Fi & Power Loss** | All Platforms | **Deferred** | Physical multi-room RF Wi-Fi roaming, AP handoff, and hardware sudden power-loss testing are explicitly deferred to post-v0.3.3.0 evaluation tracks. |
+| **Physical RF Wi-Fi & Power Loss** | All Platforms | **Deferred** | Physical multi-room RF Wi-Fi roaming, AP handoff, and hardware sudden power-loss testing are explicitly deferred to post-v0.3.4.0 evaluation tracks. |
 
 ---
 

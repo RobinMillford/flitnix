@@ -35,13 +35,13 @@
     >
       <div class="confirm-icon-wrap" class:danger>
         {#if danger}
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
             <line x1="12" y1="9" x2="12" y2="13"/>
             <line x1="12" y1="17" x2="12.01" y2="17"/>
           </svg>
         {:else}
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="10"/>
             <line x1="12" y1="16" x2="12" y2="12"/>
             <line x1="12" y1="8" x2="12.01" y2="8"/>
@@ -75,12 +75,12 @@
     position: fixed;
     inset: 0;
     background: var(--bg-backdrop);
-    backdrop-filter: blur(4px);
+    backdrop-filter: none;
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 999;
-    padding: 20px;
+    padding: var(--space-md);
     animation: fadeIn 150ms ease;
   }
 
@@ -88,21 +88,21 @@
     background: var(--bg-modal);
     color: var(--text-primary);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-lg);
+    border-radius: 0;
+    box-shadow: none;
     width: 100%;
     max-width: 440px;
-    padding: 24px;
+    padding: var(--space-lg);
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-md);
     animation: scaleIn 150ms ease;
   }
 
   .confirm-icon-wrap {
     width: 44px;
     height: 44px;
-    border-radius: 50%;
+    border-radius: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -116,9 +116,9 @@
   }
 
   .confirm-body h3 {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-2xs);
     font-size: 17px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--text-primary);
   }
 
@@ -132,8 +132,8 @@
   .confirm-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 10px;
-    margin-top: 8px;
+    gap: var(--space-xs);
+    margin-top: var(--space-xs);
   }
 
   @keyframes fadeIn {

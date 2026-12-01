@@ -64,11 +64,9 @@
         <div class="doctor-title-group">
           <div class="doctor-badge {report?.overallStatus?.toLowerCase() || 'pass'}">
             {#if report?.overallStatus === 'FAIL'}
-              ✕
+              ×
             {:else if report?.overallStatus === 'WARNING'}
-              ⚠
-            {:else}
-              ✓
+              !
             {/if}
           </div>
           <div>
@@ -82,7 +80,7 @@
       <div class="doctor-content">
         {#if errorMsg}
           <div class="doctor-error-banner">
-            <span>⚠</span>
+            <span>!</span>
             <span>{errorMsg}</span>
           </div>
         {/if}
@@ -115,11 +113,11 @@
             <div class="diagnostic-row {item.status?.toLowerCase()}">
               <div class="diag-icon-cell">
                 {#if item.status === 'PASS'}
-                  <span class="icon-pass">✓</span>
+                  <span class="icon-pass"></span>
                 {:else if item.status === 'WARNING'}
-                  <span class="icon-warn">⚠</span>
+                  <span class="icon-warn">!</span>
                 {:else}
-                  <span class="icon-fail">✕</span>
+                  <span class="icon-fail">×</span>
                 {/if}
               </div>
               <div class="diag-info">
@@ -151,7 +149,7 @@
                   </div>
                 {/if}
                 {#if item.actionId && item.actionLabel}
-                  <div style="margin-top: 8px;">
+                  <div style="margin-top: var(--space-xs);">
                     <button
                       type="button"
                       class="button secondary small"
@@ -190,12 +188,12 @@
     position: fixed;
     inset: 0;
     background: var(--bg-backdrop);
-    backdrop-filter: blur(4px);
+    backdrop-filter: none;
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 999;
-    padding: 20px;
+    padding: var(--space-md);
     animation: fadeIn 150ms ease;
   }
 
@@ -203,8 +201,8 @@
     background: var(--bg-modal);
     color: var(--text-primary);
     border: 1px solid var(--border-base);
-    border-radius: var(--radius-lg, 14px);
-    box-shadow: var(--shadow-lg);
+    border-radius: 0;
+    box-shadow: none;
     width: 100%;
     max-width: 620px;
     max-height: 85vh;
@@ -214,7 +212,7 @@
   }
 
   .doctor-header {
-    padding: 20px 24px;
+    padding: var(--space-md) var(--space-lg);
     border-bottom: 1px solid var(--border-base);
     display: flex;
     justify-content: space-between;
@@ -224,7 +222,7 @@
   .doctor-title-group {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: var(--space-sm);
   }
 
   .doctor-badge {
@@ -235,7 +233,7 @@
     align-items: center;
     justify-content: center;
     font-size: 16px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .doctor-badge.pass {
@@ -256,11 +254,11 @@
   .doctor-title-group h3 {
     margin: 0;
     font-size: 18px;
-    font-weight: 700;
+    font-weight: 500;
   }
 
   .doctor-title-group p {
-    margin: 2px 0 0;
+    margin: var(--space-3xs) 0 0;
     font-size: 12.5px;
     color: var(--text-secondary);
   }
@@ -272,8 +270,8 @@
     color: var(--text-secondary);
     cursor: pointer;
     line-height: 1;
-    padding: 4px;
-    border-radius: 6px;
+    padding: var(--space-2xs);
+    border-radius: 0;
   }
 
   .close-btn:hover {
@@ -282,21 +280,21 @@
   }
 
   .doctor-content {
-    padding: 20px 24px;
+    padding: var(--space-md) var(--space-lg);
     overflow-y: auto;
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-md);
   }
 
   .doctor-status-banner {
-    padding: 14px 18px;
-    border-radius: var(--radius-md, 10px);
+    padding: var(--space-sm) var(--space-md);
+    border-radius: 0;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 16px;
+    gap: var(--space-md);
     border: 1px solid transparent;
   }
 
@@ -318,7 +316,7 @@
   .status-summary strong {
     font-size: 13.5px;
     display: block;
-    margin-bottom: 2px;
+    margin-bottom: var(--space-3xs);
   }
 
   .status-summary p {
@@ -330,25 +328,25 @@
   .diagnostic-list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-xs);
   }
 
   .diagnostic-row {
     display: flex;
-    gap: 12px;
-    padding: 12px 14px;
-    border-radius: var(--radius-sm, 6px);
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-sm);
+    border-radius: 0;
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
   }
 
   .diag-icon-cell {
-    padding-top: 2px;
+    padding-top: var(--space-3xs);
   }
 
-  .icon-pass { color: var(--success); font-weight: 700; }
-  .icon-warn { color: var(--warning); font-weight: 700; }
-  .icon-fail { color: var(--danger); font-weight: 700; }
+  .icon-pass { color: var(--success); font-weight: 500; }
+  .icon-warn { color: var(--warning); font-weight: 500; }
+  .icon-fail { color: var(--danger); font-weight: 500; }
 
   .diag-info {
     flex: 1;
@@ -359,20 +357,20 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 4px;
+    margin-bottom: var(--space-2xs);
   }
 
   .diag-title {
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .diag-tag {
     font-size: 10.5px;
-    font-weight: 700;
-    padding: 1px 6px;
-    border-radius: 4px;
-    text-transform: uppercase;
+    font-weight: 500;
+    padding: 1px var(--space-2xs);
+    border-radius: 0;
+    text-transform: none;
   }
 
   .diag-tag.pass {
@@ -397,33 +395,33 @@
   }
 
   .diag-remediation {
-    margin-top: 6px;
+    margin-top: var(--space-2xs);
     font-size: 11.5px;
     color: var(--accent);
     background: var(--accent-subtle);
-    padding: 6px 10px;
-    border-radius: 4px;
+    padding: var(--space-2xs) var(--space-xs);
+    border-radius: 0;
   }
 
   .diag-port-badge {
-    margin-left: 6px;
+    margin-left: var(--space-2xs);
     font-size: 10.5px;
-    font-weight: 700;
-    padding: 1px 6px;
-    border-radius: 4px;
+    font-weight: 500;
+    padding: 1px var(--space-2xs);
+    border-radius: 0;
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
     color: var(--text-secondary);
   }
 
   .diag-command-box {
-    margin-top: 6px;
+    margin-top: var(--space-2xs);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 6px 10px;
-    border-radius: 6px;
+    gap: var(--space-xs);
+    padding: var(--space-2xs) var(--space-xs);
+    border-radius: 0;
     background: var(--bg-surface);
     border: 1px solid var(--border-base);
   }
@@ -435,7 +433,7 @@
   }
 
   .doctor-footer {
-    padding: 16px 24px;
+    padding: var(--space-md) var(--space-lg);
     border-top: 1px solid var(--border-base);
     display: flex;
     justify-content: space-between;
