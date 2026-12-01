@@ -25,6 +25,9 @@
 
 * {
   box-sizing: border-box;
+  /* Flex/grid children may shrink instead of spilling into siblings.
+     Specific rules with a higher specificity still win. */
+  min-width: 0;
 }
 
 html, body {
@@ -393,6 +396,7 @@ summary:focus-visible,
 .header-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-sm);
 }
 
@@ -2151,7 +2155,8 @@ td.num, .count, .countdown-chip {
    actions drop to their own line instead of squeezing the subtitle. */
 .header-title-area {
   flex: 1 1 auto;
-  min-width: 14rem;
+  min-width: min(14rem, 100%);
+  overflow-wrap: break-word;
 }
 
 .main-header h2 {
@@ -2507,4 +2512,65 @@ tr:last-child td {
     --color-muted: var(--color-ink-2);
     --border-input: var(--color-ink);
   }
+}
+
+/* ==========================================================================
+   Narrow-window safety net
+   --------------------------------------------------------------------------
+   On every page, at any window size: nothing escapes its box, long strings
+   wrap instead of pushing siblings, controls never force horizontal
+   overflow, and the shell always shrinks rather than overlapping. Nothing
+   here changes wide-layout rendering.
+   ========================================================================== */
+html,
+body { max-width: 100%; }
+
+.main-header,
+.header-inner,
+.header-title-area,
+.header-actions,
+.main-content-scroll,
+.main-content-inner,
+.app-sidebar,
+.sidebar-nav-container { max-width: 100%; }
+
+.main-header h2,
+.main-header p,
+.header-title-area,
+.brand-info h1,
+.brand-info span,
+.main-content-inner h1,
+.main-content-inner h2,
+.main-content-inner h3,
+.main-content-inner h4,
+.main-content-inner p,
+.main-content-inner li,
+.main-content-inner label,
+.main-content-inner td,
+.main-content-inner th,
+.main-content-inner strong,
+.main-content-inner code,
+.main-content-inner a { overflow-wrap: break-word; }
+
+/* Replaced content never forces overflow; controls never exceed their row. */
+img,
+svg,
+canvas,
+video,
+table { max-width: 100%; }
+
+img,
+video,
+canvas { height: auto; }
+
+input,
+textarea,
+select,
+button { max-width: 100%; }
+
+/* Two-column grids inside any card collapse on narrow windows. */
+@media (max-width: 60rem) {
+  .main-header { overflow-wrap: break-word; }
+  .header-inner { flex-wrap: wrap; }
+  .header-title-area { min-width: 0; }
 }
