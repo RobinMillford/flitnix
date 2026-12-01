@@ -20,7 +20,7 @@ set -eu
 
 REPO="RobinMillford/flitnix"
 GITHUB_URL="${FLITNIX_BASE_URL:-https://github.com/${REPO}}"
-DEFAULT_VERSION="2.5.0"
+DEFAULT_VERSION="0.3.4.0"
 
 TARGET_VERSION=""
 DRY_RUN=0
@@ -211,7 +211,8 @@ else
     # Attempt to resolve latest release from GitHub API
     RESOLVED_TAG=""
     if command -v curl >/dev/null 2>&1; then
-        RESOLVED_TAG="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null | grep '"tag_name":' | head -n 1 | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/' || true)"
+        RESOLVED_TAG="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null \
+            | sed -nE 's/^[[:space:]]*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1 || true)"
     fi
     if [ -n "${RESOLVED_TAG}" ]; then
         RELEASE_TAG="${RESOLVED_TAG}"
