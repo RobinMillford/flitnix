@@ -45,6 +45,9 @@ jobs:
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.48.0
 
+      - name: Sync version metadata from release tag
+        run: go run ./scripts/genversion -sync
+
       - name: Build frontend
         run: |
           cd frontend
@@ -188,6 +191,9 @@ jobs:
           Write-Host "Verifying makensis version:"
           & "$makensisPath" /VERSION
 
+      - name: Sync version metadata from release tag
+        run: go run ./scripts/genversion -sync
+
       - name: Build frontend
         run: |
           cd frontend
@@ -285,6 +291,9 @@ jobs:
       - name: Install Wails CLI
         run: |
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0
+
+      - name: Sync version metadata from release tag
+        run: go run ./scripts/genversion -sync
 
       - name: Build frontend
         run: |

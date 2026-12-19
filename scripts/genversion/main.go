@@ -11,6 +11,10 @@
 //
 // With -print it writes nothing and only prints the resolved version, which
 // scripts/package-linux.sh uses to name artifacts.
+//
+// With -sync it updates all tracked version literals across Go, Wails,
+// frontend, locales, and install.sh in addition to version_generated.go so
+// release builds and tags stay in sync everywhere automatically.
 package main
 
 import (
@@ -31,6 +35,8 @@ var semverRE = regexp.MustCompile(`^[0-9]+(\.[0-9]+)+(-[0-9A-Za-z.+~-]+)?$`)
 
 func main() {
 	printOnly := flag.Bool("print", false, "print the resolved version and exit without writing files")
+	syncFiles := flag.Bool("sync", false, "update all tracked version literals across the repo in addition to version_generated.go")
+	explicit := flag.String("version", "", "explicit semantic version override (same format as FLITNIX_VERSION)")
 	flag.Parse()
 
 	root, err := moduleRoot()
@@ -38,12 +44,29 @@ func main() {
 		fail(err)
 	}
 
-	version, err := resolveVersion(root)
-	if err != nil {
-		fail(err)
+	var version string
+	if raw := strings.TrimSpace(*explicit); raw != "" {
+		v, ok := normalize(raw)
+		if !ok {
+			fail(fmt.Errorf("-version %q is not a semantic version", raw))
+		}
+		version = v
+	} else {
+		version, err = resolveVersion(root)
+		if err != nil {
+			fail(err)
+		}
 	}
 
 	if !*printOnly {
+		if *syncFiles {
+			if version == "" {
+				fail(errors.New("-sync requires a resolvable version (pass -version, FLITNIX_VERSION, GITHUB_REF_NAME, or a git tag)"))
+			}
+			if err := syncVersionFiles(root, version); err != nil {
+				fail(err)
+			}
+		}
 		if err := writeVersionFile(root, version); err != nil {
 			fail(err)
 		}
@@ -156,6 +179,134 @@ func init() {
 
 	if err := os.WriteFile(target, formatted, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", target, err)
+	}
+	return nil
+}
+
+type versionReplacement struct {
+	relPath      string
+	pattern      *regexp.Regexp
+	replace      string
+	replaceFirst bool
+}
+
+// syncVersionFiles updates every tracked version literal across the repo so
+// tagged release builds and local release bumps stay identical everywhere.
+// Missing optional files are skipped so tests can exercise subsets.
+func syncVersionFiles(root, version string) error {
+	rules := []versionReplacement{
+		{
+			relPath:      "internal/version/version.go",
+			pattern:      regexp.MustCompile(`(?m)^(\tVersion\s*=\s*)"[^"]+"`),
+			replace:      `${1}"` + version + `"`,
+			replaceFirst: true,
+		},
+		{
+			relPath:      "wails.json",
+			pattern:      regexp.MustCompile(`(?m)^(\s*"productVersion"\s*:\s*)"[^"]+"`),
+			replace:      `${1}"` + version + `"`,
+			replaceFirst: true,
+		},
+		{
+			relPath:      "frontend/package.json",
+			pattern:      regexp.MustCompile(`(?m)^(\s*"version"\s*:\s*)"[^"]+"`),
+			replace:      `${1}"` + version + `"`,
+			replaceFirst: true,
+		},
+		{
+			relPath:      "frontend/package-lock.json",
+			pattern:      regexp.MustCompile(`(?m)^(  "version": )"[^"]+"`),
+			replace:      `${1}"` + version + `"`,
+			replaceFirst: true,
+		},
+		{
+			relPath:      "frontend/package-lock.json",
+			pattern:      regexp.MustCompile(`(?m)^(      "version": )"[^"]+"`),
+			replace:      `${1}"` + version + `"`,
+			replaceFirst: true,
+		},
+		{
+			relPath:      "frontend/src/App.svelte",
+			pattern:      regexp.MustCompile(`(currentVersion=\{appVersionInfo\?\.version \|\| ')[^']+('\})`),
+			replace:      `${1}` + version + `${2}`,
+			replaceFirst: true,
+		},
+		{
+			relPath:      "frontend/src/components/UpdateModal.svelte",
+			pattern:      regexp.MustCompile(`(export let currentVersion: string = ')[^']+(';)`),
+			replace:      `${1}` + version + `${2}`,
+			replaceFirst: true,
+		},
+		{
+			relPath:      "frontend/src/views/SettingsView.svelte",
+			pattern:      regexp.MustCompile(`(appVersionInfo \? ` + "`Version \\$\\{appVersionInfo\\.version\\}`" + ` : 'Version )[^']+('\})`),
+			replace:      `${1}` + version + `${2}`,
+			replaceFirst: true,
+		},
+		{
+			relPath:      "frontend/src/locales/en.json",
+			pattern:      regexp.MustCompile(`(?m)^(\s*"version"\s*:\s*)"v[^"]+"`),
+			replace:      `${1}"v` + version + `"`,
+			replaceFirst: true,
+		},
+		{
+			relPath:      "internal/server/assets/locales/en.json",
+			pattern:      regexp.MustCompile(`(?m)^(\s*"version"\s*:\s*)"v[^"]+"`),
+			replace:      `${1}"v` + version + `"`,
+			replaceFirst: true,
+		},
+		{
+			relPath:      "install.sh",
+			pattern:      regexp.MustCompile(`(?m)^(DEFAULT_VERSION=)"[^"]+"`),
+			replace:      `${1}"` + version + `"`,
+			replaceFirst: true,
+		},
+	}
+
+	// Apply replacements per file so multi-rule files (package-lock.json) read
+	// and write once.
+	grouped := make(map[string][]versionReplacement)
+	order := make([]string, 0, len(rules))
+	for _, r := range rules {
+		if _, ok := grouped[r.relPath]; !ok {
+			order = append(order, r.relPath)
+		}
+		grouped[r.relPath] = append(grouped[r.relPath], r)
+	}
+
+	for _, rel := range order {
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		info, err := os.Stat(full)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return fmt.Errorf("stat %s: %w", rel, err)
+		}
+		raw, err := os.ReadFile(full)
+		if err != nil {
+			return fmt.Errorf("read %s: %w", rel, err)
+		}
+		updated := string(raw)
+		for _, rule := range grouped[rel] {
+			if !rule.pattern.MatchString(updated) {
+				return fmt.Errorf("version pattern not found in %s", rel)
+			}
+			if rule.replaceFirst {
+				loc := rule.pattern.FindStringSubmatchIndex(updated)
+				if loc != nil {
+					replaced := rule.pattern.ExpandString(nil, rule.replace, updated, loc)
+					updated = updated[:loc[0]] + string(replaced) + updated[loc[1]:]
+				}
+			} else {
+				updated = rule.pattern.ReplaceAllString(updated, rule.replace)
+			}
+		}
+		if updated != string(raw) {
+			if err := os.WriteFile(full, []byte(updated), info.Mode().Perm()); err != nil {
+				return fmt.Errorf("write %s: %w", rel, err)
+			}
+		}
 	}
 	return nil
 }

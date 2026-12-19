@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 func TestNormalize(t *testing.T) {
 	cases := []struct {
@@ -76,5 +81,51 @@ func TestResolveVersionIgnoresBranchRef(t *testing.T) {
 	}
 	if got != "" {
 		t.Fatalf("resolveVersion = %q, want empty outside a tag", got)
+	}
+}
+
+func TestSyncVersionFiles(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"internal/version/version.go":               "package version\n\nvar (\n\tVersion = \"0.3.4.0\"\n)\n",
+		"wails.json":                                "{\n  \"info\": {\n    \"productVersion\": \"0.3.4.0\"\n  }\n}\n",
+		"frontend/package.json":                     "{\n  \"name\": \"frontend\",\n  \"version\": \"0.3.4.0\"\n}\n",
+		"frontend/package-lock.json":                "{\n  \"version\": \"0.3.4.0\",\n  \"packages\": {\n    \"\": {\n      \"version\": \"0.3.4.0\"\n    },\n    \"node_modules/dep\": {\n      \"version\": \"1.2.3\"\n    }\n  }\n}\n",
+		"frontend/src/App.svelte":                   "<UpdateModal currentVersion={appVersionInfo?.version || '0.3.4.0'} />\n",
+		"frontend/src/components/UpdateModal.svelte": "export let currentVersion: string = '0.3.4.0';\n",
+		"frontend/src/views/SettingsView.svelte":    "{appVersionInfo ? `Version ${appVersionInfo.version}` : 'Version 0.3.4.0'}\n",
+		"frontend/src/locales/en.json":              "{\n  \"sidebar\": {\n    \"version\": \"v0.3.4.0\"\n  }\n}\n",
+		"internal/server/assets/locales/en.json":    "{\n  \"sidebar\": {\n    \"version\": \"v0.3.4.0\"\n  }\n}\n",
+		"install.sh":                                "#!/usr/bin/env sh\nDEFAULT_VERSION=\"0.3.4.0\"\n",
+	}
+	for rel, content := range files {
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := syncVersionFiles(root, "0.3.4.1"); err != nil {
+		t.Fatalf("syncVersionFiles: %v", err)
+	}
+
+	for rel := range files {
+		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := string(raw)
+		if strings.Contains(got, "0.3.4.0") {
+			t.Errorf("%s still contains old version:\n%s", rel, got)
+		}
+		if !strings.Contains(got, "0.3.4.1") {
+			t.Errorf("%s missing new version:\n%s", rel, got)
+		}
+		if rel == "frontend/package-lock.json" && !strings.Contains(got, `"1.2.3"`) {
+			t.Errorf("dependency version was clobbered in package-lock.json:\n%s", got)
+		}
 	}
 }

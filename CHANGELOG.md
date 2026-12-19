@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.4.1] - 2026-12-19
+
+### Fixed — Transfer Integrity, ZIP Reliability, and Stability
+- **Unextractable/truncated ZIP archives**: Predict exact wire `Content-Length` up front for uncompressed (`zip.Store`) streaming archives (ZIP32 and ZIP64, matching Go `archive/zip` thresholds) with zero extra reads or buffering so mobile browsers and download managers detect truncation instead of saving corrupt `.zip` files.
+- **Premature download teardown**: Keep hidden mobile download iframes and wake lock active through a grace window after server completion so buffered bytes (including the ZIP central directory) finish draining to storage; flush responses *before* recording completed progress/SHA-256 digests.
+- **RFC 9112 framing & mid-stream mutations**: Remove illegal `Trailer` headers alongside `Content-Length`; expose `Content-Digest` as a regular header on small direct downloads (`<= 1 MiB`) and record verified SHA-256 on progress/`DownloadRegistry`. Enforce snapshot checks mid-stream and at EOF across archive, direct download, and sync pull endpoints.
+- **Save-picker streaming corruption**: Commit chunks to disk before advancing `received` and the incremental hasher, bound retry resets on flaky streams, stop requesting `Range` on non-rangeable/archive downloads, and stop silently falling back to native downloads after streaming has started.
+- **Parallel resumable uploads & stall handling**: Add `ClaimChunkConcurrent` for `X-Flitnix-Stream: parallel` PATCH uploads, sync rolled-back server offsets, match batch snapshots by `item.id`, require full-range coverage before completing `Range` downloads, and refresh rolling stall deadlines before reads/writes using `min(250ms, stall/4)`.
+- **Remote WebRTC tunnel**: Recover `http.ErrAbortHandler` into a stream reset, detect truncated `Content-Length` responses on both Go and JS sides, replace the shared `sync.Once` on `clientStreamState` with a mutex + `readyClosed` flag so post-header resets/`Close()` always unblock body readers, and re-check `bufferedAmount` during backpressure waits.
+
+### Changed — Automated Release Versioning
+- Extended `scripts/genversion` with `-sync` and `-version` to update version literals across Go, Wails, frontend, locales, and `install.sh` in one command, and wired `go run ./scripts/genversion -sync` into all Linux, Windows, and macOS release jobs in `.github/workflows/release.yml`.
+
+---
+
 ## [0.3.4.0] - 2026-12-01
 
 ### Changed — Responsive, Adaptive Desktop Layout
