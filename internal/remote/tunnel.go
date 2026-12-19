@@ -68,11 +68,13 @@ type TunnelMux struct {
 }
 
 type clientStreamState struct {
-	respReady chan struct{}
-	resp      *http.Response
-	err       error
-	pw        *io.PipeWriter
-	once      sync.Once
+	respReady     chan struct{}
+	resp          *http.Response
+	err           error
+	pw            *io.PipeWriter
+	expectedBytes int64
+	receivedBytes int64
+	once          sync.Once
 }
 
 func (c *clientStreamState) fail(err error) {
@@ -237,7 +239,19 @@ func (m *TunnelMux) onReqStart(streamID uint32, payload []byte) {
 			sender:   m.sender,
 			header:   make(http.Header),
 		}
-		m.handler.ServeHTTP(rw, req)
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					rw.failed = true
+					msg := "stream aborted"
+					if r != http.ErrAbortHandler {
+						msg = fmt.Sprintf("handler error: %v", r)
+					}
+					_ = m.sender.SendEncrypted(context.Background(), encodeFrame(frameStreamReset, streamID, []byte(msg)))
+				}
+			}()
+			m.handler.ServeHTTP(rw, req)
+		}()
 		rw.finish()
 	}()
 }
@@ -292,6 +306,7 @@ func (m *TunnelMux) onRespStart(streamID uint32, payload []byte) {
 				cl = parsed
 			}
 		}
+		st.expectedBytes = cl
 		st.resp = &http.Response{
 			StatusCode:    start.Status,
 			Status:        fmt.Sprintf("%d %s", start.Status, http.StatusText(start.Status)),
@@ -316,7 +331,11 @@ func (m *TunnelMux) onRespBody(streamID uint32, payload []byte) {
 	if len(payload) > 0 {
 		if _, err := st.pw.Write(payload); err != nil {
 			_ = st.pw.CloseWithError(err)
+			return
 		}
+		m.mu.Lock()
+		st.receivedBytes += int64(len(payload))
+		m.mu.Unlock()
 	}
 }
 
@@ -324,8 +343,19 @@ func (m *TunnelMux) onRespEnd(streamID uint32) {
 	m.mu.Lock()
 	st := m.clientResps[streamID]
 	delete(m.clientResps, streamID)
+	var truncated bool
+	var expected, received int64
+	if st != nil && st.expectedBytes >= 0 && st.receivedBytes != st.expectedBytes {
+		truncated = true
+		expected = st.expectedBytes
+		received = st.receivedBytes
+	}
 	m.mu.Unlock()
 	if st != nil && st.pw != nil {
+		if truncated {
+			_ = st.pw.CloseWithError(fmt.Errorf("%w: received %d of %d bytes", io.ErrUnexpectedEOF, received, expected))
+			return
+		}
 		_ = st.pw.Close()
 	}
 }

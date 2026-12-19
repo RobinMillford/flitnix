@@ -1032,8 +1032,9 @@ func (s *Service) SubmitChunk(
 	// Check before fsync if user canceled/discarded/paused right as chunk finished.
 	u.mu.Lock()
 	if u.pub == pubCancelReserved || u.state == StateCanceled || u.state == StateDiscarded || u.state == StatePaused {
+		isPaused := u.state == StatePaused
 		u.mu.Unlock()
-		if stateOf(u) == StatePaused {
+		if isPaused {
 			return rollbackInterrupted(ErrUploadPaused)
 		}
 		return rollbackInterrupted(ErrCanceled)

@@ -792,8 +792,21 @@ func (c *Coordinator) ClaimItemConcurrent(sessionKey, batchID, itemID string) (T
 	return c.claimLocked(session, target, nextBatch)
 }
 
-// ClaimChunk leases one item for a resumable PATCH chunk.
+// ClaimChunk leases one item for a resumable PATCH chunk in strict FIFO order.
 func (c *Coordinator) ClaimChunk(sessionKey, batchID, itemID string) (TransferLease, error) {
+	return c.claimChunk(sessionKey, batchID, itemID, false)
+}
+
+// ClaimChunkConcurrent leases one item from the session's front-most active
+// batch for a resumable PATCH chunk while obeying the adaptive concurrency
+// budget and large-file barrier. Used by parallel upload workers so multiple
+// small/medium files can stream resumable chunks concurrently without spurious
+// 409 queue_busy rejections.
+func (c *Coordinator) ClaimChunkConcurrent(sessionKey, batchID, itemID string) (TransferLease, error) {
+	return c.claimChunk(sessionKey, batchID, itemID, true)
+}
+
+func (c *Coordinator) claimChunk(sessionKey, batchID, itemID string, allowParallel bool) (TransferLease, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	session, err := c.sessionForOperationLocked(sessionKey)
@@ -826,12 +839,15 @@ func (c *Coordinator) ClaimChunk(sessionKey, batchID, itemID string) (TransferLe
 	default:
 		return TransferLease{}, ErrInvalidTransition
 	}
-	// Enforce FIFO order across eligible non-terminal unclaimed items.
+	// Enforce front-most batch ordering; strict FIFO item order when allowParallel is false.
 	nextItem, nextBatch, err := c.nextUnclaimedItemLocked(session)
 	if err != nil {
 		return TransferLease{}, err
 	}
-	if nextBatch.batch.ID != batchID || nextItem.ID != itemID {
+	if nextBatch.batch.ID != batchID {
+		return TransferLease{}, ErrNoEligibleItem
+	}
+	if !allowParallel && nextItem.ID != itemID {
 		return TransferLease{}, ErrNoEligibleItem
 	}
 	if !c.canClaimLocked(session, target) {

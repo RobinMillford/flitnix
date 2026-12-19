@@ -91,7 +91,7 @@ func (s *guardedRangeSeeker) checkMutableAndSession() error {
 	if s.ctx != nil && s.ctx.Err() != nil {
 		return errDownloadCanceled
 	}
-	if s.sess != nil && s.sess.Status() == session.StatusRevoked {
+	if s.sess != nil && s.sess.Status() != session.StatusActive {
 		return errDownloadSession
 	}
 	if s.activeCheck != nil && !s.activeCheck() {

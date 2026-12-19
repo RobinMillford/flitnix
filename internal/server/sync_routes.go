@@ -7,9 +7,11 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/itsyamin/flitnix/internal/session"
 	flitsync "github.com/itsyamin/flitnix/internal/sync"
+	"github.com/itsyamin/flitnix/internal/transfer"
 )
 
 func handleSyncDiff(svcs *Services) http.HandlerFunc {
@@ -87,11 +89,19 @@ func handleSyncFileGet(svcs *Services) http.HandlerFunc {
 		}
 		defer f.Close()
 		info := openedInfo
+		snap := captureFileSnapshot(f, targetPath, info)
+
+		bufPtr := transfer.GetCopyBuffer()
+		defer transfer.PutCopyBuffer(bufPtr)
+		buf := *bufPtr
 
 		h := sha256.New()
-		buf := make([]byte, 64*1024)
 		if _, err := io.CopyBuffer(h, f, buf); err != nil {
 			writeError(w, http.StatusInternalServerError, "hash error")
+			return
+		}
+		if !fileMatchesSnapshot(f, snap) {
+			writeError(w, http.StatusConflict, "source file changed")
 			return
 		}
 		if _, err := f.Seek(0, io.SeekStart); err != nil {
@@ -110,7 +120,44 @@ func handleSyncFileGet(svcs *Services) http.HandlerFunc {
 		if svcs.Bandwidth != nil {
 			dst = svcs.Bandwidth.WrapDownloadWriter(r.Context(), w)
 		}
-		_, _ = io.CopyBuffer(dst, f, buf)
+		var written int64
+		var sinceCheck int64
+		lastCheck := time.Now()
+		for written < info.Size() {
+			if sinceCheck >= progressFlushBytes || time.Since(lastCheck) >= progressFlushEvery {
+				sinceCheck = 0
+				lastCheck = time.Now()
+				if !fileMatchesSnapshot(f, snap) {
+					abortResponse()
+					return
+				}
+			}
+			n, rerr := f.Read(buf)
+			if n > 0 {
+				wn, werr := dst.Write(buf[:n])
+				written += int64(wn)
+				sinceCheck += int64(wn)
+				if werr != nil || wn != n {
+					abortResponse()
+					return
+				}
+			}
+			if rerr != nil {
+				if rerr == io.EOF && written == info.Size() {
+					break
+				}
+				abortResponse()
+				return
+			}
+		}
+		if !fileMatchesSnapshot(f, snap) {
+			abortResponse()
+			return
+		}
+		if err := flushResponse(w); err != nil {
+			abortResponse()
+			return
+		}
 	}
 }
 

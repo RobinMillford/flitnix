@@ -490,16 +490,28 @@
         resolve();
       }
 
-      if (self.dc.bufferedAmount >= HIGH_WATER_BYTES) {
+      function waitForBufferDrain() {
+        if (!self.connected || !self.dc || self.dc.readyState !== "open") {
+          reject(new Error("WebRTC DataChannel closed"));
+          return;
+        }
+        if (self.dc.bufferedAmount < HIGH_WATER_BYTES) {
+          doSend();
+          return;
+        }
         var timer = setTimeout(function () {
           self.dc.onbufferedamountlow = null;
-          doSend();
+          waitForBufferDrain();
         }, 40);
         self.dc.onbufferedamountlow = function () {
           clearTimeout(timer);
           self.dc.onbufferedamountlow = null;
-          doSend();
+          waitForBufferDrain();
         };
+      }
+
+      if (self.dc.bufferedAmount >= HIGH_WATER_BYTES) {
+        waitForBufferDrain();
       } else {
         doSend();
       }
@@ -524,6 +536,19 @@
     } else if (ftype === FRAME_RESP_END) {
       delete this.streams[streamId];
       var merged = concatBytes.apply(null, st.chunks || []);
+      var expectedCL = null;
+      var hdrKeys = Object.keys(st.headers || {});
+      for (var hi = 0; hi < hdrKeys.length; hi++) {
+        if (hdrKeys[hi].toLowerCase() === "content-length" && st.headers[hdrKeys[hi]].length > 0) {
+          var parsedCL = parseInt(st.headers[hdrKeys[hi]][0], 10);
+          if (isFinite(parsedCL) && parsedCL >= 0) expectedCL = parsedCL;
+          break;
+        }
+      }
+      if (expectedCL !== null && merged.length !== expectedCL) {
+        st.reject(new Error("Incomplete remote transfer: received " + merged.length + " of " + expectedCL + " bytes"));
+        return;
+      }
       st.resolve({
         status: st.status || 200,
         ok: (st.status || 200) >= 200 && (st.status || 200) < 300,

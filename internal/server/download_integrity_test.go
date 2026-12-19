@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -146,8 +147,9 @@ func TestSingleFileGrantDownloadContentDigest(t *testing.T) {
 }
 
 // TestArchiveDownloadContentDigest tests that multi-file and folder ZIP downloads
-// calculate and transmit Content-Digest matching the exact archive bytes in a single pass,
-// and that the final digest is published to download progress.
+// advertise exact Content-Length up front (zero extra reads, valid RFC 9112 framing
+// with no illegal Trailer alongside Content-Length) and publish the exact single-pass
+// SHA-256 digest to download progress.
 func TestArchiveDownloadContentDigest(t *testing.T) {
 	env := newTestEnv(t)
 	tok := env.token()
@@ -181,16 +183,11 @@ func TestArchiveDownloadContentDigest(t *testing.T) {
 	actualSum := sha256.Sum256(bodyBytes)
 	actualHex := hex.EncodeToString(actualSum[:])
 
-	hdr := rec.Header().Get("Content-Digest")
-	if hdr == "" {
-		t.Fatal("missing Content-Digest trailer on archive download")
+	if gotCL := rec.Header().Get("Content-Length"); gotCL != strconv.Itoa(len(bodyBytes)) {
+		t.Fatalf("archive Content-Length = %q, want %d", gotCL, len(bodyBytes))
 	}
-	parsedHex, err := transfer.ParseContentDigest(hdr)
-	if err != nil {
-		t.Fatalf("ParseContentDigest: %v", err)
-	}
-	if parsedHex != actualHex {
-		t.Fatalf("header digest hex = %s, actual body hex = %s", parsedHex, actualHex)
+	if tr := rec.Header().Get("Trailer"); tr != "" {
+		t.Fatalf("archive response must not set illegal Trailer %q alongside Content-Length", tr)
 	}
 
 	// Verify progress endpoint reports completed and the exact body digest
@@ -390,8 +387,9 @@ func TestFailedStreamDoesNotExposeDigest(t *testing.T) {
 	}
 }
 
-// TestLargeFileDownloadContentDigest tests streaming a 5 MB file and verifying
-// that Content-Digest matches the body without excessive buffering.
+// TestLargeFileDownloadContentDigest tests streaming a 5 MB file with exact
+// Content-Length, no illegal Trailer header alongside Content-Length, and
+// verifies the SHA-256 recorded in DownloadRegistry matches the exact body.
 func TestLargeFileDownloadContentDigest(t *testing.T) {
 	env := newTestEnv(t)
 	tok := env.token()
@@ -412,23 +410,21 @@ func TestLargeFileDownloadContentDigest(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("download code = %d", rec.Code)
 	}
-
-	hdr := rec.Header().Get("Content-Digest")
-	if hdr == "" {
-		t.Fatal("missing Content-Digest header on large file download")
+	if gotCL := rec.Header().Get("Content-Length"); gotCL != strconv.Itoa(len(largeData)) {
+		t.Fatalf("Content-Length = %q, want %d", gotCL, len(largeData))
 	}
-	extractedHex, err := transfer.ParseContentDigest(hdr)
-	if err != nil {
-		t.Fatalf("ParseContentDigest: %v", err)
+	if tr := rec.Header().Get("Trailer"); tr != "" {
+		t.Fatalf("direct download must not set illegal Trailer %q alongside Content-Length", tr)
 	}
 
 	wantSum := sha256.Sum256(largeData)
 	wantHex := hex.EncodeToString(wantSum[:])
-	if extractedHex != wantHex {
-		t.Fatalf("large file digest = %s, want %s", extractedHex, wantHex)
-	}
 	if rec.Body.Len() != len(largeData) {
 		t.Fatalf("received %d bytes, want %d", rec.Body.Len(), len(largeData))
+	}
+	dls := env.dls.List()
+	if len(dls) == 0 || dls[len(dls)-1].SHA256 != wantHex {
+		t.Fatalf("DownloadRegistry digest = %+v, want sha256 %s", dls, wantHex)
 	}
 }
 

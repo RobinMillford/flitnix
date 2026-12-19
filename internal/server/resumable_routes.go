@@ -225,7 +225,12 @@ func handleBatchPatch(svcs *Services, stall time.Duration) http.HandlerFunc {
 		sess.Begin()
 		defer sess.End()
 
-		lease, err := svcs.Coordinator.ClaimChunk(sess.Key(), batchID, itemID)
+		var lease transfer.TransferLease
+		if r.Header.Get("X-Flitnix-Stream") == "parallel" {
+			lease, err = svcs.Coordinator.ClaimChunkConcurrent(sess.Key(), batchID, itemID)
+		} else {
+			lease, err = svcs.Coordinator.ClaimChunk(sess.Key(), batchID, itemID)
+		}
 		if err != nil {
 			if errors.Is(err, transfer.ErrUploadPaused) {
 				writeJSON(w, http.StatusConflict, map[string]string{"code": "paused", "error": "upload is paused"})
