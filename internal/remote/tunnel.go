@@ -68,21 +68,31 @@ type TunnelMux struct {
 }
 
 type clientStreamState struct {
-	respReady chan struct{}
-	resp      *http.Response
-	err       error
-	pw        *io.PipeWriter
-	once      sync.Once
+	respReady     chan struct{}
+	mu            sync.Mutex
+	readyClosed   bool
+	resp          *http.Response
+	err           error
+	pw            *io.PipeWriter
+	expectedBytes int64
+	receivedBytes int64
 }
 
 func (c *clientStreamState) fail(err error) {
-	c.once.Do(func() {
+	c.mu.Lock()
+	pw := c.pw
+	closeReady := !c.readyClosed
+	if closeReady {
 		c.err = err
-		if c.pw != nil {
-			_ = c.pw.CloseWithError(err)
-		}
+		c.readyClosed = true
+	}
+	c.mu.Unlock()
+	if pw != nil {
+		_ = pw.CloseWithError(err)
+	}
+	if closeReady {
 		close(c.respReady)
-	})
+	}
 }
 
 type serverStreamState struct {
@@ -237,7 +247,19 @@ func (m *TunnelMux) onReqStart(streamID uint32, payload []byte) {
 			sender:   m.sender,
 			header:   make(http.Header),
 		}
-		m.handler.ServeHTTP(rw, req)
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					rw.failed = true
+					msg := "stream aborted"
+					if r != http.ErrAbortHandler {
+						msg = fmt.Sprintf("handler error: %v", r)
+					}
+					_ = m.sender.SendEncrypted(context.Background(), encodeFrame(frameStreamReset, streamID, []byte(msg)))
+				}
+			}()
+			m.handler.ServeHTTP(rw, req)
+		}()
 		rw.finish()
 	}()
 }
@@ -284,39 +306,57 @@ func (m *TunnelMux) onRespStart(streamID uint32, payload []byte) {
 		}
 	}
 	pr, pw := io.Pipe()
-	st.once.Do(func() {
-		st.pw = pw
-		cl := int64(-1)
-		if clStr := hdr.Get("Content-Length"); clStr != "" {
-			if parsed, err := strconv.ParseInt(clStr, 10, 64); err == nil && parsed >= 0 {
-				cl = parsed
-			}
+	cl := int64(-1)
+	if clStr := hdr.Get("Content-Length"); clStr != "" {
+		if parsed, err := strconv.ParseInt(clStr, 10, 64); err == nil && parsed >= 0 {
+			cl = parsed
 		}
-		st.resp = &http.Response{
-			StatusCode:    start.Status,
-			Status:        fmt.Sprintf("%d %s", start.Status, http.StatusText(start.Status)),
-			Proto:         "HTTP/1.1",
-			ProtoMajor:    1,
-			ProtoMinor:    1,
-			Header:        hdr,
-			ContentLength: cl,
-			Body:          pr,
-		}
-		close(st.respReady)
-	})
+	}
+	st.mu.Lock()
+	if st.readyClosed {
+		st.mu.Unlock()
+		_ = pw.Close()
+		_ = pr.Close()
+		return
+	}
+	st.pw = pw
+	st.expectedBytes = cl
+	st.resp = &http.Response{
+		StatusCode:    start.Status,
+		Status:        fmt.Sprintf("%d %s", start.Status, http.StatusText(start.Status)),
+		Proto:         "HTTP/1.1",
+		ProtoMajor:    1,
+		ProtoMinor:    1,
+		Header:        hdr,
+		ContentLength: cl,
+		Body:          pr,
+	}
+	st.readyClosed = true
+	st.mu.Unlock()
+	close(st.respReady)
 }
 
 func (m *TunnelMux) onRespBody(streamID uint32, payload []byte) {
 	m.mu.Lock()
 	st := m.clientResps[streamID]
 	m.mu.Unlock()
-	if st == nil || st.pw == nil {
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	pw := st.pw
+	st.mu.Unlock()
+	if pw == nil {
 		return
 	}
 	if len(payload) > 0 {
-		if _, err := st.pw.Write(payload); err != nil {
-			_ = st.pw.CloseWithError(err)
+		if _, err := pw.Write(payload); err != nil {
+			_ = pw.CloseWithError(err)
+			return
 		}
+		st.mu.Lock()
+		st.receivedBytes += int64(len(payload))
+		st.mu.Unlock()
 	}
 }
 
@@ -325,8 +365,20 @@ func (m *TunnelMux) onRespEnd(streamID uint32) {
 	st := m.clientResps[streamID]
 	delete(m.clientResps, streamID)
 	m.mu.Unlock()
-	if st != nil && st.pw != nil {
-		_ = st.pw.Close()
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	pw := st.pw
+	expected := st.expectedBytes
+	received := st.receivedBytes
+	st.mu.Unlock()
+	if pw != nil {
+		if expected >= 0 && received != expected {
+			_ = pw.CloseWithError(fmt.Errorf("%w: received %d of %d bytes", io.ErrUnexpectedEOF, received, expected))
+			return
+		}
+		_ = pw.Close()
 	}
 }
 

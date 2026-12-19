@@ -1817,7 +1817,16 @@
   function applyBatchSnapshot(batch) {
     if (!activeBatch || !batch || !Array.isArray(batch.items)) return;
     batch.items.forEach(function (item) {
-      var job = activeBatch.jobs[item.sequence];
+      var job = null;
+      if (item.id) {
+        for (var j = 0; j < activeBatch.jobs.length; j++) {
+          if (activeBatch.jobs[j] && activeBatch.jobs[j].itemID === item.id) {
+            job = activeBatch.jobs[j];
+            break;
+          }
+        }
+      }
+      if (!job) job = activeBatch.jobs[item.sequence];
       if (!job || job.removed) return;
       var changed = false;
       if (typeof item.transferred === "number" && item.transferred !== job.uploaded) {
@@ -2130,7 +2139,7 @@
         return;
       }
       if (e && e.resumable) {
-        if (typeof e.offset === "number" && e.offset > job.uploaded) {
+        if (typeof e.offset === "number" && e.offset >= 0 && e.offset <= job.size) {
           job.uploaded = e.offset;
         }
         if (e.transient) {
@@ -2850,17 +2859,24 @@
 
         // Check if browser supports showSaveFilePicker in secure context
         if (typeof window.showSaveFilePicker === "function") {
+          var streamingStarted = false;
           window.showSaveFilePicker({ suggestedName: grant.filename }).then(function (handle) {
             if (card) {
               card.setBadge("Downloading", "badge--downloading");
               card.setMessage("Streaming to storage and hashing incrementally…");
             }
             return handle.createWritable().then(function (writable) {
+              streamingStarted = true;
               var MAX_DL_RETRIES = 6;
+              var MAX_TOTAL_DL_RETRIES = 20;
+              var RESET_RETRIES_AFTER_BYTES = 4 * 1024 * 1024;
               var received = 0;
               var totalSize = null;
               var validatorETag = "";
+              var acceptRanges = true;
               var retries = 0;
+              var totalRetries = 0;
+              var bytesSinceRetry = 0;
               var streamHasher = (typeof sha256 !== "undefined" && sha256.create) ? sha256.create() : null;
 
               function isStrongETag(tag) {
@@ -2921,6 +2937,8 @@
 
               function scheduleRetry(errMsg, retryAfterMs) {
                 retries += 1;
+                totalRetries += 1;
+                bytesSinceRetry = 0;
                 var base = Math.min(15000, 1000 * Math.pow(2, retries - 1));
                 var delay = Math.round(base * (0.8 + Math.random() * 0.4));
                 // Honor a server-requested Retry-After (never shorter than the
@@ -2928,7 +2946,10 @@
                 if (typeof retryAfterMs === "number" && retryAfterMs > delay) delay = retryAfterMs;
                 if (card) {
                   card.setBadge("Reconnecting…", "badge--waiting");
-                  card.setMessage("Interrupted (" + errMsg + ") — resuming from " + fmtBytes(received) + " (attempt " + retries + "/" + MAX_DL_RETRIES + ")…");
+                  var resumeHint = (acceptRanges && !grant.archive)
+                    ? ("resuming from " + fmtBytes(received))
+                    : "restarting archive download";
+                  card.setMessage("Interrupted (" + errMsg + ") — " + resumeHint + " (attempt " + retries + "/" + MAX_DL_RETRIES + ")…");
                 }
                 return new Promise(function (resolve) {
                   setTimeout(resolve, delay);
@@ -2937,7 +2958,7 @@
 
               function fetchAttempt() {
                 var headers = {};
-                if (received > 0) {
+                if (received > 0 && acceptRanges && !grant.archive) {
                   headers["Range"] = "bytes=" + received + "-";
                   if (isStrongETag(validatorETag)) {
                     headers["If-Range"] = validatorETag;
@@ -2954,6 +2975,8 @@
                       FlitnixUpload.parseRetryAfterMs(resp.headers && resp.headers.get("Retry-After"), Date.now()) : 0;
                     throw httpErr;
                   }
+                  var arHdr = resp.headers ? String(resp.headers.get("Accept-Ranges") || "").toLowerCase() : "";
+                  if (arHdr === "none") acceptRanges = false;
                   var respETag = resp.headers ? resp.headers.get("ETag") : "";
                   if (resp.status === 200) {
                     var cl = resp.headers ? parseInt(resp.headers.get("Content-Length") || "", 10) : NaN;
@@ -2987,7 +3010,7 @@
                   if (appState.ended) throw err;
                   var retryAfterMs = err && typeof err.retryAfterMs === "number" ? err.retryAfterMs : 0;
                   var retryable = !(err && (err.fatal || err.status === 401 || err.status === 403 || err.status === 404 || err.status === 410));
-                  if (retryable && retries < MAX_DL_RETRIES && received > 0) {
+                  if (retryable && retries < MAX_DL_RETRIES && totalRetries < MAX_TOTAL_DL_RETRIES && received > 0) {
                     if (retryAfterMs > MAX_AUTO_RETRY_WAIT_MS) {
                       // Deferred: the server asked for a longer wait than the
                       // automatic policy allows — surface it instead of retrying early.
@@ -3005,27 +3028,35 @@
                 function pump() {
                   return reader.read().then(function (result) {
                     if (result.done) {
-                      if (totalSize !== null && received < totalSize) {
+                      if (totalSize !== null && received !== totalSize) {
                         var shortErr = new Error("stream ended early at " + fmtBytes(received) + " / " + fmtBytes(totalSize));
-                        if (retries < MAX_DL_RETRIES) {
+                        if (retries < MAX_DL_RETRIES && totalRetries < MAX_TOTAL_DL_RETRIES) {
                           return scheduleRetry(shortErr.message);
                         }
                         throw shortErr;
                       }
                       return finishAndVerify();
                     }
-                    retries = 0;
-                    if (streamHasher) streamHasher.update(result.value);
-                    received += result.value.length;
-                    var now = Date.now();
-                    if (now - lastUpdate > 200) {
-                      lastUpdate = now;
-                      if (card) {
-                        card.setBadge("Downloading", "badge--downloading");
-                        card.setMessage("Streaming and hashing incrementally… (" + fmtBytes(received) + (totalSize ? " / " + fmtBytes(totalSize) : "") + ")");
+                    var chunk = result.value;
+                    // Commit bytes to disk BEFORE advancing `received` or the
+                    // hasher so a failed write can never skip bytes on resume.
+                    return writable.write(chunk).then(function () {
+                      if (streamHasher) streamHasher.update(chunk);
+                      received += chunk.length;
+                      bytesSinceRetry += chunk.length;
+                      if (bytesSinceRetry >= RESET_RETRIES_AFTER_BYTES) {
+                        retries = 0;
                       }
-                    }
-                    return writable.write(result.value).then(pump);
+                      var now = Date.now();
+                      if (now - lastUpdate > 200) {
+                        lastUpdate = now;
+                        if (card) {
+                          card.setBadge("Downloading", "badge--downloading");
+                          card.setMessage("Streaming and hashing incrementally… (" + fmtBytes(received) + (totalSize ? " / " + fmtBytes(totalSize) : "") + ")");
+                        }
+                      }
+                      return pump();
+                    });
                   });
                 }
                 return pump();
@@ -3046,16 +3077,22 @@
               }
               return;
             }
-            if (e && (e.status === 401 || e.status === 403 || e.status === 404 || e.status === 410)) {
+            if (streamingStarted || (e && (e.status === 401 || e.status === 403 || e.status === 404 || e.status === 410))) {
               delete activeDownloads[dlKey];
               syncWakeLock();
               if (card) {
-                card.setBadge("Canceled or interrupted", "badge--canceled");
-                card.setMessage("Download could not be resumed: " + e.message);
+                card.setBadge("Failed", "badge--failed");
+                card.setMessage("Download interrupted: " + ((e && e.message) || "network error"));
+                var retryBtn = el("button", "btn btn--small", "Retry Download");
+                retryBtn.type = "button";
+                retryBtn.addEventListener("click", function () {
+                  if (card && card.retry) card.retry(); else downloadSources(sources, btn);
+                });
+                card.setActions([retryBtn]);
               }
               return;
             }
-            // Fall back to native download
+            // Fall back to native download only when picker/stream could not start
             startNativeDownload(grant.downloadUrl, grant.progressId);
             if (grant.progressId) watchDownloadProgress(grant.progressId, grant, card, sources, btn);
           });
@@ -3161,10 +3198,18 @@
           return;
         }
         if (p.state === "completed") {
-          delete activeDownloads[id];
           delete activeDownloadPolls[id];
-          syncWakeLock();
-          removeDownloadFrame(id);
+          // Do NOT yank the hidden download iframe or release wake lock the
+          // instant the server finishes writing to its TCP send buffer: on
+          // mobile browsers removing the iframe cancels a stream that is still
+          // draining buffered bytes / committing the ZIP central directory.
+          setTimeout(function () {
+            delete activeDownloads[id];
+            syncWakeLock();
+          }, 10000);
+          setTimeout(function () {
+            removeDownloadFrame(id);
+          }, 60000);
           if (card && grant) {
             var finalDigest = (p && p.sha256) || grant.sha256;
             if (finalDigest && card.setDigest) {

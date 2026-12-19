@@ -791,6 +791,71 @@ func writeArchive(ctx context.Context, out io.Writer, grant downloadGrant, progr
 	return zw.Close()
 }
 
+// predictArchiveSize computes the exact byte length of the ZIP stream produced
+// by writeArchive (archive/zip with zip.Store, data descriptors, extended
+// timestamps when ModTime is non-zero, and ZIP64 records when required by
+// Go's archive/zip thresholds). It runs purely on grant metadata in O(entries)
+// time with zero extra disk reads or buffering.
+func predictArchiveSize(entries []archiveEntry) int64 {
+	const (
+		uint16Max          uint64 = 0xffff
+		uint32Max          uint64 = 0xffffffff
+		fileHeaderLen      uint64 = 30
+		dataDescriptorLen  uint64 = 16
+		dataDescriptor64   uint64 = 24
+		directoryHeaderLen uint64 = 46
+		directory64EndLen  uint64 = 56
+		directory64LocLen  uint64 = 20
+		directoryEndLen    uint64 = 22
+		extTimeExtraLen    uint64 = 9 // 2 (ID) + 2 (size) + 1 (flags) + 4 (modtime)
+	)
+	var offset uint64
+	var cdSize uint64
+	usedZip64 := false
+	for _, entry := range entries {
+		nameLen := uint64(len(entry.Name))
+		var extraLen uint64
+		if !entry.ModTime.IsZero() {
+			extraLen = extTimeExtraLen
+		}
+		entryOffset := offset
+		// Local file header + data + optional data descriptor.
+		offset += fileHeaderLen + nameLen + extraLen
+		var dataSize uint64
+		if !entry.Dir {
+			dataSize = uint64(entry.Size)
+			offset += dataSize
+			if dataSize > uint32Max {
+				offset += dataDescriptor64
+			} else {
+				offset += dataDescriptorLen
+			}
+		}
+		// Central directory header (matching archive/zip.Writer.Close).
+		var zip64ExtraPayload uint64
+		if dataSize >= uint32Max {
+			zip64ExtraPayload += 8 // uncompressed size
+			zip64ExtraPayload += 8 // compressed size (Store: equal to uncompressed)
+		}
+		if entryOffset >= uint32Max {
+			zip64ExtraPayload += 8
+		}
+		cdExtraLen := extraLen
+		if zip64ExtraPayload > 0 {
+			usedZip64 = true
+			cdExtraLen += 4 + zip64ExtraPayload
+		}
+		cdSize += directoryHeaderLen + nameLen + cdExtraLen
+	}
+	records := uint64(len(entries))
+	total := offset + cdSize
+	if usedZip64 || records >= uint16Max || cdSize >= uint32Max || offset >= uint32Max {
+		total += directory64EndLen + directory64LocLen
+	}
+	total += directoryEndLen
+	return int64(total)
+}
+
 func writeArchiveFile(ctx context.Context, zw *zip.Writer, header *zip.FileHeader, entry archiveEntry, sess *session.Session, activeCheck func() bool, progress *archiveProgress, buf []byte) error {
 	f, info, err := openTrustedSource(entry.Path)
 	if err != nil {
@@ -800,18 +865,21 @@ func writeArchiveFile(ctx context.Context, zw *zip.Writer, header *zip.FileHeade
 	if info.Size() != entry.Size {
 		return errSourceChanged
 	}
+	// Keep header.Modified strictly consistent with buildArchiveEntries so
+	// predictArchiveSize (and therefore Content-Length) matches byte-for-byte.
 	if !entry.ModTime.IsZero() {
 		header.Modified = entry.ModTime
-	} else {
-		header.Modified = info.ModTime().Truncate(2 * time.Second)
 	}
+	snap := captureFileSnapshot(f, entry.Path, info)
 	part, err := zw.CreateHeader(header)
 	if err != nil {
 		return err
 	}
 	// The plan fixed this entry's size. Reading no more than that keeps a
 	// growing file from changing the archive; reading less is a changed file.
-	src := &guardedReader{r: io.LimitReader(f, entry.Size), ctx: ctx, sess: sess, activeCheck: activeCheck, p: progress}
+	// Passing f and snap lets guardedReader detect same-size in-place mutations
+	// mid-stream and at EOF so a torn file is never sealed into the ZIP.
+	src := &guardedReader{r: io.LimitReader(f, entry.Size), f: f, snap: snap, ctx: ctx, sess: sess, activeCheck: activeCheck, p: progress}
 	n, err := io.CopyBuffer(part, src, buf)
 	src.flush()
 	if err != nil {
@@ -1067,34 +1135,38 @@ func streamAuthorizedGrant(svcs *Services, grants *DownloadGrantStore, stall tim
 	activeCheck := grantActiveCheck(grant)
 
 	if grant.Archive || len(grant.Entries) != 1 {
-		// Tier 3: Dynamic ZIP archive
+		// Tier 3: Dynamic uncompressed ZIP archive (zip.Store).
+		// Because every entry size is fixed in grant.Entries, the exact wire
+		// length is known up front with zero extra disk reads or buffering.
+		// Advertising Content-Length lets browsers and download managers show
+		// real progress/ETA and reliably detect any truncated stream instead of
+		// saving an unextractable ZIP. Per RFC 9112 §6.3, Trailer is omitted
+		// when Content-Length is set; the verified SHA-256 is published on
+		// /api/download-progress/{id} after the stream flushes cleanly.
 		h.Set("Accept-Ranges", "none")
 		h.Set("Content-Type", "application/zip")
+		archiveLen := predictArchiveSize(grant.Entries)
+		if archiveLen >= 0 {
+			h.Set("Content-Length", strconv.FormatInt(archiveLen, 10))
+		}
 		if r.Method == http.MethodHead {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
-		h.Set("Trailer", "Content-Digest, X-Content-SHA256")
 		w.WriteHeader(http.StatusOK)
 
 		passHasher := sha256.New()
 		teeOut := io.MultiWriter(out, passHasher)
 		err := writeArchive(r.Context(), teeOut, grant, progress)
 		if err == nil {
-			actualSHA256 := hex.EncodeToString(passHasher.Sum(nil))
-			if digestHdr := transfer.FormatContentDigest(actualSHA256); digestHdr != "" {
-				w.Header().Set("Content-Digest", digestHdr)
-			}
-			w.Header().Set("X-Content-SHA256", actualSHA256)
-			finishProgressWithDigest(progress, nil, actualSHA256)
 			err = flushResponse(w)
-			if err == nil {
-				downloadCompleted = true
-			}
+		}
+		if err == nil {
+			actualSHA256 := hex.EncodeToString(passHasher.Sum(nil))
+			finishProgressWithDigest(progress, nil, actualSHA256)
+			downloadCompleted = true
 		} else {
 			finishProgressWithDigest(progress, err, "")
-		}
-		if err != nil {
 			abortResponse()
 		}
 		return
@@ -1160,7 +1232,7 @@ func streamAuthorizedGrant(svcs *Services, grants *DownloadGrantStore, stall tim
 		}
 		http.ServeContent(w, r, grant.Filename, info.ModTime(), seeker)
 		seeker.flush()
-		if r.Method != http.MethodHead && seeker.read == info.Size() {
+		if r.Method != http.MethodHead && seeker.rangeStart == 0 && seeker.read == info.Size() {
 			finishProgressWithDigest(progress, nil, grant.SHA256)
 			downloadCompleted = true
 		}
@@ -1191,7 +1263,7 @@ func streamAuthorizedGrant(svcs *Services, grants *DownloadGrantStore, stall tim
 			abortResponse()
 			return
 		}
-		if r.Method != http.MethodHead && (seeker.read == info.Size() || (seeker.curOffset == info.Size() && progressProcessedAtLeast(progress, info.Size()))) {
+		if r.Method != http.MethodHead && seeker.rangeStart == 0 && seeker.read == info.Size() {
 			finishProgressWithDigest(progress, nil, "")
 			downloadCompleted = true
 		}
@@ -1218,6 +1290,9 @@ type progressSeeker struct {
 	bw          *transfer.BandwidthController
 	total       int64
 	read        int64
+	curOffset   int64
+	rangeStart  int64
+	started     bool
 	last        time.Time
 }
 
@@ -1231,6 +1306,10 @@ func (s *progressSeeker) Read(p []byte) (n int, err error) {
 	if s.activeCheck != nil && !s.activeCheck() {
 		return 0, errDownloadSession
 	}
+	if !s.started {
+		s.started = true
+		s.rangeStart = s.curOffset
+	}
 	n, err = s.r.Read(p)
 	if n > 0 && s.bw != nil {
 		if werr := s.bw.WaitDownload(s.ctx, n); werr != nil {
@@ -1239,6 +1318,7 @@ func (s *progressSeeker) Read(p []byte) (n int, err error) {
 	}
 	if n > 0 {
 		s.read += int64(n)
+		s.curOffset += int64(n)
 		now := time.Now()
 		if s.p != nil && (s.read%progressFlushBytes < int64(n) || now.Sub(s.last) >= progressFlushEvery) {
 			s.last = now
@@ -1255,7 +1335,11 @@ func (s *progressSeeker) Read(p []byte) (n int, err error) {
 }
 
 func (s *progressSeeker) Seek(offset int64, whence int) (int64, error) {
-	return s.r.Seek(offset, whence)
+	pos, err := s.r.Seek(offset, whence)
+	if err == nil {
+		s.curOffset = pos
+	}
+	return pos, err
 }
 
 func (s *progressSeeker) flush() {
@@ -1341,11 +1425,15 @@ func streamSingleFileWithSnapshot(ctx context.Context, method string, w http.Res
 	}
 
 	actualSHA256 := hex.EncodeToString(streamHasher.Sum(nil))
+	if ferr := flushResponse(w); ferr != nil {
+		finishProgressWithDigest(progress, ferr, "")
+		return true, ferr
+	}
 	// Content-Length is required on single-file downloads, so HTTP/1.1 cannot
 	// also deliver trailers. The verified digest is recorded on the progress
 	// resource instead; see /api/download-progress/{id}.
 	finishProgressWithDigest(progress, nil, actualSHA256)
-	return true, flushResponse(w)
+	return true, nil
 }
 
 // openTrustedSource opens a planned source for reading. It refuses anything

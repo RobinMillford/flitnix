@@ -820,23 +820,37 @@ func effectiveDownloadStall(svcs *Services, baseStall time.Duration) time.Durati
 	return transfer.EffectiveStallTimeout(baseStall, svcs.Bandwidth.DownloadLimitBps())
 }
 
+func stallRefreshInterval(stall time.Duration) time.Duration {
+	const maxRefresh = 250 * time.Millisecond
+	if stall <= 0 {
+		return maxRefresh
+	}
+	if quarter := stall / 4; quarter < maxRefresh {
+		return quarter
+	}
+	return maxRefresh
+}
+
 func (b *stallBodyReader) Read(p []byte) (int, error) {
 	if b.stall > 0 {
 		now := time.Now()
-		b.bytesSince += int64(len(p))
-		if b.lastExtend.IsZero() || b.bytesSince >= 256*1024 || now.Sub(b.lastExtend) >= 250*time.Millisecond {
+		if b.lastExtend.IsZero() || b.bytesSince >= 256*1024 || now.Sub(b.lastExtend) >= stallRefreshInterval(b.stall) {
 			_ = b.rc.SetReadDeadline(now.Add(b.stall))
 			b.lastExtend = now
 			b.bytesSince = 0
 		}
 	}
-	return b.ReadCloser.Read(p)
+	n, err := b.ReadCloser.Read(p)
+	if n > 0 {
+		b.bytesSince += int64(n)
+	}
+	return n, err
 }
 
 // stallWriter wraps a download response with a rolling write deadline: it
 // extends the write deadline by the stall window at throttled intervals
-// (on first write, after 256 KiB written, or at least every 250 ms). A receiver
-// that drains at any speed is never cut; one that stops reading is cut after the stall window.
+// (on first write, after 256 KiB written, or at least every min(250 ms, stall/4)).
+// A receiver that drains at any speed is never cut; one that stops reading is cut after the stall window.
 type stallWriter struct {
 	w          http.ResponseWriter
 	rc         *http.ResponseController
@@ -848,14 +862,17 @@ type stallWriter struct {
 func (d *stallWriter) Write(p []byte) (int, error) {
 	if d.stall > 0 {
 		now := time.Now()
-		d.bytesSince += int64(len(p))
-		if d.lastExtend.IsZero() || d.bytesSince >= 256*1024 || now.Sub(d.lastExtend) >= 250*time.Millisecond {
+		if d.lastExtend.IsZero() || d.bytesSince >= 256*1024 || now.Sub(d.lastExtend) >= stallRefreshInterval(d.stall) {
 			_ = d.rc.SetWriteDeadline(now.Add(d.stall))
 			d.lastExtend = now
 			d.bytesSince = 0
 		}
 	}
-	return d.w.Write(p)
+	n, err := d.w.Write(p)
+	if n > 0 {
+		d.bytesSince += int64(n)
+	}
+	return n, err
 }
 
 // ---- incoming uploads ----
@@ -2120,14 +2137,27 @@ func serveFileDownload(svcs *Services, grants *DownloadGrantStore, stall time.Du
 			if svcs.Downloads != nil {
 				svcs.Downloads.Finish(downloadID, seeker.read)
 			}
-			if seeker.read == size || seeker.curOffset == size {
+			if seeker.rangeStart == 0 && seeker.read == size {
 				dlCompleted = true
 			}
 			return
 		}
 
 		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
-		w.Header().Set("Trailer", "Content-Digest, X-Content-SHA256")
+		// For small files (<= 1 MiB) expose Content-Digest as a regular header
+		// in one cached pass. Larger files stay single-pass without an illegal
+		// Trailer header alongside Content-Length (RFC 9112 §6.3); the verified
+		// SHA-256 is recorded in DownloadRegistry when the stream finishes.
+		if size <= 1<<20 {
+			pre := sha256.New()
+			if _, err := io.Copy(pre, io.NewSectionReader(f, 0, size)); err == nil {
+				preHex := hex.EncodeToString(pre.Sum(nil))
+				if digestHdr := transfer.FormatContentDigest(preHex); digestHdr != "" {
+					w.Header().Set("Content-Digest", digestHdr)
+				}
+				w.Header().Set("X-Content-SHA256", preHex)
+			}
+		}
 		w.WriteHeader(http.StatusOK)
 
 		out := &stallWriter{
@@ -2159,7 +2189,7 @@ func serveFileDownload(svcs *Services, grants *DownloadGrantStore, stall time.Du
 			// session look like a completed one. The response status line
 			// is already committed, so the connection is cut instead of
 			// sealed and the client sees a short body, not a whole file.
-			if sess.Status() == session.StatusRevoked {
+			if sess.Status() != session.StatusActive {
 				_ = forceClose(w, f)
 				if svcs.Downloads != nil {
 					svcs.Downloads.Fail(downloadID, errDownloadSession.Error(), written)
@@ -2202,13 +2232,6 @@ func serveFileDownload(svcs *Services, grants *DownloadGrantStore, stall time.Du
 			}
 			if rerr != nil {
 				if rerr == io.EOF && written == size {
-					if !fileMatchesSnapshot(f, snap) {
-						_ = forceClose(w, f)
-						if svcs.Downloads != nil {
-							svcs.Downloads.Fail(downloadID, errSourceChanged.Error(), written)
-						}
-						return
-					}
 					break
 				}
 				// Short file (shrank mid-stream) or a disk read error:
@@ -2223,11 +2246,24 @@ func serveFileDownload(svcs *Services, grants *DownloadGrantStore, stall time.Du
 			}
 		}
 
-		actualSHA256 := hex.EncodeToString(streamHasher.Sum(nil))
-		if digestHdr := transfer.FormatContentDigest(actualSHA256); digestHdr != "" {
-			w.Header().Set("Content-Digest", digestHdr)
+		// Always verify source snapshot at stream completion, even when the
+		// final read filled the exact declared size without returning io.EOF.
+		if !fileMatchesSnapshot(f, snap) {
+			_ = forceClose(w, f)
+			if svcs.Downloads != nil {
+				svcs.Downloads.Fail(downloadID, errSourceChanged.Error(), written)
+			}
+			return
 		}
-		w.Header().Set("X-Content-SHA256", actualSHA256)
+
+		actualSHA256 := hex.EncodeToString(streamHasher.Sum(nil))
+		if ferr := flushResponse(w); ferr != nil {
+			_ = forceClose(w, f)
+			if svcs.Downloads != nil {
+				svcs.Downloads.Fail(downloadID, "connection ended before the file was sent", written)
+			}
+			return
+		}
 
 		if svcs.Downloads != nil {
 			svcs.Downloads.FinishWithDigest(downloadID, written, actualSHA256)
