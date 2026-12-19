@@ -820,29 +820,37 @@ func effectiveDownloadStall(svcs *Services, baseStall time.Duration) time.Durati
 	return transfer.EffectiveStallTimeout(baseStall, svcs.Bandwidth.DownloadLimitBps())
 }
 
-func (b *stallBodyReader) Read(p []byte) (int, error) {
-	if b.stall > 0 && b.lastExtend.IsZero() {
-		now := time.Now()
-		_ = b.rc.SetReadDeadline(now.Add(b.stall))
-		b.lastExtend = now
+func stallRefreshInterval(stall time.Duration) time.Duration {
+	const maxRefresh = 250 * time.Millisecond
+	if stall <= 0 {
+		return maxRefresh
 	}
-	n, err := b.ReadCloser.Read(p)
-	if b.stall > 0 && n > 0 {
+	if quarter := stall / 4; quarter < maxRefresh {
+		return quarter
+	}
+	return maxRefresh
+}
+
+func (b *stallBodyReader) Read(p []byte) (int, error) {
+	if b.stall > 0 {
 		now := time.Now()
-		b.bytesSince += int64(n)
-		if b.bytesSince >= 256*1024 || now.Sub(b.lastExtend) >= 250*time.Millisecond {
+		if b.lastExtend.IsZero() || b.bytesSince >= 256*1024 || now.Sub(b.lastExtend) >= stallRefreshInterval(b.stall) {
 			_ = b.rc.SetReadDeadline(now.Add(b.stall))
 			b.lastExtend = now
 			b.bytesSince = 0
 		}
+	}
+	n, err := b.ReadCloser.Read(p)
+	if n > 0 {
+		b.bytesSince += int64(n)
 	}
 	return n, err
 }
 
 // stallWriter wraps a download response with a rolling write deadline: it
 // extends the write deadline by the stall window at throttled intervals
-// (on first write, after 256 KiB written, or at least every 250 ms). A receiver
-// that drains at any speed is never cut; one that stops reading is cut after the stall window.
+// (on first write, after 256 KiB written, or at least every min(250 ms, stall/4)).
+// A receiver that drains at any speed is never cut; one that stops reading is cut after the stall window.
 type stallWriter struct {
 	w          http.ResponseWriter
 	rc         *http.ResponseController
@@ -852,20 +860,17 @@ type stallWriter struct {
 }
 
 func (d *stallWriter) Write(p []byte) (int, error) {
-	if d.stall > 0 && d.lastExtend.IsZero() {
+	if d.stall > 0 {
 		now := time.Now()
-		_ = d.rc.SetWriteDeadline(now.Add(d.stall))
-		d.lastExtend = now
-	}
-	n, err := d.w.Write(p)
-	if d.stall > 0 && n > 0 {
-		now := time.Now()
-		d.bytesSince += int64(n)
-		if d.bytesSince >= 256*1024 || now.Sub(d.lastExtend) >= 250*time.Millisecond {
+		if d.lastExtend.IsZero() || d.bytesSince >= 256*1024 || now.Sub(d.lastExtend) >= stallRefreshInterval(d.stall) {
 			_ = d.rc.SetWriteDeadline(now.Add(d.stall))
 			d.lastExtend = now
 			d.bytesSince = 0
 		}
+	}
+	n, err := d.w.Write(p)
+	if n > 0 {
+		d.bytesSince += int64(n)
 	}
 	return n, err
 }
