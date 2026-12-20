@@ -55,6 +55,7 @@ import (
 	"github.com/itsyamin/flitnix/internal/server"
 	"github.com/itsyamin/flitnix/internal/session"
 	"github.com/itsyamin/flitnix/internal/settings"
+	"github.com/itsyamin/flitnix/internal/shellint"
 	flitsync "github.com/itsyamin/flitnix/internal/sync"
 	"github.com/itsyamin/flitnix/internal/textmsg"
 	"github.com/itsyamin/flitnix/internal/transfer"
@@ -429,6 +430,7 @@ type App struct {
 	startupMu      sync.Mutex
 	startupDone    bool
 	initialShares  []string
+	autoStartBusy  atomic.Bool
 
 	phoneContactMu   sync.Mutex
 	lastPhoneContact *time.Time
@@ -583,13 +585,7 @@ func NewApp() (*App, error) {
 		// multi-select from Explorer/Finder produces a single shared folder root
 		// and a single notification rather than one per file.
 		views, err := a.AddDroppedSources(paths)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "flitnix: OS share integration partial error: %v\n", err)
-		}
-		if len(views) > 0 && a.ctx != nil && a.ctx.Value("frontend") != nil {
-			runtime.EventsEmit(a.ctx, "shares:added", map[string]any{"count": len(views)})
-		}
-		a.bringToFront()
+		a.handleExternalShareAdded(views, err)
 	})
 	hostIDForClip := ""
 	if hostIdentity != nil {
@@ -839,7 +835,8 @@ func (a *App) startup(ctx context.Context) {
 	}
 
 	if len(initial) > 0 {
-		_, _ = a.AddDroppedSources(initial)
+		views, err := a.AddDroppedSources(initial)
+		a.handleExternalShareAdded(views, err)
 	}
 
 	if a.settingsStore != nil && a.settingsStore.Get().AutoStartSession {
@@ -851,9 +848,7 @@ func (a *App) startup(ctx context.Context) {
 				return
 			case <-time.After(100 * time.Millisecond):
 			}
-			if a.sessions.Len() == 0 {
-				_, _ = a.StartSession("")
-			}
+			a.autoStartSessionIfIdle()
 		}()
 	}
 }
@@ -861,43 +856,8 @@ func (a *App) startup(ctx context.Context) {
 // ensureLinuxNautilusScript ensures the "Share with Flitnix" Nautilus script
 // is installed in ~/.local/share/nautilus/scripts if GNOME/Nautilus is present.
 func ensureLinuxNautilusScript() {
-	if stdlibRuntime.GOOS != "linux" {
-		return
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return
-	}
-	scriptsDir := filepath.Join(home, ".local", "share", "nautilus", "scripts")
-	nautilusDir := filepath.Join(home, ".local", "share", "nautilus")
-	desktopEnv := strings.ToLower(os.Getenv("XDG_CURRENT_DESKTOP"))
-	// Only auto-provision if Nautilus data directory exists or user is in a GNOME desktop session
-	if _, err := os.Stat(nautilusDir); os.IsNotExist(err) && !strings.Contains(desktopEnv, "gnome") {
-		return
-	}
-	if err := os.MkdirAll(scriptsDir, 0o755); err != nil {
-		return
-	}
-	scriptPath := filepath.Join(scriptsDir, "Share with Flitnix")
-	if _, err := os.Stat(scriptPath); err == nil {
-		return // already present
-	}
-	content := `#!/usr/bin/env bash
-# Share with Flitnix - GNOME Files (Nautilus) script
-# Passes selected files and folders, or current folder if none selected.
-
-if [ "$#" -gt 0 ]; then
-    exec flitnix "$@"
-elif [ -n "${NAUTILUS_SCRIPT_SELECTED_FILE_PATHS:-}" ]; then
-    mapfile -t paths <<< "${NAUTILUS_SCRIPT_SELECTED_FILE_PATHS}"
-    exec flitnix "${paths[@]}"
-elif [ -n "${NAUTILUS_SCRIPT_CURRENT_URI:-}" ]; then
-    exec flitnix "${NAUTILUS_SCRIPT_CURRENT_URI}"
-else
-    exec flitnix
-fi
-`
-	_ = os.WriteFile(scriptPath, []byte(content), 0o755)
+	exe, _ := os.Executable()
+	shellint.EnsureNautilusScript(exe)
 }
 
 func (a *App) enqueueExternalSharePaths(normPaths []string) {
@@ -940,13 +900,7 @@ func (a *App) enqueueExternalSharePathsMode(normPaths []string, immediate bool) 
 		return
 	}
 	views, err := a.AddDroppedSources(normPaths)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "flitnix: OS share integration partial error: %v\n", err)
-	}
-	if len(views) > 0 && a.ctx != nil && a.ctx.Value("frontend") != nil {
-		runtime.EventsEmit(a.ctx, "shares:added", map[string]any{"count": len(views)})
-	}
-	a.bringToFront()
+	a.handleExternalShareAdded(views, err)
 }
 
 // onSecondInstanceLaunch is invoked when a second instance of Flitnix launches.

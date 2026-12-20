@@ -1,0 +1,8 @@
+[Nemo Action]
+Name=Share with Flitnix
+Comment=Share selected files or folders with Flitnix
+Exec=flitnix %F
+Icon-Name=flitnix
+Selection=notnone
+Extensions=any;
+Quote=double

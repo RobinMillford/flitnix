@@ -347,6 +347,9 @@ jobs:
           fi
           echo "Universal binary architecture verified: x86_64 and arm64 present."
 
+          # Stage the Finder Quick Action workflow inside the app bundle.
+          bash build/darwin/package-macos.sh "${APP_DIR}"
+
           # Create DMG
           DMG_NAME="artifacts/flitnix_${VERSION}_macOS_universal.dmg"
           hdiutil create -volname "Flitnix" -srcfolder "${APP_DIR}" -ov -format UDZO "${DMG_NAME}"
