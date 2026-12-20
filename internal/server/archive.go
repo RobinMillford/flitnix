@@ -784,11 +784,16 @@ func writeArchive(ctx context.Context, out io.Writer, grant downloadGrant, progr
 		if entry.Dir {
 			header.SetMode(0o755 | os.ModeDir)
 			if _, err := zw.CreateHeader(header); err != nil {
+				_ = bw.Flush()
 				return err
 			}
 			continue
 		}
 		if err := writeArchiveFile(ctx, zw, header, entry, grant.Sess, activeCheck, progress, buf); err != nil {
+			// Flush already-emitted bytes (without calling zw.Close()) so HTTP
+			// 200 OK headers reach the client before abortResponse() tears down
+			// the socket; no central directory is ever written.
+			_ = bw.Flush()
 			return err
 		}
 	}
