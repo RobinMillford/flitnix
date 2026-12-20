@@ -164,10 +164,11 @@ func TestStreamingProgress_MonotonicAndThrottled(t *testing.T) {
 		t.Fatalf("final progress reported %d, want total %d", last, fileSize)
 	}
 
-	// 3. Verify throttling: 5.5 MiB should produce ~5-6 callbacks, definitely < 15
-	// (Proves no excessive callback overhead like 88 callbacks for 64 KiB chunks)
-	if len(reportedBytes) < 5 || len(reportedBytes) > 10 {
-		t.Fatalf("callback count = %d, expected between 5 and 10 callbacks for 5.5 MiB", len(reportedBytes))
+	// 3. Verify throttling: with 1 MiB progressStep and 512 KiB read buffers,
+	// each step can overshoot up to ~512 KiB before flushing, so 5.5 MiB
+	// produces 4-6 callbacks (proving no unthrottled per-chunk callback storm).
+	if len(reportedBytes) < 4 || len(reportedBytes) > 10 {
+		t.Fatalf("callback count = %d, expected between 4 and 10 callbacks for 5.5 MiB", len(reportedBytes))
 	}
 }
 
