@@ -174,6 +174,10 @@ export function GetCompactModeState() {
   return window['go']['main']['App']['GetCompactModeState']();
 }
 
+export function GetFileManagerIntegrationStatus() {
+  return window['go']['main']['App']['GetFileManagerIntegrationStatus']();
+}
+
 export function GetGuestRoomState() {
   return window['go']['main']['App']['GetGuestRoomState']();
 }
@@ -252,6 +256,10 @@ export function GetVisibilityState() {
 
 export function HideWindow() {
   return window['go']['main']['App']['HideWindow']();
+}
+
+export function InstallFileManagerIntegration() {
+  return window['go']['main']['App']['InstallFileManagerIntegration']();
 }
 
 export function InspectPeerTarget(arg1, arg2) {
@@ -468,6 +476,10 @@ export function RemoteSessionQR(arg1) {
 
 export function RemoveExpectedParticipant(arg1) {
   return window['go']['main']['App']['RemoveExpectedParticipant'](arg1);
+}
+
+export function RemoveFileManagerIntegration() {
+  return window['go']['main']['App']['RemoveFileManagerIntegration']();
 }
 
 export function RemoveGuestSharedSource(arg1) {

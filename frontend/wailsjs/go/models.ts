@@ -2497,6 +2497,35 @@ export namespace settings {
 
 }
 
+export namespace shellint {
+	
+	export class Status {
+	    supported: boolean;
+	    platform: string;
+	    openWithInstalled: boolean;
+	    contextMenuInstalled: boolean;
+	    executable?: string;
+	    paths?: string[];
+	    details?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.supported = source["supported"];
+	        this.platform = source["platform"];
+	        this.openWithInstalled = source["openWithInstalled"];
+	        this.contextMenuInstalled = source["contextMenuInstalled"];
+	        this.executable = source["executable"];
+	        this.paths = source["paths"];
+	        this.details = source["details"];
+	    }
+	}
+
+}
+
 export namespace sync {
 	
 	export class WatchFolder {

@@ -6,10 +6,10 @@ Comment=Fast, private local file transfer between desktop and phone
 Exec=flitnix %F
 Icon=flitnix
 Terminal=false
-Categories=Network;FileTransfer;Utility;
+Categories=Network;FileTransfer;
 Keywords=file;transfer;offline;local;network;share;
 StartupWMClass=flitnix
-MimeType=application/octet-stream;inode/directory;x-scheme-handler/flitnix;
+MimeType=application/octet-stream;inode/directory;x-scheme-handler/flitnix;text/plain;text/csv;text/markdown;image/jpeg;image/png;image/gif;image/webp;image/heic;image/svg+xml;video/mp4;video/x-matroska;video/webm;video/quicktime;audio/mpeg;audio/flac;audio/ogg;audio/wav;audio/mp4;application/pdf;application/json;application/xml;application/zip;application/x-tar;application/gzip;application/x-bzip2;application/x-xz;application/x-zstd;application/x-7z-compressed;application/x-rar;application/vnd.android.package-archive;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.presentationml.presentation;
 Actions=Share;
 
 [Desktop Action Share]

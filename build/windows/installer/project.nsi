@@ -108,6 +108,15 @@ Section
     !insertmacro wails.associateFiles
     !insertmacro wails.associateCustomProtocols
 
+    # Windows Explorer "Open With" registration (suggests Flitnix for any file type)
+    WriteRegStr SHCTX "Software\Classes\Applications\${PRODUCT_EXECUTABLE}" "FriendlyAppName" "Flitnix"
+    WriteRegStr SHCTX "Software\Classes\Applications\${PRODUCT_EXECUTABLE}" "MultiSelectModel" "Player"
+    WriteRegStr SHCTX "Software\Classes\Applications\${PRODUCT_EXECUTABLE}\SupportedTypes" "*" ""
+    WriteRegStr SHCTX "Software\Classes\Applications\${PRODUCT_EXECUTABLE}\shell\open" "" "Share with Flitnix"
+    WriteRegStr SHCTX "Software\Classes\Applications\${PRODUCT_EXECUTABLE}\shell\open" "Icon" '"$INSTDIR\${PRODUCT_EXECUTABLE}",0'
+    WriteRegStr SHCTX "Software\Classes\Applications\${PRODUCT_EXECUTABLE}\shell\open\command" "" '"$INSTDIR\${PRODUCT_EXECUTABLE}" "%1"'
+    WriteRegStr SHCTX "Software\Classes\*\OpenWithList\${PRODUCT_EXECUTABLE}" "" ""
+
     # Windows Explorer context menu and multi-select SendTo integration
     # Files (MultiSelectModel=Player + SingleInstanceLock coalesces selected files into one batch)
     WriteRegStr SHCTX "Software\Classes\*\shell\Flitnix" "" "Share with Flitnix"
@@ -121,10 +130,15 @@ Section
     WriteRegStr SHCTX "Software\Classes\Directory\shell\Flitnix" "MultiSelectModel" "Player"
     WriteRegStr SHCTX "Software\Classes\Directory\shell\Flitnix\command" "" '"$INSTDIR\${PRODUCT_EXECUTABLE}" "%1"'
 
-    # Directory Background
+    # Directory Background (trailing \. prevents Win32 quote escaping on drive roots like D:\)
     WriteRegStr SHCTX "Software\Classes\Directory\Background\shell\Flitnix" "" "Share with Flitnix"
     WriteRegStr SHCTX "Software\Classes\Directory\Background\shell\Flitnix" "Icon" '"$INSTDIR\${PRODUCT_EXECUTABLE}",0'
-    WriteRegStr SHCTX "Software\Classes\Directory\Background\shell\Flitnix\command" "" '"$INSTDIR\${PRODUCT_EXECUTABLE}" "%V"'
+    WriteRegStr SHCTX "Software\Classes\Directory\Background\shell\Flitnix\command" "" '"$INSTDIR\${PRODUCT_EXECUTABLE}" "%V\."'
+
+    # Drives / Removable Media (trailing \. prevents Win32 quote escaping on e.g. E:\)
+    WriteRegStr SHCTX "Software\Classes\Drive\shell\Flitnix" "" "Share with Flitnix"
+    WriteRegStr SHCTX "Software\Classes\Drive\shell\Flitnix" "Icon" '"$INSTDIR\${PRODUCT_EXECUTABLE}",0'
+    WriteRegStr SHCTX "Software\Classes\Drive\shell\Flitnix\command" "" '"$INSTDIR\${PRODUCT_EXECUTABLE}" "%1\."'
 
     # Windows SendTo menu shortcut (delivers all multi-selected files as a single argv batch)
     CreateShortcut "$SENDTO\Flitnix.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
@@ -135,10 +149,13 @@ SectionEnd
 Section "uninstall"
     !insertmacro wails.setShellContext
 
-    # Clean up Windows Explorer context menu and SendTo integration
+    # Clean up Windows Explorer Open With, context menu, and SendTo integration
+    DeleteRegKey SHCTX "Software\Classes\Applications\${PRODUCT_EXECUTABLE}"
+    DeleteRegKey SHCTX "Software\Classes\*\OpenWithList\${PRODUCT_EXECUTABLE}"
     DeleteRegKey SHCTX "Software\Classes\*\shell\Flitnix"
     DeleteRegKey SHCTX "Software\Classes\Directory\shell\Flitnix"
     DeleteRegKey SHCTX "Software\Classes\Directory\Background\shell\Flitnix"
+    DeleteRegKey SHCTX "Software\Classes\Drive\shell\Flitnix"
     Delete "$SENDTO\Flitnix.lnk"
 
     RMDir /r "$AppData\${PRODUCT_EXECUTABLE}" # Remove the WebView2 DataPath

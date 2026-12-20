@@ -1542,9 +1542,15 @@
     EventsOn('peer-pair:sas', (prompt: main.PeerPairSASPrompt) => {
       if (!disposed) pairingSasPrompt = prompt
     })
-    EventsOn('shares:added', (ev: { count?: number }) => {
+    EventsOn('shares:added', (ev: { count?: number; names?: string[]; focusTab?: string }) => {
       if (!disposed && ev?.count && ev.count > 0) {
-        const msg = ev.count === 1 ? 'Added 1 item from File Manager to Share queue' : `Added ${ev.count} items from File Manager to Share queue`
+        if (ev.focusTab === 'personal') {
+          activeTab = 'personal'
+        }
+        const firstName = ev.names && ev.names.length > 0 ? ev.names[0] : ''
+        const msg = ev.count === 1
+          ? (firstName ? `Ready to share "${firstName}"` : 'Added 1 item from File Manager to Share queue')
+          : `Ready to share ${ev.count} items from File Manager`
         showToast(msg, 'success')
         refresh()
       }

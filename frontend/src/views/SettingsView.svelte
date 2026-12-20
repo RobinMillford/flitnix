@@ -1,13 +1,14 @@
 <script lang="ts">
   import { main } from '../../wailsjs/go/models'
-  import type { netenv, version, power, transfer, client, clipboard, remote } from '../../wailsjs/go/models'
+  import type { netenv, version, power, transfer, client, clipboard, remote, shellint } from '../../wailsjs/go/models'
   import {
     ApplyHistoryRetentionNow, QueryTransferHistory,
     GetLocalHTTPSStatus, ExportLocalCACert, RemoveLocalCACert,
     ListKnownHosts, RemoveKnownHost,
     GetClipboardSyncStatus, SetClipboardSyncPaused,
     SelectDownloadDirectory, SwitchDestinationProfile,
-    GetRemoteStatus
+    GetRemoteStatus,
+    GetFileManagerIntegrationStatus, InstallFileManagerIntegration, RemoveFileManagerIntegration
   } from '../../wailsjs/go/main/App.js'
   import { openExternalURL, formatBytes } from '../utils'
   import logoUrl from '../assets/images/logo-universal.png'
@@ -232,8 +233,50 @@
     }
   }
 
+  let shellIntStatus: shellint.Status | null = null
+  let shellIntBusy = false
+  let shellIntMessage = ''
+  let shellIntError = ''
+
+  async function refreshFileManagerStatus(): Promise<void> {
+    try {
+      shellIntStatus = await GetFileManagerIntegrationStatus()
+    } catch {
+      // ignore in environments without Wails runtime
+    }
+  }
+
+  async function handleInstallFileManagerIntegration(): Promise<void> {
+    shellIntBusy = true
+    shellIntMessage = ''
+    shellIntError = ''
+    try {
+      shellIntStatus = await InstallFileManagerIntegration()
+      shellIntMessage = 'File manager "Open With" and "Share with Flitnix" menus enabled.'
+    } catch (err: any) {
+      shellIntError = err?.message || String(err)
+    } finally {
+      shellIntBusy = false
+    }
+  }
+
+  async function handleRemoveFileManagerIntegration(): Promise<void> {
+    shellIntBusy = true
+    shellIntMessage = ''
+    shellIntError = ''
+    try {
+      shellIntStatus = await RemoveFileManagerIntegration()
+      shellIntMessage = 'Removed user-scoped file manager menu entries.'
+    } catch (err: any) {
+      shellIntError = err?.message || String(err)
+    } finally {
+      shellIntBusy = false
+    }
+  }
+
   $: if (activeSection === 'general') {
     void refreshClipboardStatus()
+    void refreshFileManagerStatus()
   }
   $: if (activeSection === 'storage') {
     void refreshHistoryStorageInfo()
@@ -409,6 +452,57 @@
             <span>Starts Flitnix minimized to the tray on desktop login (no background telemetry or cloud login).</span>
           </div>
         </label>
+      </div>
+
+      <div class="card-section-head" style="margin-top: var(--space-lg);">
+        <h4>Share from File Manager (Open With)</h4>
+        <p>Pick any file or folder in Explorer (Open With, right-click, &amp; Send To), Finder (Open With &amp; Quick Action), GNOME Files, KDE Dolphin (Plasma 5 &amp; 6), Cinnamon Nemo, XFCE Thunar (Send To), or MATE Caja to share without opening the app first.</p>
+      </div>
+
+      <div class="setting-row">
+        {#if shellIntStatus && shellIntStatus.supported === false}
+          <span class="setting-hint">{shellIntStatus.details || 'File-manager integration is not available on this platform.'}</span>
+        {:else}
+          <div class="storage-card" style="display: flex; flex-direction: column; gap: var(--space-xs);">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs);">
+              <span class="status-tag {shellIntStatus?.openWithInstalled ? 'ready' : 'neutral'}">
+                Open With: {shellIntStatus?.openWithInstalled ? 'Enabled' : 'Not registered'}
+              </span>
+              <span class="status-tag {shellIntStatus?.contextMenuInstalled ? 'ready' : 'neutral'}">
+                Share Menu: {shellIntStatus?.contextMenuInstalled ? 'Enabled' : 'Not registered'}
+              </span>
+            </div>
+            {#if shellIntStatus?.details}
+              <p class="setting-hint" style="margin: 0;">{shellIntStatus.details}</p>
+            {/if}
+            <div style="display: flex; flex-wrap: wrap; gap: var(--space-xs);">
+              <button
+                type="button"
+                class="button primary small"
+                disabled={shellIntBusy}
+                on:click={handleInstallFileManagerIntegration}
+              >
+                {shellIntBusy ? 'Working…' : (shellIntStatus?.openWithInstalled && shellIntStatus?.contextMenuInstalled ? 'Refresh Integration' : 'Enable Open With & Share Menu')}
+              </button>
+              {#if shellIntStatus?.openWithInstalled || shellIntStatus?.contextMenuInstalled}
+                <button
+                  type="button"
+                  class="button secondary small"
+                  disabled={shellIntBusy}
+                  on:click={handleRemoveFileManagerIntegration}
+                >
+                  Remove
+                </button>
+              {/if}
+            </div>
+            {#if shellIntMessage}
+              <p class="setting-hint" style="color: var(--success); margin: 0;">{shellIntMessage}</p>
+            {/if}
+            {#if shellIntError}
+              <p class="setting-hint" style="color: var(--danger); margin: 0;">{shellIntError}</p>
+            {/if}
+          </div>
+        {/if}
       </div>
 
       <div class="card-section-head" style="margin-top: var(--space-lg);">

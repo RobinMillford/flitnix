@@ -5,8 +5,14 @@
 if [ "$#" -gt 0 ]; then
     exec flitnix "$@"
 elif [ -n "${NAUTILUS_SCRIPT_SELECTED_FILE_PATHS:-}" ]; then
-    mapfile -t paths <<< "${NAUTILUS_SCRIPT_SELECTED_FILE_PATHS}"
-    exec flitnix "${paths[@]}"
+    paths=()
+    while IFS= read -r line; do
+        [ -n "$line" ] && paths+=("$line")
+    done <<< "${NAUTILUS_SCRIPT_SELECTED_FILE_PATHS}"
+    if [ "${#paths[@]}" -gt 0 ]; then
+        exec flitnix "${paths[@]}"
+    fi
+    exec flitnix
 elif [ -n "${NAUTILUS_SCRIPT_CURRENT_URI:-}" ]; then
     exec flitnix "${NAUTILUS_SCRIPT_CURRENT_URI}"
 else
