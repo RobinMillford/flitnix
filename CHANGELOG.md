@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.5.0] - 2026-12-20
+
+### Added — Share from Anywhere (Open With & File-Manager Integration)
+- **Cross-OS user-scoped registration (`internal/shellint`)**: Added zero-admin/zero-root file-manager integration managed from Settings → General (**Share from File Manager (Open With)**) with Enable / Refresh / Remove controls and live status.
+- **Linux**: XDG Open With (`flitnix.desktop` with expanded MIME types and cleaned `Categories=Network;FileTransfer;`), KDE Dolphin service menus for both Plasma 6 (`kio/servicemenus`) and Plasma 5 (`kservices5/ServiceMenus`), Cinnamon Nemo action, XFCE Thunar **Send To**, GNOME Files (Nautilus) script, and MATE Caja script, honoring `XDG_DATA_HOME` and `XDG_CONFIG_HOME`. Updated `nfpm.yaml` to package Nemo, Plasma 5, and Thunar Send To entries.
+- **Windows**: Per-user `HKCU\Software\Classes` Open With (`Applications\<exe>`, `SupportedTypes=*`, `MultiSelectModel=Player`, `*\OpenWithList\<exe>`), Explorer context menus for files, folders, folder backgrounds, and drives (with trailing `\.` on `%V`/`%1` to prevent drive-root quote escaping), per-user `SendTo\Flitnix.lnk` for >15-file multi-select batches, and `SHChangeNotify(SHCNE_ASSOCCHANGED)` for immediate Explorer refresh.
+- **macOS**: Launch Services registration (`lsregister -f`), user-scoped Finder Quick Action install/remove in `~/Library/Services`, immediate Services refresh (`pbs -update`), and running `build/darwin/package-macos.sh` in the macOS release workflow so DMG/ZIP builds bundle the Quick Action.
+- **Instant handoff & session auto-start**: External file/folder launches emit `shares:added` to switch to the Personal Transfer tab, display a toast, bring the window forward, and auto-start a default sharing session via an atomic-guarded `autoStartSessionIfIdle()` helper (preventing duplicate sessions with `AutoStartSession`).
+
+---
+
 ## [0.3.4.1] - 2026-12-19
 
 ### Fixed — Transfer Integrity, ZIP Reliability, and Stability
