@@ -329,6 +329,18 @@
   }
 
   document.addEventListener("visibilitychange", onVisibilityChange);
+  window.addEventListener("offline", function () {
+    if (!guestEnded) setStatus("checking", "Wi-Fi / hotspot offline — waiting to reconnect…");
+  });
+  window.addEventListener("online", function () {
+    if (!guestEnded) {
+      reconcileActiveTransfers();
+      if (guestInfo && !guestSSE.active && !guestSSE.connecting) {
+        connectGuestEvents();
+      }
+      syncWakeLock();
+    }
+  });
 
   function setStatus(state, msg) {
     if (statusCard) statusCard.dataset.state = state;

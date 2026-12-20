@@ -7,8 +7,9 @@ import (
 )
 
 // CopyBufferSize is the standard buffer size for sequential file streaming.
-// 256 KiB balances high throughput with bounded per-stream memory footprint.
-const CopyBufferSize = 256 * 1024
+// 512 KiB hits peak sequential throughput while keeping double-buffered
+// pipelined memory strictly bounded (1 MiB per large stream).
+const CopyBufferSize = 512 * 1024
 
 var copyBufferPool = sync.Pool{
 	New: func() any {

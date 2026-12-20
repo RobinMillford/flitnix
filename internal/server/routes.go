@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"math"
@@ -790,16 +791,15 @@ func isReadTimeout(err error) bool {
 // ---- transfer-stall deadlines ----
 
 // stallBodyReader wraps an upload body with a rolling read deadline: it
-// extends the read deadline by the stall window at throttled intervals
-// (on first read, after 256 KiB read, or at least every 250 ms). A sender that keeps
-// pushing bytes is never cut; one that stalls inside the request stream is.
+// extends the read deadline by the stall window on first read and then at
+// most once per min(250 ms, stall/4). A sender that keeps pushing bytes is
+// never cut; one that stalls inside the request stream is.
 // Setting the deadline is best effort (see the package timeout policy).
 type stallBodyReader struct {
 	io.ReadCloser
 	rc         *http.ResponseController
 	stall      time.Duration // <= 0 disables
 	lastExtend time.Time
-	bytesSince int64
 }
 
 func effectiveUploadStream(svcs *Services, ctx context.Context, r io.ReadCloser, baseStall time.Duration) (io.ReadCloser, time.Duration) {
@@ -834,45 +834,34 @@ func stallRefreshInterval(stall time.Duration) time.Duration {
 func (b *stallBodyReader) Read(p []byte) (int, error) {
 	if b.stall > 0 {
 		now := time.Now()
-		if b.lastExtend.IsZero() || b.bytesSince >= 256*1024 || now.Sub(b.lastExtend) >= stallRefreshInterval(b.stall) {
+		if b.lastExtend.IsZero() || now.Sub(b.lastExtend) >= stallRefreshInterval(b.stall) {
 			_ = b.rc.SetReadDeadline(now.Add(b.stall))
 			b.lastExtend = now
-			b.bytesSince = 0
 		}
 	}
-	n, err := b.ReadCloser.Read(p)
-	if n > 0 {
-		b.bytesSince += int64(n)
-	}
-	return n, err
+	return b.ReadCloser.Read(p)
 }
 
 // stallWriter wraps a download response with a rolling write deadline: it
-// extends the write deadline by the stall window at throttled intervals
-// (on first write, after 256 KiB written, or at least every min(250 ms, stall/4)).
-// A receiver that drains at any speed is never cut; one that stops reading is cut after the stall window.
+// extends the write deadline by the stall window on first write and then at
+// most once per min(250 ms, stall/4). A receiver that drains at any speed is
+// never cut; one that stops reading is cut after the stall window.
 type stallWriter struct {
 	w          http.ResponseWriter
 	rc         *http.ResponseController
 	stall      time.Duration // <= 0 disables
 	lastExtend time.Time
-	bytesSince int64
 }
 
 func (d *stallWriter) Write(p []byte) (int, error) {
 	if d.stall > 0 {
 		now := time.Now()
-		if d.lastExtend.IsZero() || d.bytesSince >= 256*1024 || now.Sub(d.lastExtend) >= stallRefreshInterval(d.stall) {
+		if d.lastExtend.IsZero() || now.Sub(d.lastExtend) >= stallRefreshInterval(d.stall) {
 			_ = d.rc.SetWriteDeadline(now.Add(d.stall))
 			d.lastExtend = now
-			d.bytesSince = 0
 		}
 	}
-	n, err := d.w.Write(p)
-	if n > 0 {
-		d.bytesSince += int64(n)
-	}
-	return n, err
+	return d.w.Write(p)
 }
 
 // ---- incoming uploads ----
@@ -2172,8 +2161,23 @@ func serveFileDownload(svcs *Services, grants *DownloadGrantStore, stall time.Du
 
 		bufPtr := transfer.GetCopyBuffer()
 		defer transfer.PutCopyBuffer(bufPtr)
-		buf := *bufPtr
-		streamHasher := sha256.New()
+		var (
+			bufs     [2][]byte
+			bufIdx   int
+			usePipe  = size >= transfer.AsyncHashMinBytes
+			pipeHash *transfer.PipelinedSHA256
+			streamHasher hash.Hash
+		)
+		bufs[0] = *bufPtr
+		if usePipe {
+			bufPtr1 := transfer.GetCopyBuffer()
+			defer transfer.PutCopyBuffer(bufPtr1)
+			bufs[1] = *bufPtr1
+			pipeHash = transfer.NewPipelinedSHA256()
+			defer pipeHash.Close()
+		} else {
+			streamHasher = sha256.New()
+		}
 		var written int64
 		var sinceCheck int64
 		var lastReported int64
@@ -2196,7 +2200,7 @@ func serveFileDownload(svcs *Services, grants *DownloadGrantStore, stall time.Du
 				}
 				return
 			}
-			if sinceCheck >= progressFlushBytes || time.Since(lastCheck) >= progressFlushEvery {
+			if sinceCheck >= snapshotCheckBytes || time.Since(lastCheck) >= snapshotCheckEvery {
 				sinceCheck = 0
 				lastCheck = time.Now()
 				if !fileMatchesSnapshot(f, snap) {
@@ -2207,9 +2211,15 @@ func serveFileDownload(svcs *Services, grants *DownloadGrantStore, stall time.Du
 					return
 				}
 			}
+			buf := bufs[bufIdx]
 			n, rerr := f.Read(buf)
 			if n > 0 {
-				streamHasher.Write(buf[:n])
+				if usePipe {
+					pipeHash.Submit(buf[:n])
+					bufIdx ^= 1
+				} else {
+					streamHasher.Write(buf[:n])
+				}
 				wn, werr := out.Write(buf[:n])
 				written += int64(wn)
 				sinceCheck += int64(wn)
@@ -2217,7 +2227,7 @@ func serveFileDownload(svcs *Services, grants *DownloadGrantStore, stall time.Du
 					_ = bwCtrl.WaitDownload(r.Context(), wn)
 				}
 				now := time.Now()
-				if svcs.Downloads != nil && (written-lastReported >= 256*1024 || now.Sub(lastProgressTime) >= 250*time.Millisecond || written == size) {
+				if svcs.Downloads != nil && (written-lastReported >= progressFlushBytes || now.Sub(lastProgressTime) >= progressFlushEvery || written == size) {
 					svcs.Downloads.Progress(downloadID, written)
 					lastReported = written
 					lastProgressTime = now
@@ -2256,7 +2266,12 @@ func serveFileDownload(svcs *Services, grants *DownloadGrantStore, stall time.Du
 			return
 		}
 
-		actualSHA256 := hex.EncodeToString(streamHasher.Sum(nil))
+		var actualSHA256 string
+		if usePipe {
+			actualSHA256 = hex.EncodeToString(pipeHash.Sum(nil))
+		} else {
+			actualSHA256 = hex.EncodeToString(streamHasher.Sum(nil))
+		}
 		if ferr := flushResponse(w); ferr != nil {
 			_ = forceClose(w, f)
 			if svcs.Downloads != nil {

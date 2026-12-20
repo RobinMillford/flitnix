@@ -32,10 +32,15 @@ const (
 	defaultArchiveName = "Flitnix-download.zip"
 
 	// progressFlushBytes and progressFlushEvery throttle progress updates
-	// while streaming: at most one mutex-guarded update per 256 KiB or per
+	// while streaming: at most one mutex-guarded update per 4 MiB or per
 	// 250 ms, never one per write.
-	progressFlushBytes = 256 * 1024
+	progressFlushBytes = 4 * 1024 * 1024
 	progressFlushEvery = 250 * time.Millisecond
+
+	// snapshotCheckBytes and snapshotCheckEvery throttle mid-stream fstat/lstat
+	// mutation checks (stream start and EOF are always checked unconditionally).
+	snapshotCheckBytes = 8 * 1024 * 1024
+	snapshotCheckEvery = 250 * time.Millisecond
 )
 
 type phoneSourceJSON struct {
@@ -641,7 +646,7 @@ func (g *guardedReader) Read(b []byte) (int, error) {
 	if g.activeCheck != nil && !g.activeCheck() {
 		return 0, errDownloadSession
 	}
-	if g.f != nil && g.snap.Info != nil && (!g.checked || g.sinceCheck >= progressFlushBytes || time.Since(g.lastCheck) >= progressFlushEvery) {
+	if g.f != nil && g.snap.Info != nil && (!g.checked || g.sinceCheck >= snapshotCheckBytes || time.Since(g.lastCheck) >= snapshotCheckEvery) {
 		g.checked = true
 		g.sinceCheck = 0
 		g.lastCheck = time.Now()
@@ -761,7 +766,9 @@ func grantActiveCheck(grant downloadGrant) func() bool {
 // WITHOUT closing the zip writer: a central directory written after a failure
 // would make a truncated archive look complete.
 func writeArchive(ctx context.Context, out io.Writer, grant downloadGrant, progress *archiveProgress) error {
-	zw := zip.NewWriter(out)
+	bw := transfer.GetBufioWriter(out)
+	defer transfer.PutBufioWriter(bw)
+	zw := zip.NewWriter(bw)
 	bufPtr := transfer.GetCopyBuffer()
 	defer transfer.PutCopyBuffer(bufPtr)
 	buf := *bufPtr
@@ -777,18 +784,29 @@ func writeArchive(ctx context.Context, out io.Writer, grant downloadGrant, progr
 		if entry.Dir {
 			header.SetMode(0o755 | os.ModeDir)
 			if _, err := zw.CreateHeader(header); err != nil {
+				_ = bw.Flush()
 				return err
 			}
 			continue
 		}
 		if err := writeArchiveFile(ctx, zw, header, entry, grant.Sess, activeCheck, progress, buf); err != nil {
+			// Flush already-emitted bytes (without calling zw.Close()) so HTTP
+			// 200 OK headers reach the client before abortResponse() tears down
+			// the socket; no central directory is ever written.
+			_ = bw.Flush()
 			return err
 		}
+	}
+	if err := zw.Close(); err != nil {
+		return err
+	}
+	if err := bw.Flush(); err != nil {
+		return err
 	}
 	if progress != nil && progress.downloads != nil {
 		progress.downloads.Finalize(progress.downloadID)
 	}
-	return zw.Close()
+	return nil
 }
 
 // predictArchiveSize computes the exact byte length of the ZIP stream produced
@@ -1232,7 +1250,10 @@ func streamAuthorizedGrant(svcs *Services, grants *DownloadGrantStore, stall tim
 		}
 		http.ServeContent(w, r, grant.Filename, info.ModTime(), seeker)
 		seeker.flush()
-		if r.Method != http.MethodHead && seeker.rangeStart == 0 && seeker.read == info.Size() {
+		if r.Method != http.MethodHead && r.Context().Err() == nil && seeker.read > 0 && seeker.rangeStart+seeker.read == info.Size() {
+			finishProgressWithDigest(progress, nil, grant.SHA256)
+			downloadCompleted = true
+		} else if r.Method != http.MethodHead && info.Size() == 0 {
 			finishProgressWithDigest(progress, nil, grant.SHA256)
 			downloadCompleted = true
 		}
@@ -1263,7 +1284,10 @@ func streamAuthorizedGrant(svcs *Services, grants *DownloadGrantStore, stall tim
 			abortResponse()
 			return
 		}
-		if r.Method != http.MethodHead && seeker.rangeStart == 0 && seeker.read == info.Size() {
+		if r.Method != http.MethodHead && r.Context().Err() == nil && seeker.read > 0 && seeker.rangeStart+seeker.read == info.Size() {
+			finishProgressWithDigest(progress, nil, "")
+			downloadCompleted = true
+		} else if r.Method != http.MethodHead && info.Size() == 0 {
 			finishProgressWithDigest(progress, nil, "")
 			downloadCompleted = true
 		}
@@ -1400,13 +1424,57 @@ func streamSingleFileWithSnapshot(ctx context.Context, method string, w http.Res
 	}
 	w.WriteHeader(http.StatusOK)
 
-	streamHasher := sha256.New()
-	teeOut := io.MultiWriter(out, streamHasher)
 	src := &guardedReader{r: io.LimitReader(f, size), f: f, snap: snap, ctx: ctx, sess: grant.Sess, activeCheck: grantActiveCheck(grant), p: progress}
-	bufPtr := transfer.GetCopyBuffer()
-	defer transfer.PutCopyBuffer(bufPtr)
-	buf := *bufPtr
-	n, err := io.CopyBuffer(teeOut, src, buf)
+	var (
+		n            int64
+		actualSHA256 string
+	)
+	err = nil
+	var pipeHash *transfer.PipelinedSHA256
+	if size >= transfer.AsyncHashMinBytes {
+		bufPtr0 := transfer.GetCopyBuffer()
+		defer transfer.PutCopyBuffer(bufPtr0)
+		bufPtr1 := transfer.GetCopyBuffer()
+		defer transfer.PutCopyBuffer(bufPtr1)
+		bufs := [2][]byte{*bufPtr0, *bufPtr1}
+		pipeHash = transfer.NewPipelinedSHA256()
+		defer pipeHash.Close()
+		idx := 0
+		for {
+			buf := bufs[idx]
+			nr, rerr := src.Read(buf)
+			if nr > 0 {
+				pipeHash.Submit(buf[:nr])
+				nw, werr := out.Write(buf[:nr])
+				n += int64(nw)
+				if werr != nil {
+					err = werr
+					break
+				}
+				if nw != nr {
+					err = io.ErrShortWrite
+					break
+				}
+				idx ^= 1
+			}
+			if rerr != nil {
+				if rerr != io.EOF {
+					err = rerr
+				}
+				break
+			}
+		}
+	} else {
+		streamHasher := sha256.New()
+		teeOut := io.MultiWriter(out, streamHasher)
+		bufPtr := transfer.GetCopyBuffer()
+		defer transfer.PutCopyBuffer(bufPtr)
+		buf := *bufPtr
+		n, err = io.CopyBuffer(teeOut, src, buf)
+		if err == nil {
+			actualSHA256 = hex.EncodeToString(streamHasher.Sum(nil))
+		}
+	}
 	src.flush()
 	// A client that received the whole body can close the connection before
 	// the final read returns io.EOF. In that case the read layer reports a
@@ -1423,8 +1491,9 @@ func streamSingleFileWithSnapshot(ctx context.Context, method string, w http.Res
 		finishProgressWithDigest(progress, errSourceChanged, "")
 		return true, errSourceChanged
 	}
-
-	actualSHA256 := hex.EncodeToString(streamHasher.Sum(nil))
+	if pipeHash != nil {
+		actualSHA256 = hex.EncodeToString(pipeHash.Sum(nil))
+	}
 	if ferr := flushResponse(w); ferr != nil {
 		finishProgressWithDigest(progress, ferr, "")
 		return true, ferr

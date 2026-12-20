@@ -97,7 +97,7 @@ func (s *guardedRangeSeeker) checkMutableAndSession() error {
 	if s.activeCheck != nil && !s.activeCheck() {
 		return errDownloadSession
 	}
-	if !s.checked || s.sinceCheck >= progressFlushBytes || time.Since(s.lastCheck) >= progressFlushEvery {
+	if !s.checked || s.sinceCheck >= snapshotCheckBytes || time.Since(s.lastCheck) >= snapshotCheckEvery {
 		s.checked = true
 		s.sinceCheck = 0
 		s.lastCheck = time.Now()

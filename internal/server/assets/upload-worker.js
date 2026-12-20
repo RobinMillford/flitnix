@@ -17,7 +17,7 @@
 "use strict";
 
 var active = Object.create(null);
-var DEFAULT_CHUNK_SIZE = 16 * 1024 * 1024;
+var DEFAULT_CHUNK_SIZE = 32 * 1024 * 1024;
 
 function parseRetryAfterMs(value, now) {
   // Mirrors the Go client's ParseRetryAfter: delta seconds or an HTTP date;

@@ -21,9 +21,11 @@ import (
 )
 
 const (
-	// DefaultChunkSize is the server-advertised chunk size (16 MiB) for resumable
-	// chunked PATCH uploads.
-	DefaultChunkSize int64 = 16 << 20
+	// DefaultChunkSize is the server-advertised chunk size (32 MiB) for resumable
+	// chunked PATCH uploads. Mid-chunk read drops still checkpoint received bytes
+	// durably into .part + signed .meta, so larger chunks cut HTTP round-trips and
+	// metadata fsyncs in half with zero lost progress on flaky Wi-Fi.
+	DefaultChunkSize int64 = 32 << 20
 
 	// MaxChunkSize bounds a single PATCH request body so server memory and crash
 	// rollback remain strictly bounded.
@@ -900,7 +902,89 @@ func (s *Service) SubmitChunk(
 	u.mu.Unlock()
 
 	var bw *bufio.Writer
-	rollbackInterrupted := func(cause error) (ChunkResult, error) {
+	var chunkWritten int64
+	rollbackInterrupted := func(cause error, allowPartialCheckpoint bool) (ChunkResult, error) {
+		u.mu.Lock()
+		wasCanceled := u.pub == pubCancelReserved || u.state == StateCanceled
+		wasDiscarded := u.state == StateDiscarded
+		wasPaused := u.state == StatePaused
+		u.mu.Unlock()
+
+		// On a clean read-side interruption or pause (e.g. Wi-Fi drop, hotspot loss,
+		// phone screen sleep), checkpoint the exact bytes already received and hashed
+		// into .part + signed .meta so the sender never loses up to 16 MiB per drop.
+		// This runs ONLY on the error/pause path — zero overhead on the fast path.
+		if allowPartialCheckpoint && !wasCanceled && !wasDiscarded && chunkWritten > 0 && curOffset+chunkWritten < u.size && bw != nil {
+			partialOffset := curOffset + chunkWritten
+			if ferr := bw.Flush(); ferr == nil {
+				if serr := partFile.Sync(); serr == nil {
+					if cerr := partFile.Close(); cerr == nil {
+						if newHashState, herr := marshalHashState(hasher); herr == nil {
+							if partRel, relErr := filepath.Rel(targetStore.Dir(), partPath); relErr == nil {
+								updatedMeta := ResumableMeta{
+									UploadID:        id,
+									BatchID:         batchID,
+									ItemID:          itemID,
+									SessionKey:      sessionKey,
+									RootName:        root,
+									RelativePath:    relPath,
+									FinalName:       name,
+									PartRelPath:     filepath.ToSlash(partRel),
+									DeclaredSize:    u.size,
+									LastModifiedMs:  lastModMs,
+									CommittedOffset: partialOffset,
+									ChunkSize:       DefaultChunkSize,
+									ExpectedSHA256:  expectedSHA,
+									SHA256State:     newHashState,
+									CreatedAt:       createdAt,
+									UpdatedAt:       time.Now().UTC(),
+								}
+								if merr := WriteResumableMeta(metaPath, metaKey, updatedMeta); merr == nil {
+									u.mu.Lock()
+									u.committedOffset = partialOffset
+									u.hashState = newHashState
+									u.uploaded.Store(partialOffset)
+									if s.quota != nil {
+										s.quota.Advance(id, partialOffset)
+									}
+									u.chunkInFlight = false
+									u.chunkCancel = nil
+									if u.state == StatePaused {
+										u.mu.Unlock()
+										return ChunkResult{CommittedOffset: partialOffset}, ErrUploadPaused
+									}
+									u.state = StateInterrupted
+									u.reason = cause.Error()
+									u.mu.Unlock()
+									return ChunkResult{CommittedOffset: partialOffset}, cause
+								}
+							}
+						}
+					}
+					// If closing/hashing/meta write failed after partFile was closed or
+					// left past curOffset, fall back to reopening & truncating to curOffset.
+					if rf, _, rerr := targetStore.ReopenPartForAppend(partPath, curOffset); rerr == nil {
+						_ = rf.Close()
+					}
+					u.mu.Lock()
+					u.chunkInFlight = false
+					u.chunkCancel = nil
+					u.uploaded.Store(curOffset)
+					if s.quota != nil {
+						s.quota.Advance(id, curOffset)
+					}
+					if u.state == StatePaused {
+						u.mu.Unlock()
+						return ChunkResult{CommittedOffset: curOffset}, ErrUploadPaused
+					}
+					u.state = StateInterrupted
+					u.reason = cause.Error()
+					u.mu.Unlock()
+					return ChunkResult{CommittedOffset: curOffset}, cause
+				}
+			}
+		}
+
 		if bw != nil {
 			_ = bw.Flush()
 		}
@@ -915,9 +999,9 @@ func (s *Service) SubmitChunk(
 		if s.quota != nil {
 			s.quota.Advance(id, curOffset)
 		}
-		wasCanceled := u.pub == pubCancelReserved || u.state == StateCanceled
-		wasDiscarded := u.state == StateDiscarded
-		wasPaused := u.state == StatePaused
+		wasCanceled = u.pub == pubCancelReserved || u.state == StateCanceled
+		wasDiscarded = u.state == StateDiscarded
+		wasPaused = u.state == StatePaused
 		if wasCanceled {
 			u.partPath, u.metaPath, u.committedOffset, u.hashState = "", "", 0, nil
 			if s.quota != nil {
@@ -956,7 +1040,6 @@ func (s *Service) SubmitChunk(
 	defer PutCopyBuffer(bp)
 	buf := *bp
 
-	var chunkWritten int64
 	var sinceStep int64
 	var sinceDiskCheck int64
 	bw = GetBufioWriter(partFile)
@@ -966,18 +1049,18 @@ func (s *Service) SubmitChunk(
 	limited := io.LimitReader(body, chunkLen+1)
 	for {
 		if chunkCtx.Err() != nil {
-			return rollbackInterrupted(ErrChunkInterrupted)
+			return rollbackInterrupted(ErrChunkInterrupted, true)
 		}
 		n, rerr := limited.Read(buf)
 		if n > 0 {
 			if chunkWritten+int64(n) > chunkLen {
-				return rollbackInterrupted(ErrSizeExceeded)
+				return rollbackInterrupted(ErrSizeExceeded, false)
 			}
 			sinceDiskCheck += int64(n)
 			if s.quota != nil && sinceDiskCheck >= diskCheckInterval {
 				sinceDiskCheck = 0
 				if qerr := s.quota.CheckWrite(id, targetDir, curOffset+chunkWritten, int64(n)); qerr != nil {
-					return rollbackInterrupted(qerr)
+					return rollbackInterrupted(qerr, false)
 				}
 			}
 			wn, werr := mw.Write(buf[:n])
@@ -985,12 +1068,12 @@ func (s *Service) SubmitChunk(
 			sinceStep += int64(wn)
 			if werr != nil {
 				if IsNoSpaceError(werr) {
-					return rollbackInterrupted(fmt.Errorf("%w: %v", ErrInsufficientStorage, werr))
+					return rollbackInterrupted(fmt.Errorf("%w: %v", ErrInsufficientStorage, werr), false)
 				}
-				return rollbackInterrupted(werr)
+				return rollbackInterrupted(werr, false)
 			}
 			if wn != n {
-				return rollbackInterrupted(io.ErrShortWrite)
+				return rollbackInterrupted(io.ErrShortWrite, false)
 			}
 			totalSoFar := curOffset + chunkWritten
 			u.uploaded.Store(totalSoFar)
@@ -1021,12 +1104,12 @@ func (s *Service) SubmitChunk(
 			break
 		}
 		if rerr != nil {
-			return rollbackInterrupted(fmt.Errorf("%w: %v", ErrChunkInterrupted, rerr))
+			return rollbackInterrupted(fmt.Errorf("%w: %v", ErrChunkInterrupted, rerr), true)
 		}
 	}
 
 	if chunkWritten < chunkLen {
-		return rollbackInterrupted(fmt.Errorf("%w: received %d of %d chunk bytes", ErrChunkInterrupted, chunkWritten, chunkLen))
+		return rollbackInterrupted(fmt.Errorf("%w: received %d of %d chunk bytes", ErrChunkInterrupted, chunkWritten, chunkLen), true)
 	}
 
 	// Check before fsync if user canceled/discarded/paused right as chunk finished.
@@ -1035,9 +1118,9 @@ func (s *Service) SubmitChunk(
 		isPaused := u.state == StatePaused
 		u.mu.Unlock()
 		if isPaused {
-			return rollbackInterrupted(ErrUploadPaused)
+			return rollbackInterrupted(ErrUploadPaused, true)
 		}
-		return rollbackInterrupted(ErrCanceled)
+		return rollbackInterrupted(ErrCanceled, false)
 	}
 	u.mu.Unlock()
 
@@ -1045,18 +1128,18 @@ func (s *Service) SubmitChunk(
 	// 1. Flush coalesced buffer and fsync .part data.
 	if err := bw.Flush(); err != nil {
 		if IsNoSpaceError(err) {
-			return rollbackInterrupted(fmt.Errorf("%w: %v", ErrInsufficientStorage, err))
+			return rollbackInterrupted(fmt.Errorf("%w: %v", ErrInsufficientStorage, err), false)
 		}
-		return rollbackInterrupted(err)
+		return rollbackInterrupted(err, false)
 	}
 	if err := partFile.Sync(); err != nil {
 		if IsNoSpaceError(err) {
-			return rollbackInterrupted(fmt.Errorf("%w: %v", ErrInsufficientStorage, err))
+			return rollbackInterrupted(fmt.Errorf("%w: %v", ErrInsufficientStorage, err), false)
 		}
-		return rollbackInterrupted(err)
+		return rollbackInterrupted(err, false)
 	}
 	if err := partFile.Close(); err != nil {
-		return rollbackInterrupted(err)
+		return rollbackInterrupted(err, false)
 	}
 
 	newOffset := curOffset + chunkWritten

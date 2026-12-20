@@ -164,21 +164,29 @@ func TestSubmitChunkResumableWithMidChunkInterruptionAndSHA256Resume(t *testing.
 		t.Fatalf("expected OffsetMismatchError(expected=%d), got %v", chunk1Len, mmErr)
 	}
 
-	// Chunk 2: drops mid-chunk after 256 KiB -> rolls back .part to chunk1Len, preserves state Interrupted!
+	// Chunk 2: drops mid-chunk after 256 KiB -> durably checkpoints received bytes
+	// into .part + signed .meta so the sender never loses up to 16 MiB per drop!
 	chunk2Len := int64(1024 * 1024)
-	fr := &failingReader{data: payload[chunk1Len : chunk1Len+chunk2Len], limit: 256 * 1024, err: io.ErrUnexpectedEOF}
+	partial2 := int64(256 * 1024)
+	expectedAfterDrop := chunk1Len + partial2
+	fr := &failingReader{data: payload[chunk1Len : chunk1Len+chunk2Len], limit: int(partial2), err: io.ErrUnexpectedEOF}
 	res2, err2 := svc.SubmitChunk(context.Background(), up.ID, "sess-a", chunk1Len, chunk2Len, fr, nil, nil)
-	if !errors.Is(err2, ErrChunkInterrupted) || res2.CommittedOffset != chunk1Len {
-		t.Fatalf("interrupted chunk 2 res=%+v err=%v", res2, err2)
+	if !errors.Is(err2, ErrChunkInterrupted) || res2.CommittedOffset != expectedAfterDrop {
+		t.Fatalf("interrupted chunk 2 res=%+v err=%v (want CommittedOffset=%d)", res2, err2, expectedAfterDrop)
 	}
-	if gotU, _ := svc.Get(up.ID); gotU.State != StateInterrupted || gotU.Uploaded != chunk1Len {
-		t.Fatalf("expected StateInterrupted at %d, got %+v", chunk1Len, gotU)
+	if gotU, _ := svc.Get(up.ID); gotU.State != StateInterrupted || gotU.Uploaded != expectedAfterDrop {
+		t.Fatalf("expected StateInterrupted at %d, got %+v", expectedAfterDrop, gotU)
+	}
+	if head2, herr := svc.HeadUpload(up.ID, "sess-a"); herr != nil || head2.CommittedOffset != expectedAfterDrop {
+		t.Fatalf("HeadUpload after mid-chunk drop = %+v, err=%v (want %d)", head2, herr, expectedAfterDrop)
 	}
 
-	// Retry Chunk 2 cleanly from chunk1Len, then Chunk 3 (remainder).
-	res2b, err2b := svc.SubmitChunk(context.Background(), up.ID, "sess-a", chunk1Len, chunk2Len, bytes.NewReader(payload[chunk1Len:chunk1Len+chunk2Len]), nil, nil)
+	// Resume Chunk 2 directly from expectedAfterDrop (no re-sending the 256 KiB already saved!),
+	// then send Chunk 3 (remainder) and verify bit-exact SHA-256 across the mid-chunk checkpoint.
+	rem2Len := chunk2Len - partial2
+	res2b, err2b := svc.SubmitChunk(context.Background(), up.ID, "sess-a", expectedAfterDrop, rem2Len, bytes.NewReader(payload[expectedAfterDrop:chunk1Len+chunk2Len]), nil, nil)
 	if err2b != nil || res2b.CommittedOffset != chunk1Len+chunk2Len {
-		t.Fatalf("chunk 2 retry: res=%+v err=%v", res2b, err2b)
+		t.Fatalf("chunk 2 resume: res=%+v err=%v", res2b, err2b)
 	}
 	remOffset := chunk1Len + chunk2Len
 	remLen := int64(len(payload)) - remOffset

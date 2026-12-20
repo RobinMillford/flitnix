@@ -52,14 +52,15 @@ func buildRateLimiter(bps int64) *rate.Limiter {
 	if bps <= 0 {
 		return nil
 	}
-	// Burst between 32 KiB and CopyBufferSize (256 KiB) for smooth pacing
+	// Burst between 32 KiB and 256 KiB for smooth pacing
 	// without stalling short reads/writes.
+	const maxBurst = 256 * 1024
 	burst := int(bps / 4)
 	if burst < 32*1024 {
 		burst = 32 * 1024
 	}
-	if burst > CopyBufferSize {
-		burst = CopyBufferSize
+	if burst > maxBurst {
+		burst = maxBurst
 	}
 	return rate.NewLimiter(rate.Limit(bps), burst)
 }

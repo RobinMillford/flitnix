@@ -18,7 +18,7 @@
   var MAX_PROGRESS_FAILURES = 20; // consecutive failed progress polls before giving up
   var PAINT_MIN_MS = 200;       // upload progress repaint throttle
   var CANCEL_RETRIES = 3;       // DELETE attempts before showing the real state
-  var MAX_AUTO_RETRIES = 6;     // bounded automatic reconnect attempts on transient drops
+  var MAX_AUTO_RETRIES = 12;    // bounded automatic reconnect attempts on transient drops
   var RETRY_BASE_MS = 1000;     // 1s, 2s, 4s, 8s, 15s jittered exponential backoff
   var RETRY_MAX_MS = 15000;
   var MAX_AUTO_RETRY_WAIT_MS = 5 * 60 * 1000; // matches Go: MaxAutoRetryWait
@@ -732,7 +732,40 @@
     }
   }
 
+  function wakeAllRetries() {
+    var fns = wakeups; wakeups = [];
+    fns.forEach(function (fn) { fn(); });
+  }
+
+  function autoResumeInterruptedJobs() {
+    if (appState.ended || !activeBatch || !Array.isArray(activeBatch.jobs)) return;
+    if (appState.queuePaused) return;
+    var activeCount = 0;
+    var toResume = [];
+    for (var i = 0; i < activeBatch.jobs.length; i++) {
+      var j = activeBatch.jobs[i];
+      if (!j || j.removed) continue;
+      if (j.phase === "sending" || j.phase === "resuming" || j.phase === "reconnecting") {
+        activeCount++;
+      } else if (j.phase === "interrupted" && j.resumable && j.file && !j.cancelRequested) {
+        toResume.push(j);
+      }
+    }
+    if (activeCount === 0 && toResume.length > 0) {
+      var next = toResume[0];
+      next.autoRetries = 0;
+      next.reconnectAttempt = 0;
+      next.err = null;
+      next.phase = "resuming";
+      pumpBusy = true;
+      paint(next);
+      syncWakeLock();
+      sendBatchItem(next);
+    }
+  }
+
   function reconcileActiveTransfers() {
+    wakeAllRetries();
     if (activeBatch && !appState.ended) {
       if (activeBatch.timer) {
         clearTimeout(activeBatch.timer);
@@ -740,6 +773,7 @@
       }
       pollBatch();
     }
+    autoResumeInterruptedJobs();
     for (var pid in activeDownloadPolls) {
       if (activeDownloadPolls.hasOwnProperty(pid) && typeof activeDownloadPolls[pid] === "function") {
         try { activeDownloadPolls[pid](); } catch (e) {}
@@ -910,11 +944,15 @@
     return Math.min(POLL_BACKOFF_MAX_MS, POLL_MS * Math.pow(1.6, Math.max(0, failures - 1)));
   }
 
-  // Wake any waiting poll or dormant SSE stream as soon as the network returns.
+  // Wake any waiting poll, upload/download retry, or dormant SSE stream as soon as the network returns.
   var wakeups = [];
+  window.addEventListener("offline", function () {
+    if (!appState.ended) setReconnecting(true, "network");
+  });
   window.addEventListener("online", function () {
-    var fns = wakeups; wakeups = [];
-    fns.forEach(function (fn) { fn(); });
+    setReconnecting(false, "network");
+    wakeAllRetries();
+    autoResumeInterruptedJobs();
     if (!appState.ended && token && !sseState.active && !sseState.connecting) {
       if (sseState.reconnectTimer) {
         clearTimeout(sseState.reconnectTimer);
@@ -1972,6 +2010,37 @@
   }
 
   function scheduleAutoRetry(job, e) {
+    var isOffline = (typeof navigator !== "undefined" && navigator.onLine === false);
+    // While Wi-Fi/hotspot is completely offline, park the job without burning
+    // retry attempts so it auto-resumes the instant connectivity returns.
+    if (isOffline && job.file) {
+      job.phase = "reconnecting";
+      job.resumable = true;
+      job.retryable = true;
+      job.err = "Waiting for Wi-Fi / hotspot to reconnect — saved bytes preserved.";
+      setReconnecting(true, "upload");
+      paint(job);
+      waitThen(job, 15000, function () {
+        if (job.removed || appState.ended || job.cancelRequested || !activeBatch) {
+          setReconnecting(false, "upload");
+          return;
+        }
+        fetch("/ping", { cache: "no-store" }).then(function (pingRes) {
+          if (job.removed || appState.ended || job.cancelRequested) return;
+          if (!pingRes.ok) throw new Error("ping failed");
+          setReconnecting(false, "upload");
+          job.err = null;
+          job.phase = "resuming";
+          paint(job);
+          sendBatchItem(job);
+        }).catch(function () {
+          if (job.removed || appState.ended || job.cancelRequested) return;
+          scheduleAutoRetry(job, e);
+        });
+      });
+      return;
+    }
+
     job.autoRetries = (job.autoRetries || 0) + 1;
     if (job.autoRetries > MAX_AUTO_RETRIES || !job.file) {
       setReconnecting(false, "upload");
@@ -2041,7 +2110,7 @@
         if (activeJobs[j].size >= SMALL_FILE_THRESHOLD) { hasMedium = true; break; }
       }
     }
-    return hasMedium ? Math.min(cap, 2) : Math.min(cap, 3);
+    return hasMedium ? Math.min(cap, 2) : cap;
   }
 
   function dispatchWaitingJobs(batchSnapshot) {
@@ -2253,12 +2322,22 @@
         throw busyErr;
       }
       if (code === "chunk_interrupted" || code === "stall" ||
+          (res.status === 409 && code === "offset_mismatch") ||
           res.status === 408 || res.status === 429 ||
           res.status === 502 || res.status === 503 || res.status === 504) {
+        var srvOffset = typeof res.offset === "number" ? res.offset : job.uploaded;
+        if (res.status === 409 && code === "offset_mismatch") {
+          try {
+            var mmBody = JSON.parse(res.responseText);
+            if (mmBody && typeof mmBody.expectedOffset === "number" && mmBody.expectedOffset >= 0 && mmBody.expectedOffset <= job.size) {
+              srvOffset = mmBody.expectedOffset;
+            }
+          } catch (ignoreMm) {}
+        }
         var intErr = new Error("Upload interrupted — reconnecting to continue from saved bytes.");
         intErr.resumable = true;
         intErr.transient = true;
-        intErr.offset = typeof res.offset === "number" ? res.offset : job.uploaded;
+        intErr.offset = srvOffset;
         intErr.retryAfterMs = retryAfterMsOf(res);
         throw intErr;
       }
@@ -2867,8 +2946,8 @@
             }
             return handle.createWritable().then(function (writable) {
               streamingStarted = true;
-              var MAX_DL_RETRIES = 6;
-              var MAX_TOTAL_DL_RETRIES = 20;
+              var MAX_DL_RETRIES = 10;
+              var MAX_TOTAL_DL_RETRIES = 32;
               var RESET_RETRIES_AFTER_BYTES = 4 * 1024 * 1024;
               var received = 0;
               var totalSize = null;
@@ -2877,6 +2956,8 @@
               var retries = 0;
               var totalRetries = 0;
               var bytesSinceRetry = 0;
+              var dlCanceled = false;
+              var dlRetryHolder = { timer: null };
               var streamHasher = (typeof sha256 !== "undefined" && sha256.create) ? sha256.create() : null;
 
               function isStrongETag(tag) {
@@ -2935,28 +3016,99 @@
                 });
               }
 
-              function scheduleRetry(errMsg, retryAfterMs) {
-                retries += 1;
-                totalRetries += 1;
-                bytesSinceRetry = 0;
-                var base = Math.min(15000, 1000 * Math.pow(2, retries - 1));
-                var delay = Math.round(base * (0.8 + Math.random() * 0.4));
-                // Honor a server-requested Retry-After (never shorter than the
-                // jittered backoff; the caller rejects waits beyond the cap).
-                if (typeof retryAfterMs === "number" && retryAfterMs > delay) delay = retryAfterMs;
+              function showPausedResumeActions(errMsg) {
+                if (!card) return;
+                card.setBadge("Paused", "badge--waiting");
+                var where = received > 0 ? ("at " + fmtBytes(received) + (totalSize ? " / " + fmtBytes(totalSize) : "")) : "before starting";
+                card.setMessage("Download paused " + where + " (" + errMsg + "). Tap Resume to continue without losing progress.");
+                var resumeBtn = el("button", "btn btn--small", "Resume Download");
+                resumeBtn.type = "button";
+                resumeBtn.addEventListener("click", function () {
+                  if (dlCanceled) return;
+                  retries = 0;
+                  card.setBadge("Resuming…", "badge--downloading");
+                  card.setMessage("Resuming from " + fmtBytes(received) + "…");
+                  card.setActions([]);
+                  fetchAttempt().catch(onStreamStopped);
+                });
+                var cancelBtn = el("button", "btn btn--small btn--ghost", "Cancel");
+                cancelBtn.type = "button";
+                cancelBtn.addEventListener("click", function () {
+                  dlCanceled = true;
+                  if (dlRetryHolder.timer) { clearTimeout(dlRetryHolder.timer); dlRetryHolder.timer = null; }
+                  delete activeDownloads[dlKey];
+                  syncWakeLock();
+                  writable.abort().catch(function () {});
+                  card.setBadge("Canceled", "badge--canceled");
+                  card.setMessage("Download canceled.");
+                  card.setActions([]);
+                });
+                card.setActions([resumeBtn, cancelBtn]);
+              }
+
+              function onStreamStopped(err) {
+                if (dlCanceled) return;
+                var fatal = err && (err.fatal || err.status === 401 || err.status === 403 || err.status === 404 || err.status === 410);
+                // Keep the open writable handle for resumable single-file downloads
+                // so the user can resume from `received` instead of restarting from 0.
+                if (!fatal && received > 0 && acceptRanges && !grant.archive && !appState.ended) {
+                  showPausedResumeActions((err && err.message) || "network dropped");
+                  return;
+                }
+                delete activeDownloads[dlKey];
+                syncWakeLock();
+                writable.abort().catch(function () {});
                 if (card) {
-                  card.setBadge("Reconnecting…", "badge--waiting");
-                  var resumeHint = (acceptRanges && !grant.archive)
-                    ? ("resuming from " + fmtBytes(received))
-                    : "restarting archive download";
-                  card.setMessage("Interrupted (" + errMsg + ") — " + resumeHint + " (attempt " + retries + "/" + MAX_DL_RETRIES + ")…");
+                  card.setBadge("Failed", "badge--failed");
+                  card.setMessage("Download interrupted: " + ((err && err.message) || "network error"));
+                  var retryBtn = el("button", "btn btn--small", "Retry Download");
+                  retryBtn.type = "button";
+                  retryBtn.addEventListener("click", function () {
+                    if (card && card.retry) card.retry(); else downloadSources(sources, btn);
+                  });
+                  card.setActions([retryBtn]);
+                }
+              }
+
+              function scheduleRetry(errMsg, retryAfterMs) {
+                var isOffline = (typeof navigator !== "undefined" && navigator.onLine === false);
+                var delay;
+                if (isOffline) {
+                  delay = 15000;
+                  if (card) {
+                    card.setBadge("Waiting for network…", "badge--waiting");
+                    var offHint = (acceptRanges && !grant.archive && received > 0)
+                      ? ("saved " + fmtBytes(received))
+                      : "waiting to reconnect";
+                    card.setMessage("Wi-Fi / hotspot offline (" + offHint + ") — will resume automatically when back online.");
+                  }
+                } else {
+                  retries += 1;
+                  totalRetries += 1;
+                  bytesSinceRetry = 0;
+                  var base = Math.min(15000, 1000 * Math.pow(2, retries - 1));
+                  delay = Math.round(base * (0.8 + Math.random() * 0.4));
+                  // Honor a server-requested Retry-After (never shorter than the
+                  // jittered backoff; the caller rejects waits beyond the cap).
+                  if (typeof retryAfterMs === "number" && retryAfterMs > delay) delay = retryAfterMs;
+                  if (card) {
+                    card.setBadge("Reconnecting…", "badge--waiting");
+                    var resumeHint = (acceptRanges && !grant.archive)
+                      ? ("resuming from " + fmtBytes(received))
+                      : "restarting archive download";
+                    card.setMessage("Interrupted (" + errMsg + ") — " + resumeHint + " (attempt " + retries + "/" + MAX_DL_RETRIES + ")…");
+                  }
                 }
                 return new Promise(function (resolve) {
-                  setTimeout(resolve, delay);
-                }).then(fetchAttempt);
+                  waitThen(dlRetryHolder, delay, resolve);
+                }).then(function () {
+                  if (dlCanceled || appState.ended) throw { fatal: true, message: "canceled" };
+                  return fetchAttempt();
+                });
               }
 
               function fetchAttempt() {
+                if (dlCanceled) return Promise.reject({ fatal: true, message: "canceled" });
                 var headers = {};
                 if (received > 0 && acceptRanges && !grant.archive) {
                   headers["Range"] = "bytes=" + received + "-";
@@ -3007,10 +3159,11 @@
                   }
                   return consumeBody(resp);
                 }).catch(function (err) {
-                  if (appState.ended) throw err;
+                  if (appState.ended || dlCanceled) throw err;
                   var retryAfterMs = err && typeof err.retryAfterMs === "number" ? err.retryAfterMs : 0;
+                  var isOffline = (typeof navigator !== "undefined" && navigator.onLine === false);
                   var retryable = !(err && (err.fatal || err.status === 401 || err.status === 403 || err.status === 404 || err.status === 410));
-                  if (retryable && retries < MAX_DL_RETRIES && totalRetries < MAX_TOTAL_DL_RETRIES && received > 0) {
+                  if (retryable && (isOffline || (retries < MAX_DL_RETRIES && totalRetries < MAX_TOTAL_DL_RETRIES))) {
                     if (retryAfterMs > MAX_AUTO_RETRY_WAIT_MS) {
                       // Deferred: the server asked for a longer wait than the
                       // automatic policy allows — surface it instead of retrying early.
@@ -3063,6 +3216,12 @@
               }
 
               return fetchAttempt().catch(function (err) {
+                if (dlCanceled) return;
+                var fatal = err && (err.fatal || err.status === 401 || err.status === 403 || err.status === 404 || err.status === 410);
+                if (!fatal && received > 0 && acceptRanges && !grant.archive && !appState.ended) {
+                  showPausedResumeActions((err && err.message) || "network dropped");
+                  return;
+                }
                 return writable.abort().catch(function () {}).then(function () { throw err; });
               });
             });
@@ -3176,25 +3335,39 @@
           card.setActions([directLink]);
         }
         if (p.state === "failed" || p.state === "expired") {
-          delete activeDownloads[id];
           delete activeDownloadPolls[id];
-          syncWakeLock();
-          removeDownloadFrame(id);
+          // Give mobile browser download managers a grace window to issue an
+          // automatic Range continuation before removing the hidden iframe.
+          setTimeout(function () {
+            delete activeDownloads[id];
+            syncWakeLock();
+          }, 10000);
+          setTimeout(function () {
+            removeDownloadFrame(id);
+          }, 60000);
           if (card) {
-            card.setBadge("Canceled or interrupted", "badge--canceled");
-            card.setMessage("Download was interrupted or canceled: " + (p.error || "source unavailable"));
+            card.setBadge("Interrupted", "badge--canceled");
+            card.setMessage("Download was interrupted (" + (p.error || "connection lost") + "). " +
+              (!grant.archive && grant.downloadUrl
+                ? "Tap Resume Download to continue with the same grant, or Download Again to restart."
+                : "Tap Download Again to retry."));
+            var actions = [];
+            if (!grant.archive && grant.downloadUrl && p.state === "failed") {
+              var resumeLink = el("a", "btn btn--small", "Resume Download");
+              resumeLink.href = grant.downloadUrl;
+              if (grant.filename) resumeLink.setAttribute("download", grant.filename);
+              actions.push(resumeLink);
+            }
             if (sources && btn) {
-              var retryBtn = el("button", "btn btn--small", "Retry Download");
+              var retryBtn = el("button", "btn btn--small" + (actions.length ? " btn--ghost" : ""), "Download Again");
               retryBtn.type = "button";
               retryBtn.addEventListener("click", function () {
                 if (card && card.retry) card.retry(); else downloadSources(sources, btn);
               });
-              card.setActions([retryBtn]);
+              actions.push(retryBtn);
             }
+            if (actions.length) card.setActions(actions);
           }
-          filesEmptyEl.hidden = false;
-          filesEmptyEl.textContent = "Download failed: " + (p.error || "source unavailable");
-          setTimeout(function () { if (!appState.ended) refreshFiles(); }, 3500);
           return;
         }
         if (p.state === "completed") {
@@ -3240,10 +3413,31 @@
       }).catch(function (err) {
         if (appState.ended || (err && err.silent)) return;
         if (err && err.status === 404) {
-          delete activeDownloads[id];
           delete activeDownloadPolls[id];
-          syncWakeLock();
-          return; // record already cleaned up
+          setTimeout(function () {
+            delete activeDownloads[id];
+            syncWakeLock();
+          }, 10000);
+          // Progress records expire 2 minutes after an interruption while the
+          // continuation cookie stays valid for 30 minutes: keep Resume usable.
+          if (card && grant && !grant.archive && grant.downloadUrl) {
+            card.setBadge("Interrupted", "badge--waiting");
+            card.setMessage("Status expired while offline — your browser may still resume this download:");
+            var contLink = el("a", "btn btn--small", "Resume Download");
+            contLink.href = grant.downloadUrl;
+            if (grant.filename) contLink.setAttribute("download", grant.filename);
+            var freshActions = [contLink];
+            if (sources && btn) {
+              var freshBtn = el("button", "btn btn--small btn--ghost", "Download Again");
+              freshBtn.type = "button";
+              freshBtn.addEventListener("click", function () {
+                if (card && card.retry) card.retry(); else downloadSources(sources, btn);
+              });
+              freshActions.push(freshBtn);
+            }
+            card.setActions(freshActions);
+          }
+          return;
         }
         failures += 1;
         if (failures >= MAX_PROGRESS_FAILURES) {
