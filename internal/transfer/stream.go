@@ -77,10 +77,25 @@ func streamBodyWithSpaceCheck(r io.Reader, sink contentSink, declared int64, onP
 		return StreamResult{}, fmt.Errorf("transfer: approved size is negative (%d)", declared)
 	}
 
-	hasher := sha256.New()
-	bp := GetCopyBuffer()
-	defer PutCopyBuffer(bp)
-	buf := *bp
+	var (
+		hasher     = sha256.New()
+		pipeHash   *PipelinedSHA256
+		bufPtr0    = GetCopyBuffer()
+		bufPtr1    *[]byte
+		bufIdx     int
+		usePipe    = declared >= AsyncHashMinBytes
+		bufs       [2][]byte
+	)
+	defer PutCopyBuffer(bufPtr0)
+	bufs[0] = *bufPtr0
+	if usePipe {
+		bufPtr1 = GetCopyBuffer()
+		defer PutCopyBuffer(bufPtr1)
+		bufs[1] = *bufPtr1
+		pipeHash = NewPipelinedSHA256()
+		defer pipeHash.Close()
+		hasher = nil
+	}
 	bw := GetBufioWriter(sink)
 	defer PutBufioWriter(bw)
 	var res StreamResult
@@ -88,6 +103,7 @@ func streamBodyWithSpaceCheck(r io.Reader, sink contentSink, declared int64, onP
 	lastSpaceCheck := int64(-diskCheckInterval)
 
 	for res.Written < declared {
+		buf := bufs[bufIdx]
 		n, rerr := r.Read(buf)
 		if n > 0 {
 			if remaining := declared - res.Written; int64(n) > remaining {
@@ -103,6 +119,11 @@ func streamBodyWithSpaceCheck(r io.Reader, sink contentSink, declared int64, onP
 				}
 				lastSpaceCheck = res.Written
 			}
+			if usePipe {
+				// Overlap SHA-256 on bufs[bufIdx] with bw.Write and next r.Read on bufs[bufIdx^1].
+				pipeHash.Submit(buf[:n])
+				bufIdx ^= 1
+			}
 			wn, werr := bw.Write(buf[:n])
 			if werr == nil && wn < n {
 				werr = io.ErrShortWrite
@@ -113,7 +134,9 @@ func streamBodyWithSpaceCheck(r io.Reader, sink contentSink, declared int64, onP
 				}
 				return res, fmt.Errorf("transfer: writing received data: %w", werr)
 			}
-			hasher.Write(buf[:n])
+			if !usePipe {
+				hasher.Write(buf[:n])
+			}
 			res.Written += int64(n)
 			if onProgress != nil && res.Written-lastReported >= progressStep {
 				onProgress(res.Written)
@@ -140,6 +163,10 @@ func streamBodyWithSpaceCheck(r io.Reader, sink contentSink, declared int64, onP
 	if onProgress != nil && lastReported != res.Written {
 		onProgress(res.Written)
 	}
-	hasher.Sum(res.SHA256[:0])
+	if usePipe {
+		pipeHash.Sum(res.SHA256[:0])
+	} else {
+		hasher.Sum(res.SHA256[:0])
+	}
 	return res, nil
 }

@@ -15,8 +15,8 @@
   "use strict";
 
   var WORKER_URL = "/static/upload-worker.js";
-  var DEFAULT_CHUNK_SIZE = 16 * 1024 * 1024;
-  var MAX_POOL_WORKERS = 3;
+  var DEFAULT_CHUNK_SIZE = 32 * 1024 * 1024;
+  var MAX_POOL_WORKERS = 4;
 
   var workerPool = [];
   var poolBroken = false;

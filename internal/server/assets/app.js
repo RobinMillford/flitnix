@@ -2110,7 +2110,7 @@
         if (activeJobs[j].size >= SMALL_FILE_THRESHOLD) { hasMedium = true; break; }
       }
     }
-    return hasMedium ? Math.min(cap, 2) : Math.min(cap, 3);
+    return hasMedium ? Math.min(cap, 2) : cap;
   }
 
   function dispatchWaitingJobs(batchSnapshot) {

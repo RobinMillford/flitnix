@@ -21,9 +21,11 @@ import (
 )
 
 const (
-	// DefaultChunkSize is the server-advertised chunk size (16 MiB) for resumable
-	// chunked PATCH uploads.
-	DefaultChunkSize int64 = 16 << 20
+	// DefaultChunkSize is the server-advertised chunk size (32 MiB) for resumable
+	// chunked PATCH uploads. Mid-chunk read drops still checkpoint received bytes
+	// durably into .part + signed .meta, so larger chunks cut HTTP round-trips and
+	// metadata fsyncs in half with zero lost progress on flaky Wi-Fi.
+	DefaultChunkSize int64 = 32 << 20
 
 	// MaxChunkSize bounds a single PATCH request body so server memory and crash
 	// rollback remain strictly bounded.
