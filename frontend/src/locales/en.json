@@ -267,7 +267,7 @@
     "sectionSystem": "System",
     "sectionMain": "Transfer",
     "sectionSecurity": "Management",
-    "version": "v0.3.5.0"
+    "version": "v0.3.5.1"
   },
   "settings": {
     "eyebrow": "Preferences",

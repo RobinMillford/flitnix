@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.5.1] - 2026-12-21
+
+### Fixed — Resilient Disconnect Recovery & Resume (Phone ↔ PC)
+- **Mid-chunk upload preservation**: On clean read interruptions and pauses (`ErrChunkInterrupted` / `ErrUploadPaused`), `SubmitChunk` checkpoints already-received bytes and marshaled SHA-256 state into `.part` + signed `.meta` instead of throwing away up to a full chunk on every Wi-Fi/hotspot drop or screen lock (zero fast-path overhead).
+- **Resumed download completion tracking**: Both Tier 1 (immutable) and Tier 2 (mutable) single-file handlers mark resumed `Range` downloads `completed` when `rangeStart + read` reaches EOF (and handle zero-byte files) so continuation downloads finish cleanly and publish digests.
+- **Offline-aware mobile auto-retry & resume**: Added `offline` listeners and paused retry budgets while `navigator.onLine === false`, woke parked retries and auto-resumed interrupted resumable uploads on `online` and `visibilitychange`, raised `MAX_AUTO_RETRIES` to `12`, treated `409 offset_mismatch` as resumable/transient using `expectedOffset`, and added `offline`/`online` reconciliation to Guest Drop Box.
+- **Download resume preservation**: Kept open `showSaveFilePicker` handles on exhaustion so users can tap **Resume Download** (via `Range` + `If-Range`) instead of restarting from zero, allowed transient retries when `received == 0`, kept native mobile download iframes alive across a 60s grace window on interruption, and offered **Resume Download** using the existing continuation grant URL (including after 2-minute progress expiry).
+- **ZIP abort framing**: Flush buffered ZIP header bytes before `abortResponse()` on mid-stream source errors (without calling `zw.Close()`) so clients receive HTTP `200 OK` + truncated body failure instead of connection `EOF`.
+
+### Changed — Transfer Speed Optimizations
+- **Pipelined SHA-256**: Added zero-copy, double-buffered `transfer.PipelinedSHA256` (enabled for transfers ≥ 4 MiB) to overlap background SHA-256 hashing with disk/socket I/O on large uploads and downloads with bit-exact digests.
+- **Reduced hot-path syscalls & lock contention**: Refreshed `stallBodyReader`/`stallWriter` deadlines strictly on time (`min(250 ms, stall/4)`) instead of every 256 KiB; raised `progressFlushBytes` to 4 MiB and mid-stream snapshot checks to 8 MiB / 250 ms (keeping start and EOF checks unconditional).
+- **Buffer, chunk & ZIP coalescing**: Coalesced `zip.NewWriter` output through a pooled `bufio.Writer`, tuned `CopyBufferSize` to 512 KiB (keeping rate-limiter burst capped at 256 KiB), doubled `DefaultChunkSize` to 32 MiB (safe with mid-chunk checkpointing), and allowed 4 concurrent small-file uploads on the phone worker pool.
+
+---
+
 ## [0.3.5.0] - 2026-12-20
 
 ### Added — Share from Anywhere (Open With & File-Manager Integration)
