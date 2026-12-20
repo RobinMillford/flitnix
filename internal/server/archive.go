@@ -1232,7 +1232,10 @@ func streamAuthorizedGrant(svcs *Services, grants *DownloadGrantStore, stall tim
 		}
 		http.ServeContent(w, r, grant.Filename, info.ModTime(), seeker)
 		seeker.flush()
-		if r.Method != http.MethodHead && seeker.rangeStart == 0 && seeker.read == info.Size() {
+		if r.Method != http.MethodHead && r.Context().Err() == nil && seeker.read > 0 && seeker.rangeStart+seeker.read == info.Size() {
+			finishProgressWithDigest(progress, nil, grant.SHA256)
+			downloadCompleted = true
+		} else if r.Method != http.MethodHead && info.Size() == 0 {
 			finishProgressWithDigest(progress, nil, grant.SHA256)
 			downloadCompleted = true
 		}
@@ -1263,7 +1266,10 @@ func streamAuthorizedGrant(svcs *Services, grants *DownloadGrantStore, stall tim
 			abortResponse()
 			return
 		}
-		if r.Method != http.MethodHead && seeker.rangeStart == 0 && seeker.read == info.Size() {
+		if r.Method != http.MethodHead && r.Context().Err() == nil && seeker.read > 0 && seeker.rangeStart+seeker.read == info.Size() {
+			finishProgressWithDigest(progress, nil, "")
+			downloadCompleted = true
+		} else if r.Method != http.MethodHead && info.Size() == 0 {
 			finishProgressWithDigest(progress, nil, "")
 			downloadCompleted = true
 		}

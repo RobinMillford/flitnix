@@ -173,14 +173,15 @@ func TestResumableBatchUploadMidChunkTCPRstAndResume(t *testing.T) {
 		return err == nil && v.State == transfer.BatchStateInterrupted && v.Items[0].State == transfer.ItemStateInterrupted
 	})
 	v, _ := env.coord.GetBatch(key, b.ID)
-	if v.Items[0].Transferred != chunkLen {
-		t.Fatalf("item 0 Transferred = %d, want %d", v.Items[0].Transferred, chunkLen)
+	savedOff := v.Items[0].Transferred
+	if savedOff < chunkLen || savedOff > chunkLen+512*1024 {
+		t.Fatalf("item 0 Transferred = %d, want in [%d, %d]", savedOff, chunkLen, chunkLen+512*1024)
 	}
 	if v.Items[1].State != transfer.ItemStateQueued {
 		t.Fatalf("sibling item 1 state = %q, want Queued (must NOT be canceled on transient interruption)", v.Items[1].State)
 	}
 
-	// 4. HEAD confirms authoritative offset == chunkLen; resume using Go resumable client!
+	// 4. HEAD confirms authoritative offset == savedOff (including mid-chunk bytes saved across TCP RST).
 	hReq2, _ := http.NewRequest(http.MethodHead, item0URL, nil)
 	hReq2.Header.Set("Authorization", "Bearer "+tok)
 	hRes2, err := http.DefaultClient.Do(hReq2)
@@ -188,8 +189,8 @@ func TestResumableBatchUploadMidChunkTCPRstAndResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	hRes2.Body.Close()
-	if hRes2.Header.Get("Upload-Offset") != strconv.FormatInt(chunkLen, 10) {
-		t.Fatalf("HEAD after drop = %s, want %d", hRes2.Header.Get("Upload-Offset"), chunkLen)
+	if hRes2.Header.Get("Upload-Offset") != strconv.FormatInt(savedOff, 10) {
+		t.Fatalf("HEAD after drop = %s, want %d", hRes2.Header.Get("Upload-Offset"), savedOff)
 	}
 
 	// Wrong Upload-Offset produces 409 with authoritative Upload-Offset.
@@ -202,15 +203,15 @@ func TestResumableBatchUploadMidChunkTCPRstAndResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	badRes.Body.Close()
-	if badRes.StatusCode != http.StatusConflict || badRes.Header.Get("Upload-Offset") != strconv.FormatInt(chunkLen, 10) {
-		t.Fatalf("mismatch PATCH = %d Upload-Offset=%s", badRes.StatusCode, badRes.Header.Get("Upload-Offset"))
+	if badRes.StatusCode != http.StatusConflict || badRes.Header.Get("Upload-Offset") != strconv.FormatInt(savedOff, 10) {
+		t.Fatalf("mismatch PATCH = %d Upload-Offset=%s (want %d)", badRes.StatusCode, badRes.Header.Get("Upload-Offset"), savedOff)
 	}
 
-	// Resume rest of item 0 & item 1 cleanly from chunkLen!
+	// Resume rest of item 0 & item 1 cleanly from savedOff!
 	item1URL := fmt.Sprintf("%s/api/batches/%s/items/%s/content", srv.URL(), b.ID, b.Items[1].ID)
 	startOff0, gotSHA0 := uploadResumableHTTP(t, item0URL, tok, payload0)
-	if startOff0 != chunkLen || gotSHA0 != sha256HexBytes(payload0) {
-		t.Fatalf("resumed item 0 startOff=%d (want %d), sha=%s (want %s)", startOff0, chunkLen, gotSHA0, sha256HexBytes(payload0))
+	if startOff0 != savedOff || gotSHA0 != sha256HexBytes(payload0) {
+		t.Fatalf("resumed item 0 startOff=%d (want %d), sha=%s (want %s)", startOff0, savedOff, gotSHA0, sha256HexBytes(payload0))
 	}
 	startOff1, gotSHA1 := uploadResumableHTTP(t, item1URL, tok, payload1)
 	if startOff1 != 0 || gotSHA1 != sha256HexBytes(payload1) {
